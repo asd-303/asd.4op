@@ -258,8 +258,11 @@ jobs:
   sums:
     name: Checksums
     needs: [linux, windows, macos]
-    # Also when only some of the systems were asked for.
-    if: ${{ !failure() && !cancelled() }}
+    # Also when only some of the systems were asked for, but never without one that was. A system for which
+    # GitHub finds no machine counts as cancelled, not as failed.
+    if: >-
+      ${{ !cancelled() && !contains(needs.*.result, 'failure')
+      && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -279,6 +282,8 @@ jobs:
         with:
           name: release
           path: files
+          # When the workflow is run again for a system that failed.
+          overwrite: true
           if-no-files-found: error
 
   draft:
