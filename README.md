@@ -120,10 +120,14 @@ perks, only thanks.
 
 Copyright (c) 2026 Kyriakos Toulgaridis
 
-asd.4op is free software under the GNU General Public License, version 3 or (at your option) any
-later version. See [LICENSE](LICENSE). The licence covers the code, not the name asd.4op or the logos.
-The music and the presets you make with asd.4op are yours. The work of others in it, with their
-licences, is listed in `THIRD-PARTY.txt` in each zip.
+asd.4op is free software. You may use it, change it and share it under the GNU General Public License,
+version 3 or, at your option, any later version. See [LICENSE](LICENSE).
+
+- **Your music is yours**, also when you use the sounds that come with asd.4op. So are the presets you
+  make.
+- **The name asd.4op and the logos** are not covered by that licence.
+- **Libraries made by others** are part of asd.4op too. They keep their own licences, which are in the
+  file `THIRD-PARTY.txt` of each download.
 
 <div align="center">
 
