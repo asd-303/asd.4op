@@ -1,0 +1,24 @@
+//! What the user does with pointer, wheel and keys, and what comes out of it.
+
+mod envelope;
+mod every_parameter;
+mod factory_presets;
+mod filter;
+mod global;
+mod harmonics;
+mod keyboard;
+mod lfo;
+mod lfo_steps;
+mod matrix;
+mod pages;
+mod playing;
+mod pointer;
+mod preset_search;
+mod presets;
+mod range;
+mod redraw;
+mod save_panel;
+mod target_sheet;
+mod user;
+mod wave;
+mod wheel;

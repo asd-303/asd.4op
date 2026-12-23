@@ -1,0 +1,271 @@
+//! The screen of one open window: shows the parameters as they are, and turns what the user
+//! does into edits. It knows neither the window system nor the host, so tests can use it
+//! without a display.
+
+use crate::params::{Params, position};
+use crate::preset_browser::PresetBrowser;
+use crate::preset_library::PresetLibrary;
+use crate::selection::Remembered;
+use crate::settings::SettingsFile;
+use asd4op_ui::{Controls, Edit, HEIGHT, Input, PixelArea, Point, Redraw, Screen, View, WIDTH};
+use std::sync::Arc;
+use std::time::Instant;
+
+/// Around the picture, in a window of another shape. The top byte is opacity: on X11 baseview
+/// opens windows with an alpha channel, and at zero the host's window would show through.
+const BACKGROUND: u32 = 0xFF19_1816;
+
+pub struct LiveScreen {
+    params: Arc<Params>,
+    settings: SettingsFile,
+    controls: Controls,
+    presets: PresetBrowser,
+    /// The shared selection as the controls last followed or changed it.
+    remembered: Remembered,
+    window: (u16, u16),
+    /// Missing until the window has a size.
+    picture: Option<Picture>,
+    /// The user did something, or a project was loaded, since the picture was last brought up
+    /// to date.
+    used: bool,
+}
+
+struct Picture {
+    screen: Screen,
+    scale: f64,
+    /// The pixel of the window where the picture begins.
+    corner: (u16, u16),
+    /// What the picture shows, or `None` while it is still blank.
+    shown: Option<Shown>,
+}
+
+struct Shown {
+    view: View,
+    values: Vec<f64>,
+}
+
+impl Picture {
+    /// The largest that fits into the window, in its middle. The host decides how large the
+    /// window is, and may choose a size that asd.4op did not offer.
+    fn filling((width, height): (u16, u16)) -> Self {
+        let scale = (f64::from(width) / WIDTH).min(f64::from(height) / HEIGHT);
+        let screen = Screen::new(scale);
+        let corner = (
+            width.saturating_sub(screen.width()) / 2,
+            height.saturating_sub(screen.height()) / 2,
+        );
+        Self {
+            // The screen may have limited the scale.
+            scale: f64::from(screen.width()) / WIDTH,
+            screen,
+            corner,
+            shown: None,
+        }
+    }
+}
+
+impl LiveScreen {
+    pub fn new(
+        params: Arc<Params>,
+        settings: SettingsFile,
+        presets: impl Into<PresetLibrary>,
+    ) -> Self {
+        let mut controls = Controls::new(settings.load().accent);
+        let remembered = params.selection.get();
+        controls.select(remembered.selection);
+        let presets = PresetBrowser::new(Arc::clone(&params), presets.into(), &mut controls);
+        Self {
+            params,
+            settings,
+            controls,
+            presets,
+            remembered,
+            window: (0, 0),
+            picture: None,
+            used: false,
+        }
+    }
+
+    /// Fits the screen into a window of this many pixels.
+    pub fn resize(&mut self, width: u16, height: u16) {
+        if self.window != (width, height) {
+            self.window = (width, height);
+            self.picture = (width > 0 && height > 0).then(|| Picture::filling((width, height)));
+        }
+    }
+
+    /// The place on the screen, in its logical pixels, that a pixel of the window shows.
+    pub fn place(&self, x: f64, y: f64) -> Point {
+        let (corner, scale) = match &self.picture {
+            Some(picture) => (picture.corner, picture.scale),
+            None => ((0, 0), 1.0),
+        };
+        Point::new(
+            (x - f64::from(corner.0)) / scale,
+            (y - f64::from(corner.1)) / scale,
+        )
+    }
+
+    /// Acts on something the user did. Returns whether the screen had a use for it.
+    pub fn handle(&mut self, input: Input) -> bool {
+        self.follow_project();
+        let params = &self.params;
+        self.controls.show_drawn(params.all_drawn());
+        let response = self.controls.handle(input, &|id| params.get(id));
+        for edit in response.edits {
+            match edit {
+                Edit::Begin(id) => params.begin_edit(id),
+                Edit::Set(id, value) => params.edit(id, value),
+                Edit::End(id) => params.end_edit(id),
+            }
+        }
+        if let Some(accent) = response.accent {
+            self.settings.save_accent(accent);
+        }
+        if let Some((operator, levels)) = response.drawn {
+            self.params.drawn_waves().set_levels(operator, &levels);
+        }
+        if response.drawing_done {
+            self.params.drawing_done();
+        }
+        if let Some(request) = response.preset {
+            self.presets.carry_out(request, &mut self.controls);
+        }
+        let selection = self.controls.selection();
+        if selection != self.remembered.selection {
+            self.remembered = params.selection.select(self.remembered, selection);
+        }
+        self.used = true;
+        response.used
+    }
+
+    /// Goes to the selection and the preset of a project that was loaded since the last look.
+    fn follow_project(&mut self) {
+        let latest = self.params.selection.get();
+        if latest != self.remembered {
+            self.remembered = latest;
+            self.controls.select(latest.selection);
+            self.used = true;
+        }
+        if self.presets.follow_project(&mut self.controls) {
+            self.used = true;
+        }
+    }
+
+    /// Whether something is being typed, so that keys are needed.
+    pub fn is_typing(&self) -> bool {
+        self.controls.is_typing(&|id| self.params.get(id))
+    }
+
+    /// To be called often: ends a turn of the wheel once it is over.
+    pub fn pass_time(&mut self, now: Instant) {
+        if self.controls.wheel_turns() {
+            self.handle(Input::TimePassed { now });
+        }
+    }
+
+    /// Brings the picture up to date with the user, the host and the project, and returns the
+    /// areas of the window that changed. Cheap when nothing did: it then only reads the values.
+    pub fn update(&mut self) -> Vec<PixelArea> {
+        self.follow_project();
+        let Some(picture) = &mut self.picture else {
+            return Vec::new();
+        };
+        let drawn = self.params.all_drawn();
+        if let Some(shown) = &picture.shown
+            && !self.used
+            && self.params.all().eq(shown.values.iter().copied())
+            && shown.view.drawn == drawn
+        {
+            return Vec::new();
+        }
+        self.used = false;
+        self.controls.show_drawn(drawn);
+
+        let values: Vec<f64> = self.params.all().collect();
+        let table = self.params.table();
+        // The view takes a value that is no number as the default.
+        let view = self
+            .controls
+            .view(&|id| position(table, id).map_or(f64::NAN, |place| values[place]));
+        let redraw = match &picture.shown {
+            Some(shown) => Redraw::between(&shown.view, &view),
+            None => Redraw::All,
+        };
+        let areas = match redraw {
+            Redraw::All => {
+                picture.screen.draw(&view);
+                vec![whole(self.window)]
+            }
+            Redraw::Parts(parts) => parts
+                .into_iter()
+                .filter_map(|part| picture.screen.draw_part(&view, part))
+                .filter_map(|area| in_window(area, picture.corner, self.window))
+                .collect(),
+        };
+        picture.shown = Some(Shown { view, values });
+        areas
+    }
+
+    /// All of the window, for when it has lost what it showed.
+    pub fn whole(&self) -> PixelArea {
+        whole(self.window)
+    }
+
+    /// Copies an area into the window's pixels, which are rows from the top without gaps, each
+    /// pixel a number of the form `0xFFRRGGBB`.
+    pub fn copy(&self, area: PixelArea, pixels: &mut [u32]) {
+        let Some(picture) = &self.picture else { return };
+        let (corner_x, corner_y) = (usize::from(picture.corner.0), usize::from(picture.corner.1));
+        let (left, width) = (usize::from(area.x), usize::from(area.width));
+        // The part of the area's rows that the picture covers, with margins at both sides.
+        let margin = corner_x.saturating_sub(left).min(width);
+        let skipped = (left + margin).saturating_sub(corner_x);
+
+        let picture_row = usize::from(picture.screen.width()) * 4;
+        let window_row = usize::from(self.window.0);
+        let rows = pixels
+            .chunks_exact_mut(window_row)
+            .enumerate()
+            .skip(usize::from(area.y))
+            .take(usize::from(area.height));
+        for (y, row) in rows {
+            let row = &mut row[left..left + width];
+            let from = y
+                .checked_sub(corner_y)
+                .and_then(|y| picture.screen.pixels().chunks_exact(picture_row).nth(y))
+                .and_then(|colours| colours.get(4 * skipped..))
+                .unwrap_or_default();
+            let (from, _) = from.as_chunks::<4>();
+            row[..margin].fill(BACKGROUND);
+            let covered = from.len().min(width - margin);
+            for (pixel, [r, g, b, _]) in row[margin..].iter_mut().zip(from) {
+                *pixel = u32::from_be_bytes([0xFF, *r, *g, *b]);
+            }
+            row[margin + covered..].fill(BACKGROUND);
+        }
+    }
+}
+
+fn whole((width, height): (u16, u16)) -> PixelArea {
+    PixelArea {
+        x: 0,
+        y: 0,
+        width,
+        height,
+    }
+}
+
+/// An area of the picture as one of the window. In a tiny window, where the picture has
+/// reached its smallest size, it may lie outside.
+fn in_window(area: PixelArea, corner: (u16, u16), window: (u16, u16)) -> Option<PixelArea> {
+    let (x, y) = (area.x + corner.0, area.y + corner.1);
+    let width = area.width.min(window.0.saturating_sub(x));
+    let height = area.height.min(window.1.saturating_sub(y));
+    (width > 0 && height > 0).then_some(PixelArea {
+        x,
+        y,
+        width,
+        height,
+    })
+}

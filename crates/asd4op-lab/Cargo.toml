@@ -1,0 +1,16 @@
+[package]
+name = "asd4op-lab"
+description = "Developer tools: render an asd.4op sound to a WAV file, and measure the kick and bass of WAV files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+asd4op-clap = { path = "../asd4op-clap" }
+asd4op-engine = { path = "../asd4op-engine" }
+
+[dev-dependencies]
+clack-host = { version = "0.2.0", features = ["clack-plugin"] }
+clack-plugin = "0.2.0"
+clack-extensions = { version = "0.2.0", features = ["state", "clack-host"] }

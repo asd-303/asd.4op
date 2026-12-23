@@ -1,0 +1,8 @@
+# The same bytes on every system: shell scripts do not run with Windows' line ends, and tests compare
+# texts.
+* text=auto eol=lf
+*.f32 binary
+*.state binary
+# Kept as their makers publish them.
+crates/asd4op-ui/fonts/* -text
+licences/objc2.md -text

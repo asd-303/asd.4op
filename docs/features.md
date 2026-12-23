@@ -1,0 +1,165 @@
+# asd.4op features
+
+Everything asd.4op v0.1 is meant to do, with where each part stands.
+
+Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
+
+## Operators
+- ✅ Four operators, each heard or modulating another
+- ✅ Eleven routing algorithms, from a full stack to all four in parallel
+- ✅ Ratio tuning, coarse (whole) and fine (fractional)
+- ✅ Fixed-frequency mode, frequency × multiplier, 0.1 Hz to 20 kHz
+- 🟡 Output level per operator; ⬜ level by velocity; ⬜ level by key
+- ⬜ Pitch by velocity, optionally in whole ratio steps
+- ✅ Start phase, and restart-on-note or free-running phase
+- ✅ Feedback on every operator, in every algorithm
+- ✅ On/off per operator; ⬜ copy one operator's settings to another
+- 🟡 Waveforms per operator: ✅ sine, saw, square, triangle, band-limited at every note and sample
+  rate, also when the pitch moves, with a harmonic count from 1 to 512; ✅ noise; ⬜ lo-fi sines and
+  a few variants
+- 🟡 Drawn waveforms from harmonic levels: ✅ 16, 32 or 64 partials, all, odd or even, saved with
+  the sound, started from a sine, saw, square or triangle, new levels fade in without a click;
+  ✅ drawn with the pointer: drag across the bars, click one, or double-click it to type
+  its level (Enter, Tab to the next, Esc), each in whole tenths of a percent. A bar's height is its
+  partial's amplitude on a linear scale, as a share of a full sine, at every size of the window:
+  measured within 0.1 dB, nothing is turned down when they add up above 1. Bars that the series
+  leaves out are empty; the pointer shows the bar's exact level. One drawing is one change of the
+  project for the host; ⬜ drawing one cycle of the wave by hand; ⬜ extended above the drawn
+  partials with a roll-off
+- ✅ Phase modulation and feedback work on every waveform but noise, which has no phase
+
+## Envelopes
+- ✅ One envelope per operator and one for the filter, drawn with a point for each level and time
+  and one in the middle of each segment for its curve; the filter's on its page, under "envelope"
+- ✅ Initial, peak, sustain and end levels; a note whose end level is not silent fades out in 5 ms
+  once its releases are over · ⬜ an LFO envelope
+- ✅ A curve for each of attack, decay and release: 0 % is straight, towards +100 % most of the way
+  goes first, towards −100 % last; +100 % is the plain exponential (60 dB in the time). A straight
+  attack pressed again keeps its slope, as it always did
+- ✅ Loops: free (attack and decay again), every so many beats from the note (1/16 to 16), on
+  every step of the song (1/32 to 4 bars) following its tempo, and one shot, which ignores
+  note-off. A held level that changes glides there in 20 ms instead of jumping
+- ✅ Times by velocity and by key, both ways (at 100 % the hardest note's times halve, the
+  softest's double; each octave above middle C halves them), and a global Time, 1 % to 1000 %,
+  for every envelope, the pitch envelope's too
+- ⬜ Set all levels at once; copy an envelope to another operator
+
+## Filter
+- ✅ Low-pass, high-pass, band-pass and notch, for each voice; ⬜ a morph through them
+- ✅ 12 and 24 dB slopes; ⬜ analog-style circuits beside the clean one
+- ✅ Cutoff, resonance, drive; its own envelope, up to 9 octaves both ways, and cutoff by velocity
+  and key through the matrix
+- ✅ Shaper after the filter, on the whole sound: soft, hard and fold curves, drive up to +24 dB and
+  dry/wet; bent at twice the sample rate, so even full drive on high notes keeps what folds back
+  below hearing. On, it puts the sound 23 samples later, dry part too; off, it costs nothing
+
+## LFO
+- 🟡 Slow, 0.02 to 20 Hz, for each note by itself, or in time with the song from four bars to 1/32,
+  dotted and triplet too; ⬜ slower, down to 50 s a cycle; ⬜ audio rate (up to about 12 kHz)
+- 🟡 Sine, triangle, square and saw, with jumps rounded so they do not click; ⬜ sample & hold and
+  filtered noise; ⬜ band-limited at audio rate
+- ✅ Up to 16 drawn steps in place of the shape, each a level both ways that is held until the next, in
+  time with the song or freely; an operator's ratio as the target goes from one whole ratio to another
+- ✅ Amount from −100 to +100 %, where a minus turns the shape upside down, so a saw can rise; start
+  phase and fade in
+- ⬜ Rate by key; amount by velocity; retrigger; its own envelope
+- ✅ One target from the shared list, which has every part of the sound that can be moved
+
+## Pitch
+- 🟡 Pitch envelope in three stages, for all operators or one, also at a fixed frequency: from an
+  initial pitch to the amount (up to 60 semitones either way), on to a sustained pitch and to the
+  one it ends on (each up to 96), which holds as long as the note sounds; ⬜ aimed at the LFO and
+  one free target
+- ✅ Its stages have times, curves (0 % is straight in semitones), loops, and times by velocity and
+  by key like those of the other envelopes; a new sound's is a one shot, which the note's length
+  does not change. Its page draws levels on a cube-root scale, so a semitone can be seen beside 96
+- ✅ An envelope with any of these is followed with every sample, so even 36 semitones in 3 ms make
+  no steps, and the wave after a fall is in the same place at every sample rate and block size, within
+  0.02 ms; one with only an amount, an attack and a decay sounds
+  as it always did, sample for sample
+- ✅ Spread: two voices per note, up to 25 cents down on the left and up on the right; turned up
+  while a note sounds, the second voice starts as the first one is, so nothing jumps. It does
+  nothing to a note in unison, and its knob is grey then
+- ✅ Glide, 0 to 2 s whatever the interval, between overlapping notes or between all of them;
+  on top of the pitch envelope, the LFO and the matrix; an operator at a fixed frequency does not
+  glide. In poly each new voice glides from the last note played. ⬜ Glide by MIDI CC
+- ✅ Legato without restarting the envelopes · ✅ Transpose, 4 octaves either way
+- ⬜ Pitch bend range; per-note pitch bend
+
+## Global
+- ✅ Voices, 1 to 32 notes at once (16 in a new sound); a note that gives way to a newer one fades
+  out in 5 ms instead of clicking; ✅ poly, mono and legato, where letting go of the newest
+  key goes back to the one still held; ⬜ retrigger the same note
+- ✅ Stereo out; with pan, pan by key and random pan in the middle and spread at 0, both sides
+  have the samples of the mono asd.4op before
+- ✅ Unison: 1 to 8 copies of each note, up to 100 cents from the lowest to the highest,
+  spread between left and right. Each copy starts at a random point of its own, so a note is wide from
+  its first moment: with four or more, the correlation of left and right is under 0.2. Neither side is
+  sharp, flat or louder, and a note is about as loud with any number of copies. The copies share the
+  note's envelopes, LFO and voice, and have their own phases, feedback and filter. A new number is for
+  the notes after it; detune and width move while a note sounds, by any source
+- ✅ Tone: tilts the whole sound around 1 kHz, up to 6 dB less lows and more highs or the other way
+- ✅ Pan, pan by key (from middle C) and random pan for each note · ✅ volume · ✅ Time
+- ⬜ Anti-aliasing and interpolation quality switches
+
+## Modulation
+- ✅ Every voice adds up what moves it and glides there; pitch, levels, feedback, FM depth,
+  volume, filter cutoff, resonance, the pitch envelope's amount, the LFO's rate and amount, and the
+  detune and width of unison can be moved
+- ✅ Velocity, key, aftertouch (of a key or of the whole keyboard), pitch bend and mod wheel, each
+  to two targets with amounts from −100 to +100 %. Bend and mod wheel do nothing without a target
+- 🟡 Targets: operator pitches (fixed frequencies too) and levels, feedback, FM depth, volume,
+  filter cutoff, resonance, pitch envelope amount, LFO rate and amount, unison detune and width;
+  ⬜ crossfades, filter morph and drive, filter envelope amount, shaper drive, pan, Tone, Time
+
+## Interface and formats
+- ✅ asd.4op's own screen, as large as you like from 75 to 300 %: every parameter by
+  dragging, with the mouse wheel, or typed as a number with its unit
+- ✅ A double-click on a knob's dial, or on a slider, puts it back where it stands in a new asd.4op,
+  as one change for the host; on its number it types. On a point of an envelope it puts back what the
+  point moves. An operator in the graph only gets selected, since going back would silence some
+- ✅ The screen follows the host's automation and the loaded project, and opens again on the
+  operator and page it was left on, its wave included
+- ✅ Presets: save, load and delete sounds by name, step through them with arrows, marked as changed
+  when a value or a drawn level is; the project remembers the name. One file for each, in
+  `asd.4op/presets` in the user's data folder, so sharing one
+  means sending its file. Names are shown in Latin letters only: the font
+  has no others
+- ✅ Factory sounds, built into the plugin and listed among the user's own, whose names are brighter.
+  They cannot be saved over or deleted; a preset of the user with the same name takes their
+  place. There are 63
+- ✅ A search on the preset page: each letter leaves the names that have every word typed, in any
+  order and whatever the case, those that start with the text first. Enter loads the first, Esc
+  empties the search. Nothing typed or pressed there saves or deletes; the arrows in the top bar
+  still go through all presets
+- ✅ "save" in the top bar, on every page, opens a small panel with the name to save under, "replace"
+  when a preset has it, and "delete" for the current one. Esc or a click elsewhere closes it and
+  changes nothing
+- ✅ Ten accent colours, behind the logo. Colour and window size are remembered for all of
+  asd.4op, outside the project
+- ✅ A small glow on what sounds: the selected operator, the line of its envelope, of the filter
+  or of the wave, and the output. The output line of an operator that is off is grey
+- 🟡 The keyboard stays with the host, for playing notes, except while something is typed: a number,
+  a search from the click into its field, or a name for as long as the panel to save is open. On
+  Windows the user has to click elsewhere afterwards to give it back, and until then the host gets no
+  keys at all: the window library can take the keyboard there, but not return it
+- 🟡 Tried by hand on Linux, and in GarageBand on a Mac. There, a small test host also opens the window, turns a knob and takes
+  pictures of it. The Windows version is not tested in a DAW, and its window has not been opened yet
+- ✅ CLAP · 🟡 VST3 (passes the VST3 validator on Linux and Windows; not yet tried by hand in a host) ·
+  🟡 AU (passes `auval`, on macOS 15; plays in GarageBand) · ⬜ stand-alone
+- 🟡 Downloads, a zip for each system and format, with the steps to install it and the
+  licences of everything inside: Windows 10 or later (CLAP, VST3; 64-bit Intel and AMD), macOS 14 or
+  later (CLAP, VST3, AU; Apple and Intel) and Linux with glibc 2.35 or later (CLAP, VST3; 64-bit Intel
+  and AMD). A version's tag makes a draft of its GitHub release. Nothing is signed with a paid
+  account, so Windows and macOS warn about it
+- ✅ On Windows, settings and presets are in `%APPDATA%\asd.4op`
+
+## Developer tools (not shipped)
+- ✅ `asd4op-lab render`: an asd.4op sound (new, a preset file or a project's state, changed by
+  parameter names) played with notes at a tempo into a WAV file, with the same samples as the plugin in a host
+- ✅ `asd4op-lab analyse`: the tempo and beats of a WAV file, its kick (pitch over time, drop, length,
+  level, energy by band) and the bass between the kicks (where in the beat, pitch, length, level,
+  harmonics), in a few lines; a longer report on request. A kick whose tail is under the bass and a
+  bass held into the next kick are measured; where the kick or the bass cannot be
+  measured, the summary says why
+- ✅ `asd4op-lab compare`: two WAV files on those numbers, as the same or different

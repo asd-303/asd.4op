@@ -1,0 +1,63 @@
+[AU] asd.4op for macOS, Audio Unit
+[AU] =============================
+[CLAP] asd.4op for macOS, CLAP
+[CLAP] =======================
+[VST3] asd.4op for macOS, VST3
+[VST3] =======================
+
+Needs macOS 14 or later, on an Apple or Intel processor.
+
+[AU] GarageBand and Logic use the Audio Unit, asd.4op.component.
+[CLAP] For music programs that use CLAP plugins. GarageBand and Logic need the Audio Unit instead.
+[VST3] For music programs that use VST3 plugins. GarageBand and Logic need the Audio Unit instead.
+
+
+Install
+-------
+
+1. Quit your music program.
+
+2. Unzip @ZIP@.zip. These steps expect the folder "@ZIP@" in your
+   Downloads folder.
+
+3. Open Terminal, paste these lines, and press Return. They take away an older asd.4op, and copy the
+   new one to where programs look for plugins:
+
+    mkdir -p @FOLDER@
+    rm -rf @FOLDER@/@PLUGIN@
+    cp -R ~/Downloads/@ZIP@/@PLUGIN@ @FOLDER@/
+
+4. This asd.4op is not signed with an Apple account, so macOS blocks it while it carries the mark of
+   a downloaded file. Take the mark away in the same Terminal window:
+
+    xattr -dr com.apple.quarantine @FOLDER@/@PLUGIN@
+
+[CLAP] 5. Open your music program and let it look for new plugins. asd.4op is an instrument, by ASD.303.
+[VST3] 5. Open your music program and let it look for new plugins. asd.4op is an instrument, by ASD.303.
+[CLAP] 
+[VST3] 
+[AU] 
+[AU] Find asd.4op in GarageBand
+[AU] --------------------------
+[AU] 
+[AU] 1. Open GarageBand and make a project with a Software Instrument track.
+[AU] 2. Press B to open Smart Controls, and click the "i" button at their top left.
+[AU] 3. Under "Plug-ins", click the right side of the instrument's slot, the first one, and choose
+[AU]    AU Instruments > ASD.303 > asd.4op.
+[AU] 4. asd.4op's window opens. If it does not, click the middle of the slot. That opens it again later,
+[AU]    too.
+[AU] 
+[AU] If there is no "Plug-ins" part, turn on Audio Units in GarageBand > Settings > Audio/MIDI.
+[AU] 
+[AU] If asd.4op is not in the menu, restart the Mac, because macOS remembers which plugins it has seen.
+[AU] Then ask it what it thinks of asd.4op, in Terminal: auval -v aumu A4op Asd3
+[AU] The last lines should say "AU VALIDATION SUCCEEDED".
+[AU] 
+
+@Presets.txt@
+
+
+Remove
+------
+
+Delete @PLUGIN@ from the folder in step 3.

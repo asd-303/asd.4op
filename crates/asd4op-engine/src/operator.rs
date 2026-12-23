@@ -1,0 +1,89 @@
+//! One operator's settings: tuning, level, envelope, phase, on/off, feedback and wave.
+
+use crate::env::{EnvParams, EnvShape};
+use crate::wave::Wave;
+use crate::{Offsets, Target};
+
+/// Fixed-frequency mode is clamped to this range, in Hz.
+pub const FIXED_HZ_MIN: f32 = 0.1;
+pub const FIXED_HZ_MAX: f32 = 20_000.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OpPatch {
+    /// Frequency ratio to the played note (ratio mode), with [`Self::fine`] in it.
+    pub ratio: f32,
+    /// The factor that Fine has brought into the ratio. It stays when modulation moves the rest.
+    pub fine: f32,
+    /// 0..=1. For a carrier: output level. For a modulator: modulation depth.
+    pub level: f32,
+    pub env: EnvParams,
+    /// The envelope's levels, curves, loop and time scaling.
+    pub env_shape: EnvShape,
+    /// Fixed-frequency mode: ignore the key and run at `fixed_hz * fixed_multi`.
+    pub fixed: bool,
+    pub fixed_hz: f32,
+    pub fixed_multi: f32,
+    /// Start phase in degrees, 0..360.
+    pub phase: f32,
+    /// True: restart at the start phase on each new note. False: free-running.
+    pub retrigger: bool,
+    /// An operator that is off is silent and modulates nothing.
+    pub on: bool,
+    /// Self-modulation, 0..=1.
+    pub feedback: f32,
+    pub wave: Wave,
+}
+
+impl Default for OpPatch {
+    fn default() -> Self {
+        Self {
+            ratio: 1.0,
+            fine: 1.0,
+            level: 0.0,
+            env: EnvParams::default(),
+            env_shape: EnvShape::default(),
+            fixed: false,
+            fixed_hz: 100.0,
+            fixed_multi: 1.0,
+            phase: 0.0,
+            retrigger: true,
+            on: true,
+            feedback: 0.0,
+            wave: Wave::default(),
+        }
+    }
+}
+
+impl OpPatch {
+    /// Frequency in Hz for a note at `key_hz`.
+    pub fn hz(&self, key_hz: f32) -> f64 {
+        if self.fixed {
+            (self.fixed_hz as f64 * self.fixed_multi as f64)
+                .clamp(FIXED_HZ_MIN as f64, FIXED_HZ_MAX as f64)
+        } else {
+            key_hz as f64 * self.ratio as f64
+        }
+    }
+
+    /// The same while `target`, this operator's ratio, is moved.
+    pub(crate) fn moved_hz(&self, key_hz: f32, target: Target, offsets: &Offsets) -> f64 {
+        if self.fixed || offsets.of(target) == 0.0 {
+            self.hz(key_hz)
+        } else {
+            let ratio = offsets.moved(target, self.ratio / self.fine);
+            f64::from(key_hz) * f64::from(ratio) * f64::from(self.fine)
+        }
+    }
+
+    /// Phase, in cycles (0..1), at which a new note starts. A free-running operator starts
+    /// where it would be had it run since sample 0 of the engine's clock.
+    pub(crate) fn start_phase(&self, key_hz: f32, clock: u64, sample_rate: f32) -> f64 {
+        let start = self.phase as f64 / 360.0;
+        let since = if self.retrigger {
+            0.0
+        } else {
+            self.hz(key_hz) * clock as f64 / sample_rate as f64
+        };
+        (start + since).rem_euclid(1.0)
+    }
+}

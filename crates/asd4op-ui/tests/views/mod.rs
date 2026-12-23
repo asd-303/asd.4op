@@ -1,0 +1,872 @@
+//! The screen's main states, shared by the tests and the benchmark. The values are those of
+//! the design's mockup, so pictures of the two can be laid side by side.
+
+use asd4op_engine::env::{EnvParams, EnvShape, Looping};
+use asd4op_engine::params::{ENV_BASE, FILTER_ENV, PITCH_LOOP_STEP, matrix_amount};
+use asd4op_engine::reach::Mover;
+use asd4op_engine::wave::{sine_levels, starting_levels};
+use asd4op_engine::{
+    FilterPatch, FilterType, Global, Lfo, LfoRate, LfoShape, Matrix, MatrixSource, NUM_OPS, OP_A,
+    OP_B, OpPatch, Patch, PitchEnvelope, Playing, Route, Series, Shape, Shaper, ShaperCurve, Steps,
+    Target, Unison, VoiceMode, Wave,
+};
+use asd4op_ui::{
+    Accent, Deletion, Display, Knob, Page, PointedBar, PointedKnob, PresetField, PresetProblem,
+    PresetSheet, PresetView, Readout, Readouts, SavePanel, TextField, View,
+};
+
+fn operator(ratio: f32, level: f32, env: [f32; 4], feedback: f32, phase: f32) -> OpPatch {
+    let [attack_s, decay_s, sustain, release_s] = env;
+    OpPatch {
+        ratio,
+        level,
+        env: EnvParams {
+            attack_s,
+            decay_s,
+            sustain,
+            release_s,
+        },
+        feedback,
+        phase,
+        ..OpPatch::default()
+    }
+}
+
+pub fn envelope() -> View {
+    let mut readouts = Readouts::default();
+    for (knob, position, text) in [
+        (Knob::Attack, 0.06, "4.3 ms"),
+        (Knob::Decay, 0.36, "933 ms"),
+        (Knob::Sustain, 0.3, "30 %"),
+        (Knob::Release, 0.3, "540 ms"),
+        (Knob::Coarse, 0.125, "2"),
+        (Knob::Fine, 0.0, "0"),
+        (Knob::Frequency, 0.5, "44.7 Hz"),
+        (Knob::Multiplier, 0.5, "× 1"),
+        (Knob::Level, 0.66, "−7.2 dB"),
+        (Knob::Feedback, 0.2, "20 %"),
+        (Knob::Phase, 0.0, "0°"),
+        (Knob::VOLUME, 0.72, "−13.4 dB"),
+        (Knob::GLIDE, 0.0, "0.0 ms"),
+        (Knob::TONE, 0.5, "0 %"),
+        (Knob::SPREAD, 0.0, "0 %"),
+        (Knob::ByVelocity, 0.5, "0 %"),
+        (Knob::ByKey, 0.5, "0 %"),
+        (Knob::ENVELOPE_TIME, 0.667, "100 %"),
+    ] {
+        readouts[knob] = Readout {
+            position,
+            text: text.to_string(),
+        };
+    }
+    View {
+        patch: Patch {
+            ops: [
+                operator(1.0, 1.0, [0.02, 2.5, 0.7, 1.82], 0.0, 0.0),
+                operator(2.0, 0.66, [0.004_32, 0.933, 0.3, 0.54], 0.2, 0.0),
+                operator(3.5, 0.8, [0.54, 2.21, 0.4, 3.33], 0.0, 90.0),
+                operator(7.0, 0.45, [0.001_28, 0.213, 0.12, 0.16], 0.3, 0.0),
+            ],
+            algorithm: 3,
+            gain: 0.21,
+            lfo: Lfo::default(),
+            pitch_envelope: PitchEnvelope::default(),
+            matrix: Matrix::default(),
+            filter: FilterPatch::default(),
+            playing: Playing::default(),
+            global: Global::default(),
+            envelope_time: 1.0,
+        },
+        drawn: [sine_levels(); NUM_OPS],
+        bar: None,
+        step: None,
+        pointed: None,
+        selected: OP_B,
+        display: Display::Envelope,
+        targets: None,
+        colours_open: false,
+        accent: Accent::Acid,
+        readouts,
+        filter_envelope: false,
+        presets: PresetView {
+            current: Some("glass bell".to_string()),
+            can_save: true,
+            ..PresetView::default()
+        },
+    }
+}
+
+/// Operator A, which others modulate, on a fixed frequency, with B switched off.
+pub fn fixed() -> View {
+    let mut view = envelope();
+    view.selected = OP_A;
+    view.patch.ops[OP_A].fixed = true;
+    view.patch.ops[OP_A].retrigger = false;
+    view.patch.ops[OP_B].on = false;
+    view.presets.changed = true;
+    for (knob, position, text) in [
+        (Knob::Attack, 0.1, "20 ms"),
+        (Knob::Decay, 0.5, "2.50 s"),
+        (Knob::Sustain, 0.7, "70 %"),
+        (Knob::Release, 0.45, "1.82 s"),
+        (Knob::Level, 1.0, "0.0 dB"),
+        (Knob::Feedback, 0.0, "0 %"),
+    ] {
+        view.readouts[knob] = Readout {
+            position,
+            text: text.to_string(),
+        };
+    }
+    view
+}
+
+/// Three operators reach the output, and the first of them is switched off.
+pub fn operator_off() -> View {
+    let mut view = envelope();
+    view.patch.algorithm = 9;
+    view.patch.ops[OP_A].on = false;
+    view
+}
+
+pub fn algorithms() -> View {
+    View {
+        display: Display::Algorithms,
+        ..envelope()
+    }
+}
+
+/// The sound a new asd.4op starts with.
+pub fn main() -> View {
+    View {
+        patch: Patch::default(),
+        display: Display::Page(Page::Main),
+        ..envelope()
+    }
+}
+
+/// Spread is turned up, but notes have copies instead.
+pub fn spread_in_unison() -> View {
+    let mut view = main();
+    view.patch.global.spread = 0.6;
+    view.patch.global.unison.voices = 7;
+    view.readouts[Knob::SPREAD] = Readout {
+        position: 0.6,
+        text: "60 %".to_string(),
+    };
+    view
+}
+
+/// One voice, whose notes all glide in a quarter of a second.
+pub fn playing() -> View {
+    let mut view = main();
+    view.patch.playing = Playing {
+        mode: VoiceMode::Legato,
+        glide_s: 0.2592,
+        glide_always: true,
+    };
+    view.readouts[Knob::GLIDE] = Readout {
+        position: 0.6,
+        text: "259.2 ms".to_string(),
+    };
+    view
+}
+
+/// A kick: from far above the note in three falls onto it, whatever the length of the note.
+pub fn pitch() -> View {
+    let mut view = View {
+        display: Display::Page(Page::Pitch),
+        ..main()
+    };
+    view.patch.pitch_envelope = PitchEnvelope {
+        initial: 96.0,
+        amount: 60.0,
+        sustain: 12.0,
+        end: 0.0,
+        attack_s: 0.003,
+        decay_s: 0.04,
+        release_s: 0.06,
+        decay_curve: 0.4,
+        release_curve: 0.4,
+        ..PitchEnvelope::default()
+    };
+    for (knob, position, text) in [
+        (Knob::PITCH_ATTACK, 0.111, "3.0 ms"),
+        (Knob::PITCH_DECAY, 0.211, "40.0 ms"),
+        (Knob::PITCH_SUSTAIN, 0.5625, "+12.0 st"),
+        (Knob::PITCH_RELEASE, 0.234, "60.0 ms"),
+        (Knob::PITCH_BY_VELOCITY, 0.5, "0 %"),
+        (Knob::PITCH_BY_KEY, 0.5, "0 %"),
+        (Knob::PITCH_INITIAL, 1.0, "+96.0 st"),
+        (Knob::PITCH_AMOUNT, 1.0, "+60.0 st"),
+        (Knob::PITCH_END, 0.5, "0.0 st"),
+        (Knob::PITCH_TARGET, 0.0, "all"),
+    ] {
+        view.readouts[knob] = Readout {
+            position,
+            text: text.to_string(),
+        };
+    }
+    view
+}
+
+/// A movement of a semitone around the note, on every eighth of the song.
+pub fn pitch_small() -> View {
+    let mut view = pitch();
+    view.patch.pitch_envelope = PitchEnvelope {
+        initial: -0.5,
+        amount: 1.0,
+        sustain: -1.0,
+        end: 0.5,
+        attack_s: 0.05,
+        decay_s: 0.4,
+        release_s: 0.3,
+        decay_curve: 0.0,
+        looping: Looping::Synced(0.5),
+        ..PitchEnvelope::default()
+    };
+    for (knob, position, text) in [
+        (Knob::PITCH_ATTACK, 0.224, "50.0 ms"),
+        (Knob::PITCH_DECAY, 0.376, "400.0 ms"),
+        (Knob::PITCH_SUSTAIN, 0.495, "−1.0 st"),
+        (Knob::PITCH_RELEASE, 0.35, "300.0 ms"),
+        (Knob::PITCH_INITIAL, 0.497, "−0.5 st"),
+        (Knob::PITCH_AMOUNT, 0.508, "+1.0 st"),
+        (Knob::PITCH_END, 0.503, "+0.5 st"),
+        (
+            Knob::OfPage {
+                param: PITCH_LOOP_STEP,
+                name: "length",
+            },
+            15.0 / 21.0,
+            "1/8",
+        ),
+    ] {
+        view.readouts[knob] = Readout {
+            position,
+            text: text.to_string(),
+        };
+    }
+    view
+}
+
+pub fn matrix() -> View {
+    let mut view = View {
+        display: Display::Page(Page::Matrix),
+        ..envelope()
+    };
+    for source in MatrixSource::ALL {
+        let (first, second) = match source {
+            MatrixSource::Velocity => ((Target::LevelA, 60), (Target::Feedback, 28)),
+            MatrixSource::Key => ((Target::PitchB, 40), (Target::None, 0)),
+            MatrixSource::Aftertouch => ((Target::LevelB, 24), (Target::None, 0)),
+            MatrixSource::Bend => ((Target::Pitch, 100), (Target::Volume, -100)),
+            MatrixSource::ModWheel => ((Target::FmDepth, 50), (Target::LevelC, -30)),
+        };
+        for (route, (target, percent)) in [first, second].into_iter().enumerate() {
+            let amount = percent as f32 / 100.0;
+            view.patch.matrix.0[source as usize][route] = Route { target, amount };
+            let knob = Knob::OfPage {
+                param: matrix_amount(source, route),
+                name: "amount",
+            };
+            view.readouts[knob] = Readout {
+                position: (amount + 1.0) / 2.0,
+                text: match percent {
+                    1.. => format!("+{percent} %"),
+                    _ => format!("{percent} %").replace('-', "−"),
+                },
+            };
+        }
+    }
+    view
+}
+
+/// A sine on operator B's level.
+pub fn lfo() -> View {
+    let mut view = main();
+    view.display = Display::Page(Page::Lfo);
+    view.patch.lfo = Lfo {
+        amount: 0.6,
+        target: Target::LevelB,
+        ..Lfo::default()
+    };
+    for (knob, position, text) in [
+        (Knob::LFO_RATE, 0.8, "5.00 Hz"),
+        (Knob::LFO_SYNCED_RATE, 0.57, "1/4"),
+        (Knob::LFO_AMOUNT, 0.8, "+60 %"),
+        (Knob::LFO_PHASE, 0.0, "0°"),
+        (Knob::LFO_FADE_IN, 0.35, "300.1 ms"),
+    ] {
+        view.readouts[knob] = Readout {
+            position,
+            text: text.to_string(),
+        };
+    }
+    view
+}
+
+/// Half open, with an envelope that opens it further.
+pub fn filter() -> View {
+    let mut view = View {
+        display: Display::Page(Page::Filter),
+        ..envelope()
+    };
+    view.patch.filter = FilterPatch {
+        on: true,
+        hz: 2190.0,
+        resonance: 0.35,
+        drive: 0.1,
+        envelope: 0.3,
+        ..FilterPatch::default()
+    };
+    for (knob, position, text) in [
+        (Knob::FILTER_ATTACK, 0.1, "2.0 ms"),
+        (Knob::FILTER_DECAY, 0.416, "599 ms"),
+        (Knob::FILTER_SUSTAIN, 0.6, "60 %"),
+        (Knob::FILTER_RELEASE, 0.35, "300 ms"),
+        (Knob::FILTER_FREQUENCY, 0.68, "2.19 kHz"),
+        (Knob::FILTER_RESONANCE, 0.35, "35 %"),
+        (Knob::FILTER_DRIVE, 0.1, "10 %"),
+        (Knob::FILTER_ENVELOPE, 0.65, "+30 %"),
+        (Knob::FILTER_BY_VELOCITY, 0.5, "0 %"),
+        (Knob::FILTER_BY_KEY, 0.5, "0 %"),
+    ] {
+        view.readouts[knob] = Readout {
+            position,
+            text: text.to_string(),
+        };
+    }
+    view
+}
+
+fn moved_by(mut view: View, routes: &[(MatrixSource, usize, Target, f32)]) -> View {
+    for (source, route, target, amount) in routes {
+        view.patch.matrix.0[*source as usize][*route] = Route {
+            target: *target,
+            amount: *amount,
+        };
+    }
+    view
+}
+
+/// The mod wheel opens the filter. Nothing else is moved.
+pub fn range() -> View {
+    let routes = [(MatrixSource::ModWheel, 0, Target::FilterFrequency, 0.4)];
+    moved_by(filter(), &routes)
+}
+
+/// The LFO moves B's level up, as far as it goes, and down.
+pub fn range_both_ways() -> View {
+    let mut view = envelope();
+    view.patch.lfo = Lfo {
+        amount: 0.4,
+        target: Target::LevelB,
+        ..Lfo::default()
+    };
+    view
+}
+
+/// The LFO's steps on A's ratio, up from 3 to 14.
+pub fn range_of_a_ratio() -> View {
+    let mut view = envelope();
+    view.selected = OP_A;
+    view.patch.ops[OP_A].ratio = 3.0;
+    view.patch.lfo = riff();
+    view.readouts[Knob::Coarse] = Readout {
+        position: 3.0 / 16.0,
+        text: "3".to_string(),
+    };
+    view.pointed = Some(PointedKnob {
+        knob: Knob::Coarse,
+        mover: None,
+        dragged: false,
+    });
+    view
+}
+
+/// From a ratio of 3 to 5, 6, 9 and 14, a sixteenth each.
+fn riff() -> Lfo {
+    let mut steps = Steps {
+        on: true,
+        ..Steps::default()
+    };
+    let levels = [
+        0.0, 0.12, 0.19, 0.38, 0.0, 0.69, 0.19, 0.12, 0.0, 0.38, -0.12, 0.69, 0.0, 0.19, 0.12, 0.38,
+    ];
+    steps.levels = levels;
+    Lfo {
+        steps,
+        rate: LfoRate::Synced { beats: 0.25 },
+        amount: 1.0,
+        target: Target::RatioA,
+        ..Lfo::default()
+    }
+}
+
+/// Four sources on the filter's frequency, two of which lead to the same place, and one on its
+/// resonance.
+pub fn range_several() -> View {
+    let mut view = moved_by(
+        filter(),
+        &[
+            (MatrixSource::Velocity, 0, Target::FilterFrequency, 0.2),
+            (MatrixSource::Aftertouch, 0, Target::FilterFrequency, 0.2),
+            (MatrixSource::ModWheel, 0, Target::FilterFrequency, -0.7),
+            (MatrixSource::ModWheel, 1, Target::Resonance, -0.2),
+        ],
+    );
+    view.patch.lfo = Lfo {
+        amount: 0.3,
+        target: Target::FilterFrequency,
+        ..Lfo::default()
+    };
+    view
+}
+
+/// The same with the pointer on the frequency's dial.
+pub fn range_pointer_on_knob() -> View {
+    View {
+        pointed: Some(PointedKnob {
+            knob: Knob::FILTER_FREQUENCY,
+            mover: None,
+            dragged: false,
+        }),
+        ..range_several()
+    }
+}
+
+/// The same with the pointer on the end of the aftertouch.
+pub fn range_pointer_on_end() -> View {
+    View {
+        pointed: Some(PointedKnob {
+            knob: Knob::FILTER_FREQUENCY,
+            mover: Some(Mover::Matrix(MatrixSource::Aftertouch, 0)),
+            dragged: false,
+        }),
+        ..range_several()
+    }
+}
+
+/// B's envelope starts above nothing, curves, ends above nothing, and loops in time with the
+/// song; its times grow shorter with the velocity.
+pub fn shaped() -> View {
+    let mut view = envelope();
+    view.patch.ops[OP_B].env_shape = EnvShape {
+        initial: 0.3,
+        peak: 0.9,
+        end: 0.15,
+        attack_curve: 0.6,
+        decay_curve: -0.5,
+        release_curve: 0.4,
+        looping: Looping::Synced(0.25),
+        time_by_velocity: 0.4,
+        time_by_key: 0.0,
+    };
+    view.patch.ops[OP_B].env.sustain = 0.5;
+    for (knob, position, text) in [
+        (Knob::Sustain, 0.5, "50 %"),
+        (Knob::ByVelocity, 0.7, "+40 %"),
+        (
+            Knob::OfPage {
+                param: ENV_BASE[OP_B] + 8,
+                name: "length",
+            },
+            18.0 / 21.0,
+            "1/16",
+        ),
+    ] {
+        view.readouts[knob] = Readout {
+            position,
+            text: text.to_string(),
+        };
+    }
+    view
+}
+
+/// The filter's envelope, which loops by the beat and is longer on low keys.
+pub fn filter_envelope() -> View {
+    let mut view = filter();
+    view.filter_envelope = true;
+    view.patch.filter.env = EnvParams {
+        attack_s: 0.08,
+        decay_s: 0.4,
+        sustain: 0.35,
+        release_s: 0.9,
+    };
+    view.patch.filter.env_shape = EnvShape {
+        decay_curve: 0.4,
+        looping: Looping::Beats(1.5),
+        time_by_key: 0.5,
+        ..EnvShape::default()
+    };
+    for (knob, position, text) in [
+        (Knob::FILTER_ATTACK, 0.37, "80.0 ms"),
+        (Knob::FILTER_DECAY, 0.38, "400.0 ms"),
+        (Knob::FILTER_SUSTAIN, 0.35, "35 %"),
+        (Knob::FILTER_RELEASE, 0.46, "900.0 ms"),
+        (Knob::FILTER_BY_KEY, 0.75, "+50 %"),
+        (
+            Knob::OfPage {
+                param: ENV_BASE[FILTER_ENV] + 7,
+                name: "length",
+            },
+            0.573,
+            "1.50 beats",
+        ),
+    ] {
+        view.readouts[knob] = Readout {
+            position,
+            text: text.to_string(),
+        };
+    }
+    view
+}
+
+/// A square in time with the song, switched off.
+pub fn lfo_synced_and_off() -> View {
+    let mut view = lfo();
+    view.patch.lfo.on = false;
+    view.patch.lfo.shape = LfoShape::Square;
+    view.patch.lfo.rate = LfoRate::Synced { beats: 1.0 };
+    view
+}
+
+/// Sixteen steps on A's ratio, a sixteenth each, with the pointer on one of them.
+pub fn lfo_steps() -> View {
+    let mut view = lfo();
+    view.patch.lfo = riff();
+    view.step = Some(5);
+    for (knob, position, text) in [
+        (Knob::LFO_SYNCED_RATE, 18.0 / 21.0, "1/16"),
+        (Knob::LFO_STEPS, 1.0, "16"),
+        (Knob::LFO_AMOUNT, 1.0, "+100 %"),
+    ] {
+        view.readouts[knob] = Readout {
+            position,
+            text: text.to_string(),
+        };
+    }
+    view
+}
+
+/// Five steps at a rate of their own.
+pub fn lfo_steps_free() -> View {
+    let mut view = lfo_steps();
+    view.patch.lfo.rate = LfoRate::Free { hz: 5.0 };
+    view.patch.lfo.steps.count = 5;
+    view.step = None;
+    view.readouts[Knob::LFO_STEPS] = Readout {
+        position: 4.0 / 15.0,
+        text: "5".to_string(),
+    };
+    view
+}
+
+/// A saw upside down, which climbs from beat to beat.
+pub fn lfo_rising() -> View {
+    let mut view = lfo();
+    view.patch.lfo = Lfo {
+        shape: LfoShape::Saw,
+        rate: LfoRate::Synced { beats: 1.0 },
+        amount: -0.8,
+        target: Target::Volume,
+        ..Lfo::default()
+    };
+    view.readouts[Knob::LFO_AMOUNT] = Readout {
+        position: 0.1,
+        text: "−80 %".to_string(),
+    };
+    view
+}
+
+/// Switched off, with another type and the steep slope.
+pub fn filter_off() -> View {
+    let mut view = filter();
+    view.patch.filter.on = false;
+    view.patch.filter.filter_type = FilterType::Band;
+    view.patch.filter.steep = true;
+    view.patch.filter.envelope = 0.0;
+    view.readouts[Knob::FILTER_ENVELOPE] = Readout {
+        position: 0.5,
+        text: "0 %".to_string(),
+    };
+    view
+}
+
+/// The sheet of targets over a page.
+pub fn targets() -> View {
+    View {
+        targets: Some(Target::LevelB),
+        ..main()
+    }
+}
+
+pub fn colours() -> View {
+    View {
+        colours_open: true,
+        accent: Accent::Violet,
+        ..envelope()
+    }
+}
+
+/// The second of three pages, with the current preset on it.
+pub fn presets() -> View {
+    let names = [
+        "fog",
+        "glass bell",
+        "hollow",
+        "iron",
+        "a name too long for its tile",
+        "kick",
+        "low choir",
+        "marimba",
+        "night bus",
+        "organ",
+        "pluck",
+        "rain",
+    ];
+    let mut view = View {
+        display: Display::Presets,
+        ..envelope()
+    };
+    view.presets.sheet = PresetSheet {
+        names: names.map(String::from).to_vec(),
+        page: 1,
+        pages: 3,
+        ..PresetSheet::default()
+    };
+    view
+}
+
+/// The same page, on which most are factory sounds. The current one is of the user.
+pub fn presets_factory() -> View {
+    let mut view = presets();
+    let own = ["glass bell", "kick", "night bus"];
+    let sheet = &mut view.presets.sheet;
+    sheet.factory = sheet.names.clone();
+    sheet.factory.retain(|name| !own.contains(&name.as_str()));
+    view
+}
+
+/// The presets found for the text in the search.
+fn searched(text: &str, names: &[&str]) -> View {
+    let mut view = presets();
+    view.presets.sheet = PresetSheet {
+        names: names.iter().map(|name| name.to_string()).collect(),
+        factory: Vec::new(),
+        page: 0,
+        pages: 1,
+        search: PresetField {
+            text: text.to_string(),
+            typing: true,
+            selected: false,
+        },
+        problem: None,
+    };
+    view
+}
+
+pub fn presets_found() -> View {
+    searched("be", &["bell", "berry bass", "glass bell", "tin bell"])
+}
+
+pub fn presets_not_found() -> View {
+    searched("widest words of a search", &[])
+}
+
+/// A new asd.4op whose user has yet to save something and is about to search.
+pub fn no_presets() -> View {
+    let mut view = searched("", &[]);
+    view.presets.current = None;
+    view
+}
+
+/// "save" has just been pressed for a changed sound.
+pub fn saving() -> View {
+    let mut view = main();
+    view.presets.changed = true;
+    view.presets.saving = Some(SavePanel {
+        name: PresetField {
+            text: "glass bell".to_string(),
+            typing: true,
+            selected: true,
+        },
+        replaces: true,
+        deletion: Deletion::Offered,
+        problem: None,
+    });
+    view
+}
+
+/// Another name, too long for the field, that could not be saved, over the sheet of presets.
+pub fn saving_failed() -> View {
+    let mut view = presets();
+    view.presets.changed = true;
+    view.presets.saving = Some(SavePanel {
+        name: PresetField {
+            text: "WIDE WIDE WIDE WIDE WIDE".to_string(),
+            typing: true,
+            selected: false,
+        },
+        replaces: false,
+        deletion: Deletion::Sure,
+        problem: Some(PresetProblem::BadName),
+    });
+    view
+}
+
+/// B's wave, a saw of 23 partials.
+pub fn wave() -> View {
+    let mut view = View {
+        display: Display::Wave,
+        ..envelope()
+    };
+    view.patch.ops[OP_B].wave = Wave {
+        shape: Shape::Saw,
+        harmonics: 23,
+        ..Wave::default()
+    };
+    view.readouts[Knob::Harmonics] = Readout {
+        position: 0.4,
+        text: "23".to_string(),
+    };
+    view
+}
+
+/// B's wave drawn from the partials of a saw, of which it plays the odd ones up to 32. The
+/// pointer is on the fifth bar.
+pub fn drawn() -> View {
+    let mut view = wave();
+    view.patch.ops[OP_B].wave = Wave {
+        shape: Shape::Drawn,
+        partials: 32,
+        series: Series::Odd,
+        ..Wave::default()
+    };
+    view.drawn[OP_B] = starting_levels(Shape::Saw);
+    for (knob, position, text) in [(Knob::Partials, 0.5, "32"), (Knob::Series, 0.5, "odd")] {
+        view.readouts[knob] = Readout {
+            position,
+            text: text.to_string(),
+        };
+    }
+    view.bar = Some(PointedBar {
+        place: 4,
+        value: "20.0 %".to_string(),
+        typing: None,
+    });
+    view
+}
+
+/// The same, with the level of the third bar being typed, and every bar as high as it gets.
+pub fn drawn_typed() -> View {
+    let mut view = drawn();
+    view.drawn[OP_B] = [1.0; 64];
+    view.bar = Some(PointedBar {
+        place: 2,
+        value: "100.0 %".to_string(),
+        typing: Some(TextField {
+            text: "62.5".to_string(),
+            selected: false,
+        }),
+    });
+    view
+}
+
+/// B is a sine, which has no settings of its own, and is off.
+pub fn sine_off() -> View {
+    let mut view = wave();
+    view.patch.ops[OP_B].wave = Wave::default();
+    view.patch.ops[OP_B].on = false;
+    view
+}
+
+pub fn all() -> [(&'static str, View); 39] {
+    [
+        ("envelope", envelope()),
+        ("wave", wave()),
+        ("drawn", drawn()),
+        ("drawn-typed", drawn_typed()),
+        ("sine-off", sine_off()),
+        ("shaped", shaped()),
+        ("fixed", fixed()),
+        ("operator-off", operator_off()),
+        ("algorithms", algorithms()),
+        ("pitch", pitch()),
+        ("pitch-small", pitch_small()),
+        ("main", main()),
+        ("playing", playing()),
+        ("matrix", matrix()),
+        ("lfo", lfo()),
+        ("lfo-synced", lfo_synced_and_off()),
+        ("lfo-rising", lfo_rising()),
+        ("lfo-steps", lfo_steps()),
+        ("lfo-steps-free", lfo_steps_free()),
+        ("filter", filter()),
+        ("filter-off", filter_off()),
+        ("global", global()),
+        ("spread-in-unison", spread_in_unison()),
+        ("filter-envelope", filter_envelope()),
+        ("range", range()),
+        ("range-both-ways", range_both_ways()),
+        ("range-of-a-ratio", range_of_a_ratio()),
+        ("range-several", range_several()),
+        ("range-pointer-on-knob", range_pointer_on_knob()),
+        ("range-pointer-on-end", range_pointer_on_end()),
+        ("targets", targets()),
+        ("colours", colours()),
+        ("presets", presets()),
+        ("presets-factory", presets_factory()),
+        ("presets-found", presets_found()),
+        ("presets-not-found", presets_not_found()),
+        ("saving", saving()),
+        ("saving-failed", saving_failed()),
+        ("no-presets", no_presets()),
+    ]
+}
+
+/// The shaper on, bending softly, an octave down, eight voices, a little to the left with
+/// the high keys further right, and each note a little apart, in seven copies.
+pub fn global() -> View {
+    let mut view = View {
+        display: Display::Page(Page::Global),
+        ..envelope()
+    };
+    view.patch.global = Global {
+        transpose: -12.0,
+        voices: 8,
+        pan: -0.2,
+        key_pan: 0.3,
+        random_pan: 0.25,
+        shaper: Shaper {
+            on: true,
+            curve: ShaperCurve::Soft,
+            drive: 0.6,
+            mix: 0.8,
+        },
+        unison: Unison {
+            voices: 7,
+            detune: 35.0,
+            width: 0.8,
+        },
+        ..Global::default()
+    };
+    for (knob, position, text) in [
+        (Knob::SHAPER_DRIVE, 0.6, "60 %"),
+        (Knob::SHAPER_MIX, 0.8, "80 %"),
+        (Knob::TRANSPOSE, 0.375, "−12 st"),
+        (Knob::VOICES, 7.0 / 31.0, "8"),
+        (Knob::PAN, 0.4, "20 L"),
+        (Knob::KEY_PAN, 0.65, "+30 %"),
+        (Knob::RANDOM_PAN, 0.25, "25 %"),
+        (Knob::UNISON_VOICES, 6.0 / 7.0, "7"),
+        (Knob::UNISON_DETUNE, 0.35, "35.0 ct"),
+        (Knob::UNISON_WIDTH, 0.8, "80 %"),
+    ] {
+        view.readouts[knob] = Readout {
+            position,
+            text: text.to_string(),
+        };
+    }
+    view
+}

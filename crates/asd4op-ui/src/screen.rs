@@ -1,0 +1,500 @@
+//! The picture of the screen, and drawing all of it or one part.
+
+use crate::canvas::Canvas;
+use crate::layout::{DIVIDER_Y, HEIGHT, Part, WIDTH, area, display_panel, has_upper_row, parts};
+use crate::text::Fonts;
+use crate::theme::{BACKGROUND, LINE};
+use crate::view::{Display, View};
+use crate::{envelope, graph, knob, preset_sheet, save_panel, strip, target_sheet, wave};
+use vello_cpu::kurbo::{Rect, Vec2};
+use vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
+
+/// Scales outside this range are clamped into it. The upper end keeps a picture under
+/// 140 MB; both are far from any size that is of use.
+const SCALES: std::ops::RangeInclusive<f64> = 0.25..=8.0;
+
+/// A rectangle of the picture, in its pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PixelArea {
+    pub x: u16,
+    pub y: u16,
+    pub width: u16,
+    pub height: u16,
+}
+
+impl PixelArea {
+    /// The pixels that `area` touches, at `scale`.
+    fn around(area: Rect, scale: f64) -> Self {
+        let pixels = area.scale_from_origin(scale).expand();
+        let (x, y) = (pixels.x0 as u16, pixels.y0 as u16);
+        Self {
+            x,
+            y,
+            width: (pixels.x1 as u16).min(length(WIDTH, scale)) - x,
+            height: (pixels.y1 as u16).min(length(HEIGHT, scale)) - y,
+        }
+    }
+}
+
+fn length(logical: f64, scale: f64) -> u16 {
+    (logical * scale).round() as u16
+}
+
+pub struct Screen {
+    scale: f64,
+    fonts: Fonts,
+    resources: Resources,
+    picture: Pixmap,
+    /// One per size of area drawn so far, because making one costs more than drawing a knob.
+    contexts: Vec<RenderContext>,
+}
+
+impl Screen {
+    /// A blank screen. `scale` 1.0 is 960 by 560 pixels.
+    pub fn new(scale: f64) -> Self {
+        let scale = if scale.is_nan() { 1.0 } else { scale };
+        let scale = scale.clamp(*SCALES.start(), *SCALES.end());
+        Self {
+            scale,
+            fonts: Fonts::new(),
+            resources: Resources::new(),
+            picture: Pixmap::new(length(WIDTH, scale), length(HEIGHT, scale)),
+            contexts: Vec::new(),
+        }
+    }
+
+    pub fn width(&self) -> u16 {
+        self.picture.width()
+    }
+
+    pub fn height(&self) -> u16 {
+        self.picture.height()
+    }
+
+    /// The picture: rows from the top, four bytes per pixel (red, green, blue, and an alpha
+    /// that is always 255 once [`Self::draw`] has run).
+    pub fn pixels(&self) -> &[u8] {
+        self.picture.data_as_u8_slice()
+    }
+
+    /// Draws everything.
+    pub fn draw(&mut self, view: &View) {
+        self.draw_area(view, Rect::new(0.0, 0.0, WIDTH, HEIGHT));
+    }
+
+    /// Draws one part again and leaves the rest of the picture as it is. Returns the pixels
+    /// that may have changed, or `None` if the view does not show the part.
+    ///
+    /// Enough when a value has moved. When other things are to be shown than before (another
+    /// operator, display or accent, the colours, or the knobs of a fixed frequency), use
+    /// [`Self::draw`].
+    pub fn draw_part(&mut self, view: &View, part: Part) -> Option<PixelArea> {
+        let area = area(part, view)?;
+        Some(self.draw_area(view, area))
+    }
+
+    fn draw_area(&mut self, view: &View, area: Rect) -> PixelArea {
+        let pixels = PixelArea::around(area, self.scale);
+        let size = (pixels.width, pixels.height);
+        let known = self
+            .contexts
+            .iter()
+            .position(|c| (c.width(), c.height()) == size);
+        let index = known.unwrap_or_else(|| {
+            self.contexts.push(RenderContext::new(size.0, size.1));
+            self.contexts.len() - 1
+        });
+        let context = &mut self.contexts[index];
+
+        let origin = Vec2::new(f64::from(pixels.x), f64::from(pixels.y));
+        let resources = &mut self.resources;
+        let mut canvas = Canvas::new(context, resources, &self.fonts, self.scale, origin);
+        canvas.fill_rect(Rect::new(0.0, 0.0, WIDTH, HEIGHT), BACKGROUND);
+        if has_upper_row(view) {
+            let panel = display_panel(view);
+            canvas.horizontal(panel.x0, panel.x1, DIVIDER_Y, 1.0, LINE);
+        }
+        for part in parts(view) {
+            let overlaps =
+                crate::area(part, view).is_some_and(|other| other.intersect(area).area() > 0.0);
+            if overlaps {
+                draw_part(&mut canvas, view, part);
+            }
+        }
+
+        context.flush();
+        let settings = RasterizerSettings {
+            // Leaves the pixels outside this area as they are.
+            target_init: TargetInit::SrcOver,
+            offset: (i32::from(pixels.x), i32::from(pixels.y)),
+            ..RasterizerSettings::default()
+        };
+        context.render_with(&mut self.picture, &mut self.resources, settings);
+        pixels
+    }
+}
+
+fn draw_part(canvas: &mut Canvas, view: &View, part: Part) {
+    match part {
+        Part::Graph => graph::draw_graph(canvas, view),
+        Part::Sections => strip::draw_sections(canvas, view),
+        Part::Display => match (view.targets, view.display) {
+            (Some(chosen), _) => target_sheet::draw_targets(canvas, view, chosen),
+            (None, Display::Envelope) => envelope::draw_envelopes(canvas, view),
+            (None, Display::Wave) => wave::draw(canvas, view),
+            (None, Display::Algorithms) => graph::draw_sheet(canvas, view),
+            (None, Display::Presets) => preset_sheet::draw_presets(canvas, view),
+            (None, Display::Page(page)) => (page.content().draw)(canvas, view),
+        },
+        Part::Knob(knob) => knob::draw_knob(canvas, view, knob),
+        Part::SavePanel => {
+            if let Some(panel) = &view.presets.saving {
+                save_panel::draw_save_panel(canvas, view, panel);
+            }
+        }
+        Part::Strip => strip::draw_strip(canvas, view),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Page;
+    use crate::range::PointedKnob;
+    use crate::view::{Knob, Readout, Readouts, Typing};
+    use crate::{Accent, Deletion, PresetField, PresetSheet, PresetView, Rect, SavePanel};
+    use asd4op_engine::params::matrix_amount;
+    use asd4op_engine::reach::Mover;
+    use asd4op_engine::wave::MAX_PARTIALS;
+    use asd4op_engine::{
+        FilterPatch, LfoShape, Matrix, MatrixSource, NUM_ALGORITHMS, NUM_OPS, Patch, PitchEnvelope,
+        ROUTES, Route, Shape, Target,
+    };
+
+    const TEST_SCALES: [f64; 3] = [1.0, 1.37, 2.0];
+
+    fn view(display: Display, algorithm: u8, colours_open: bool) -> View {
+        let mut patch = Patch {
+            algorithm,
+            ..Patch::default()
+        };
+        patch.pitch_envelope.amount = 60.0;
+        patch.filter = FilterPatch {
+            on: true,
+            resonance: 1.0,
+            envelope: 1.0,
+            ..FilterPatch::default()
+        };
+        for op in &mut patch.ops {
+            // Everything as large as it gets.
+            op.level = 1.0;
+            op.ratio = 31.9;
+            op.env.sustain = 1.0;
+            op.env.decay_s = 20.0;
+            op.env.release_s = 20.0;
+        }
+        patch.matrix = Matrix(
+            [[Route {
+                target: Target::PitchEnvelopeAmount,
+                amount: 1.0,
+            }; ROUTES]; MatrixSource::COUNT],
+        );
+        // The longest way for the line of the page.
+        patch.lfo.shape = LfoShape::Square;
+        patch.lfo.amount = 1.0;
+        patch.lfo.target = Target::PitchEnvelopeAmount;
+        let mut view = View {
+            patch,
+            // Every bar as high as it gets.
+            drawn: [[1.0; MAX_PARTIALS]; NUM_OPS],
+            bar: None,
+            step: None,
+            pointed: None,
+            selected: 1,
+            display,
+            targets: None,
+            colours_open,
+            accent: Accent::default(),
+            readouts: Readouts::default(),
+            presets: PresetView::default(),
+            filter_envelope: false,
+        };
+        for knob in all_knobs() {
+            view.readouts[knob] = Readout {
+                position: 1.0,
+                text: "−1000.0 ms".to_string(),
+            };
+        }
+        view
+    }
+
+    fn all_knobs() -> impl Iterator<Item = Knob> {
+        use Knob::*;
+        [
+            Attack,
+            Decay,
+            Sustain,
+            Release,
+            Coarse,
+            Fine,
+            Frequency,
+            Multiplier,
+            Level,
+            Feedback,
+            Phase,
+            Knob::VOLUME,
+            Knob::LFO_RATE,
+            Knob::LFO_SYNCED_RATE,
+            Knob::LFO_STEPS,
+            Knob::LFO_AMOUNT,
+            Knob::LFO_PHASE,
+            Knob::LFO_FADE_IN,
+            Knob::PITCH_AMOUNT,
+            Knob::PITCH_ATTACK,
+            Knob::PITCH_DECAY,
+            Knob::PITCH_SUSTAIN,
+            Knob::PITCH_RELEASE,
+            Knob::PITCH_BY_VELOCITY,
+            Knob::PITCH_BY_KEY,
+            Knob::PITCH_INITIAL,
+            Knob::PITCH_END,
+            Knob::PITCH_TARGET,
+            Knob::FILTER_ATTACK,
+            Knob::FILTER_DECAY,
+            Knob::FILTER_SUSTAIN,
+            Knob::FILTER_RELEASE,
+            Knob::FILTER_FREQUENCY,
+            Knob::FILTER_RESONANCE,
+            Knob::FILTER_DRIVE,
+            Knob::FILTER_ENVELOPE,
+            Knob::FILTER_BY_VELOCITY,
+            Knob::FILTER_BY_KEY,
+            Knob::ENVELOPE_TIME,
+            ByVelocity,
+            ByKey,
+        ]
+        .into_iter()
+        .chain(amounts())
+    }
+
+    /// The sliders of the matrix page.
+    fn amounts() -> impl Iterator<Item = Knob> {
+        let slots = MatrixSource::ALL.into_iter();
+        slots.flat_map(|source| {
+            let name = "amount";
+            (0..ROUTES).map(move |route| Knob::OfPage {
+                param: matrix_amount(source, route),
+                name,
+            })
+        })
+    }
+
+    /// Every arrangement of the screen: algorithms, displays, fixed frequency, colours.
+    fn views() -> Vec<View> {
+        let mut views = Vec::new();
+        for algorithm in 1..=NUM_ALGORITHMS as u8 {
+            views.push(view(Display::Envelope, algorithm, false));
+        }
+        let pages = Page::ALL.iter().copied().map(Display::Page);
+        for display in pages.clone().chain([Display::Algorithms]) {
+            views.push(view(display, 1, false));
+        }
+        for display in pages.chain([Display::Envelope]) {
+            let mut targets = view(display, 1, false);
+            targets.targets = Some(Target::Volume);
+            views.push(targets);
+        }
+        let wide = "W".repeat(60);
+        for names in [vec![], vec![wide.clone(); 1], vec![wide.clone(); 12]] {
+            let mut presets = view(Display::Presets, 1, false);
+            let field = PresetField {
+                text: wide.clone(),
+                typing: true,
+                selected: true,
+            };
+            presets.presets = PresetView {
+                current: Some(wide.clone()),
+                changed: true,
+                can_save: true,
+                sheet: PresetSheet {
+                    names,
+                    factory: Vec::new(),
+                    page: 9,
+                    pages: 10,
+                    search: field.clone(),
+                    problem: None,
+                },
+                saving: None,
+            };
+            let mut saving = presets.clone();
+            saving.presets.saving = Some(SavePanel {
+                name: field,
+                replaces: true,
+                deletion: Deletion::Offered,
+                problem: None,
+            });
+            let mut unsaved = presets.clone();
+            unsaved.display = Display::Envelope;
+            views.extend([presets, unsaved, saving]);
+        }
+        views.push(view(Display::Envelope, 1, true));
+        let mut fixed = view(Display::Envelope, 4, false);
+        for op in &mut fixed.patch.ops {
+            op.fixed = true;
+        }
+        views.push(fixed);
+        // The wave of every shape, with as many partials as there can be.
+        for shape in Shape::ALL {
+            let mut wave = view(Display::Wave, 1, false);
+            for op in &mut wave.patch.ops {
+                op.wave.shape = shape;
+            }
+            views.push(wave);
+        }
+        // The selected operator's glow reaches further out than the others.
+        for (algorithm, selected) in [(11, 0), (11, 3), (1, 3)] {
+            let mut outermost = view(Display::Envelope, algorithm, false);
+            outermost.selected = selected;
+            views.push(outermost);
+        }
+        // Every source moves the pitch envelope's amount, and the pointer is on one end of it.
+        for mover in [
+            None,
+            Some(Mover::Lfo),
+            Some(Mover::Matrix(MatrixSource::Aftertouch, 1)),
+        ] {
+            for dragged in [false, true] {
+                let mut range = view(Display::Page(Page::Pitch), 1, false);
+                range.readouts[Knob::PITCH_AMOUNT].position = 0.5;
+                range.pointed = Some(PointedKnob {
+                    knob: Knob::PITCH_AMOUNT,
+                    mover,
+                    dragged,
+                });
+                views.push(range);
+            }
+        }
+        // Envelopes at their highest and with the slider of their loop.
+        let mut looping = view(Display::Envelope, 1, false);
+        for op in &mut looping.patch.ops {
+            op.env_shape.initial = 1.0;
+            op.env_shape.peak = 1.0;
+            op.env_shape.end = 1.0;
+            op.env_shape.looping = asd4op_engine::Looping::Synced(16.0);
+        }
+        let mut filter = view(Display::Page(Page::Filter), 1, false);
+        filter.filter_envelope = true;
+        filter.patch.filter.env_shape = looping.patch.ops[0].env_shape;
+        filter.patch.filter.env = looping.patch.ops[0].env;
+        let mut pitch = view(Display::Page(Page::Pitch), 1, false);
+        pitch.patch.pitch_envelope = PitchEnvelope {
+            initial: 96.0,
+            sustain: 96.0,
+            end: 96.0,
+            release_s: 20.0,
+            looping: asd4op_engine::Looping::Beats(16.0),
+            ..pitch.patch.pitch_envelope
+        };
+        views.extend([looping, filter, pitch]);
+        views
+    }
+
+    /// Draws one part alone, with room around the screen, and checks where it left marks.
+    fn assert_stays_inside(view: &View, part: Part, scale: f64) {
+        const ROOM: u16 = 50;
+        let allowed = PixelArea::around(area(part, view).unwrap(), scale);
+        let width = length(WIDTH, scale) + 2 * ROOM;
+        let height = length(HEIGHT, scale) + 2 * ROOM;
+        let mut context = RenderContext::new(width, height);
+        let mut resources = Resources::new();
+        let mut picture = Pixmap::new(width, height);
+        let fonts = Fonts::new();
+        let origin = Vec2::new(-f64::from(ROOM), -f64::from(ROOM));
+        let mut canvas = Canvas::new(&mut context, &mut resources, &fonts, scale, origin);
+        draw_part(&mut canvas, view, part);
+        context.flush();
+        context.render(&mut picture, &mut resources);
+
+        let across = allowed.x + ROOM..allowed.x + ROOM + allowed.width;
+        let down = allowed.y + ROOM..allowed.y + ROOM + allowed.height;
+        let mut marks = 0;
+        for (i, pixel) in picture.data().iter().enumerate() {
+            if pixel.a > 0 {
+                let x = (i % usize::from(width)) as u16;
+                let y = (i / usize::from(width)) as u16;
+                marks += 1;
+                assert!(
+                    across.contains(&x) && down.contains(&y),
+                    "{part:?} at {scale} leaves its area at {x}, {y}"
+                );
+            }
+        }
+        assert!(marks > 0, "{part:?} is empty");
+    }
+
+    #[test]
+    fn every_part_stays_inside_its_area_at_any_scale() {
+        for (i, view) in views().iter().enumerate() {
+            // One scale per algorithm is enough: only the graph differs between them.
+            let scales = match view.display {
+                Display::Envelope if i > 0 && !view.colours_open => &TEST_SCALES[i % 3..][..1],
+                _ => &TEST_SCALES[..],
+            };
+            for scale in scales {
+                for part in parts(view) {
+                    assert_stays_inside(view, part, *scale);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_text_being_typed_stays_inside_its_knobs_area() {
+        for text in ["", "4.3 ms", "WWWWWWWWWWWWWWWWWWWWWWWW"] {
+            for selected in [false, true] {
+                let mut view = view(Display::Envelope, 1, false);
+                let text = text.to_string();
+                view.readouts.typing = Some(Typing {
+                    knob: Knob::Attack,
+                    text,
+                    selected,
+                });
+                for scale in TEST_SCALES {
+                    assert_stays_inside(&view, Part::Knob(Knob::Attack), scale);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn parts_do_not_overlap_or_leave_the_window_at_any_scale() {
+        for view in views() {
+            for scale in [0.25, 0.5, 1.0, 1.25, 1.37, 1.5, 2.0, 3.0, 8.0] {
+                let areas: Vec<(Part, Rect)> = parts(&view)
+                    .map(|part| {
+                        let pixels = PixelArea::around(area(part, &view).unwrap(), scale);
+                        let (x, y) = (f64::from(pixels.x), f64::from(pixels.y));
+                        let (right, bottom) =
+                            (x + f64::from(pixels.width), y + f64::from(pixels.height));
+                        assert!(right <= f64::from(length(WIDTH, scale)));
+                        assert!(bottom <= f64::from(length(HEIGHT, scale)));
+                        (part, Rect::new(x, y, right, bottom))
+                    })
+                    .collect();
+                for (i, (part, area)) in areas.iter().enumerate() {
+                    for (other, other_area) in &areas[i + 1..] {
+                        // The choice of colours and the panel to save lie over the top of the
+                        // others on purpose.
+                        let is_over =
+                            view.colours_open && *other == Part::Strip || *other == Part::SavePanel;
+                        if is_over {
+                            continue;
+                        }
+                        let shared = area.intersect(*other_area).area();
+                        assert!(shared <= 0.0, "{part:?} and {other:?} at {scale}");
+                    }
+                }
+            }
+        }
+    }
+}

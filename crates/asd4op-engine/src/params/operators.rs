@@ -1,0 +1,129 @@
+//! The gain, the operators and the algorithm.
+
+use super::{Kind, ParamDef};
+use crate::NUM_OPS;
+
+// Ids.
+pub const GAIN: usize = 0;
+pub const ALGORITHM: usize = 16;
+/// First parameter of operators A to D. Each has [`OP_PARAMS`] parameters in this order:
+/// coarse, fine, level, attack, decay, sustain, release.
+pub const OP_BASE: [usize; NUM_OPS] = [1, 8, 17, 24];
+pub const OP_PARAMS: usize = 7;
+/// First of each operator's [`OP_EXTRA_PARAMS`] further parameters, in this order: on, fixed,
+/// fixed freq, fixed multi, phase, retrigger.
+pub const OP_EXTRA_BASE: [usize; NUM_OPS] = [31, 37, 43, 49];
+pub const OP_EXTRA_PARAMS: usize = 6;
+/// Each operator's feedback. B's is the prototype's id 15, hence the order.
+pub const OP_FEEDBACK: [usize; NUM_OPS] = [55, 15, 56, 57];
+
+/// 1000^(2/3) = 100 Hz exactly.
+const FIXED_FREQ_100_HZ: f64 = 2.0 / 3.0;
+
+pub(super) const PARAMS: &[ParamDef] = &[
+    p!(0, "Gain", "", -48.0, 0.0, -12.0, Db),
+    // Operator A: a carrier in every algorithm.
+    p!(1, "A Coarse", "Operator A", 0.0, 16.0, 1.0, Coarse),
+    p!(2, "A Fine", "Operator A", 0.0, 1000.0, 0.0, Fine),
+    p!(3, "A Level", "Operator A", 0.0, 1.0, 1.0, Percent as Level),
+    p!(4, "A Attack", "Operator A", 0.0, 1.0, 0.1, Time), // 2 ms
+    p!(5, "A Decay", "Operator A", 0.0, 1.0, 0.416, Time), // 600 ms
+    p!(6, "A Sustain", "Operator A", 0.0, 1.0, 0.6, Percent),
+    p!(7, "A Release", "Operator A", 0.0, 1.0, 0.35, Time), // 300 ms
+    // Operator B: modulates A in the default algorithm.
+    p!(8, "B Coarse", "Operator B", 0.0, 16.0, 2.0, Coarse),
+    p!(9, "B Fine", "Operator B", 0.0, 1000.0, 0.0, Fine),
+    p!(
+        10,
+        "B Level",
+        "Operator B",
+        0.0,
+        1.0,
+        0.35,
+        Percent as Level
+    ),
+    p!(11, "B Attack", "Operator B", 0.0, 1.0, 0.1, Time),
+    p!(12, "B Decay", "Operator B", 0.0, 1.0, 0.448, Time), // 800 ms
+    p!(13, "B Sustain", "Operator B", 0.0, 1.0, 0.2, Percent),
+    p!(14, "B Release", "Operator B", 0.0, 1.0, 0.35, Time),
+    p!(15, "B Feedback", "Operator B", 0.0, 1.0, 0.0, Percent),
+    // Algorithm 4 contains the prototype's "B modulates A", so old projects sound the same.
+    p!(16, "Algorithm", "", 1.0, 11.0, 4.0, Algorithm),
+    // Operators C and D start at level 0, so they are silent until turned up.
+    p!(17, "C Coarse", "Operator C", 0.0, 16.0, 1.0, Coarse),
+    p!(18, "C Fine", "Operator C", 0.0, 1000.0, 0.0, Fine),
+    p!(19, "C Level", "Operator C", 0.0, 1.0, 0.0, Percent as Level),
+    p!(20, "C Attack", "Operator C", 0.0, 1.0, 0.1, Time),
+    p!(21, "C Decay", "Operator C", 0.0, 1.0, 0.416, Time),
+    p!(22, "C Sustain", "Operator C", 0.0, 1.0, 0.6, Percent),
+    p!(23, "C Release", "Operator C", 0.0, 1.0, 0.35, Time),
+    p!(24, "D Coarse", "Operator D", 0.0, 16.0, 1.0, Coarse),
+    p!(25, "D Fine", "Operator D", 0.0, 1000.0, 0.0, Fine),
+    p!(26, "D Level", "Operator D", 0.0, 1.0, 0.0, Percent as Level),
+    p!(27, "D Attack", "Operator D", 0.0, 1.0, 0.1, Time),
+    p!(28, "D Decay", "Operator D", 0.0, 1.0, 0.416, Time),
+    p!(29, "D Sustain", "Operator D", 0.0, 1.0, 0.6, Percent),
+    p!(30, "D Release", "Operator D", 0.0, 1.0, 0.35, Time),
+    // Fixed: 1 = fixed frequency, 0 = ratio. Retrigger: 1 = restart the phase on each note,
+    // 0 = free-running. The defaults (on, ratio, phase 0, retrigger) are the prototype's.
+    p!(31, "A On", "Operator A", 0.0, 1.0, 1.0, Switch),
+    p!(32, "A Fixed", "Operator A", 0.0, 1.0, 0.0, Switch),
+    p!(
+        33,
+        "A Fixed Freq",
+        "Operator A",
+        0.0,
+        1.0,
+        FIXED_FREQ_100_HZ,
+        Hz
+    ),
+    p!(34, "A Fixed Multi", "Operator A", 0.0, 4.0, 1.0, Multiplier),
+    p!(35, "A Phase", "Operator A", 0.0, 360.0, 0.0, Degrees),
+    p!(36, "A Retrigger", "Operator A", 0.0, 1.0, 1.0, Switch),
+    p!(37, "B On", "Operator B", 0.0, 1.0, 1.0, Switch),
+    p!(38, "B Fixed", "Operator B", 0.0, 1.0, 0.0, Switch),
+    p!(
+        39,
+        "B Fixed Freq",
+        "Operator B",
+        0.0,
+        1.0,
+        FIXED_FREQ_100_HZ,
+        Hz
+    ),
+    p!(40, "B Fixed Multi", "Operator B", 0.0, 4.0, 1.0, Multiplier),
+    p!(41, "B Phase", "Operator B", 0.0, 360.0, 0.0, Degrees),
+    p!(42, "B Retrigger", "Operator B", 0.0, 1.0, 1.0, Switch),
+    p!(43, "C On", "Operator C", 0.0, 1.0, 1.0, Switch),
+    p!(44, "C Fixed", "Operator C", 0.0, 1.0, 0.0, Switch),
+    p!(
+        45,
+        "C Fixed Freq",
+        "Operator C",
+        0.0,
+        1.0,
+        FIXED_FREQ_100_HZ,
+        Hz
+    ),
+    p!(46, "C Fixed Multi", "Operator C", 0.0, 4.0, 1.0, Multiplier),
+    p!(47, "C Phase", "Operator C", 0.0, 360.0, 0.0, Degrees),
+    p!(48, "C Retrigger", "Operator C", 0.0, 1.0, 1.0, Switch),
+    p!(49, "D On", "Operator D", 0.0, 1.0, 1.0, Switch),
+    p!(50, "D Fixed", "Operator D", 0.0, 1.0, 0.0, Switch),
+    p!(
+        51,
+        "D Fixed Freq",
+        "Operator D",
+        0.0,
+        1.0,
+        FIXED_FREQ_100_HZ,
+        Hz
+    ),
+    p!(52, "D Fixed Multi", "Operator D", 0.0, 4.0, 1.0, Multiplier),
+    p!(53, "D Phase", "Operator D", 0.0, 360.0, 0.0, Degrees),
+    p!(54, "D Retrigger", "Operator D", 0.0, 1.0, 1.0, Switch),
+    // Feedback works on every operator, in every algorithm. B's is id 15, further up.
+    p!(55, "A Feedback", "Operator A", 0.0, 1.0, 0.0, Percent),
+    p!(56, "C Feedback", "Operator C", 0.0, 1.0, 0.0, Percent),
+    p!(57, "D Feedback", "Operator D", 0.0, 1.0, 0.0, Percent),
+];

@@ -1,0 +1,480 @@
+//! What the screen shows, as plain values.
+
+use crate::envelope::{self, Owner};
+use crate::page::{Page, Slider};
+use crate::presets::PresetView;
+use crate::range::PointedKnob;
+use crate::theme::Accent;
+use asd4op_engine::algorithm::algorithm;
+use asd4op_engine::params::{
+    self, ENV_BASE, FILTER_ENV, GAIN, OP_BASE, OP_EXTRA_BASE, OP_FEEDBACK, OP_WAVE_BASE,
+};
+use asd4op_engine::{Algorithm, Levels, NUM_OPS, Patch, Shape, Target};
+use std::ops::{Index, IndexMut};
+
+/// Everything the screen needs to know to draw itself.
+#[derive(Clone, Debug, PartialEq)]
+pub struct View {
+    pub patch: Patch,
+    /// The levels of each operator's drawn wave, which are part of the sound but no parameters.
+    pub drawn: [Levels; NUM_OPS],
+    /// On the bars of the selected operator's drawn wave.
+    pub bar: Option<PointedBar>,
+    /// The step of the LFO whose bar the pointer is on or draws, from 0.
+    pub step: Option<usize>,
+    /// The knob the pointer is on, if a source moves it.
+    pub pointed: Option<PointedKnob>,
+    /// The operator whose envelope, switches and knobs are shown, 0..[`NUM_OPS`].
+    pub selected: usize,
+    pub display: Display,
+    /// The sheet of targets lies over the display, with this one chosen.
+    pub targets: Option<Target>,
+    /// The logo has turned into the choice of accent colours.
+    pub colours_open: bool,
+    pub accent: Accent,
+    pub readouts: Readouts,
+    pub presets: PresetView,
+    /// The filter page shows the filter's envelope instead of its response.
+    pub filter_envelope: bool,
+}
+
+impl View {
+    pub(crate) fn operator(&self) -> usize {
+        self.selected.min(NUM_OPS - 1)
+    }
+
+    pub(crate) fn algorithm(&self) -> &'static Algorithm {
+        algorithm(self.patch.algorithm)
+    }
+
+    /// Whether the user can change a knob now.
+    pub(crate) fn can_change(&self, knob: Knob) -> bool {
+        self.knobs().any(|shown| shown == knob)
+    }
+
+    /// Whether a number can be typed for a knob now.
+    pub(crate) fn can_type(&self, knob: Knob) -> bool {
+        let typed = |slider: &Slider| slider.knob == knob && slider.number.is_some();
+        self.can_change(knob) || self.sliders().iter().any(typed)
+    }
+
+    /// Whether turning a knob is heard. Copies take the place of Spread's two voices, and a note
+    /// alone has nothing to detune or to place.
+    pub(crate) fn is_heard(&self, knob: Knob) -> bool {
+        let in_unison = self.patch.global.unison.voices > 1;
+        match knob {
+            Knob::SPREAD => !in_unison,
+            Knob::UNISON_DETUNE | Knob::UNISON_WIDTH => in_unison,
+            _ => true,
+        }
+    }
+
+    /// The knobs in the large panel.
+    pub(crate) fn sliders(&self) -> Vec<Slider> {
+        match (self.targets, self.display) {
+            (None, Display::Page(page)) => (page.content().sliders)(self),
+            (None, Display::Envelope) => envelope::sliders(self, Owner::Operator(self.operator())),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The knobs on the screen, from left to right: the upper row and the lower one. The upper
+    /// row may be empty, and then the large panel takes its room.
+    pub(crate) fn knob_rows(&self) -> [&'static [Knob]; 2] {
+        use Knob::*;
+        const ENVELOPE: &[Knob] = &[Attack, Decay, Sustain, Release, ByVelocity, ByKey];
+        let op = &self.patch.ops[self.operator()];
+        let operator: &[Knob] = if op.fixed {
+            &[Frequency, Multiplier, Level, Feedback, Phase]
+        } else {
+            &[Coarse, Fine, Level, Feedback, Phase]
+        };
+        match self.display {
+            Display::Page(page) => (page.content().knob_rows)(self),
+            Display::Envelope | Display::Algorithms | Display::Presets => [ENVELOPE, operator],
+            Display::Wave => {
+                let wave: &[Knob] = match op.wave.shape {
+                    Shape::Saw | Shape::Square | Shape::Triangle => &[Harmonics],
+                    Shape::Drawn => &[Partials, Series],
+                    Shape::Sine | Shape::Noise => &[],
+                };
+                [wave, operator]
+            }
+        }
+    }
+
+    /// The knobs on the screen, from left to right and top to bottom.
+    pub(crate) fn knobs(&self) -> impl Iterator<Item = Knob> + use<> {
+        self.knob_rows().into_iter().flatten().copied()
+    }
+}
+
+/// What the large panel on the right shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Display {
+    /// The envelopes of all operators, with the selected one on top.
+    #[default]
+    Envelope,
+    /// The sheet of algorithms to pick from.
+    Algorithms,
+    /// The sheet of presets.
+    Presets,
+    /// A page of its own. No operator is selected here.
+    Page(Page),
+    /// The wave of the selected operator, and its shape to choose.
+    Wave,
+}
+
+/// The part of the screen's state that is worth coming back to later.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Selection {
+    /// 0..[`NUM_OPS`].
+    pub operator: usize,
+    /// The page that is shown, or `None` for the operator's envelope or wave.
+    pub page: Option<Page>,
+    /// Without a page: the operator's wave is shown rather than its envelope.
+    pub wave: bool,
+}
+
+/// The bar of a drawn wave's partial that the pointer is on, or whose level is typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PointedBar {
+    /// From 0 for the first partial.
+    pub place: usize,
+    /// Its level, as exact as the screen sets it, for example "62.4 %".
+    pub value: String,
+    /// The level being typed in its place.
+    pub typing: Option<TextField>,
+}
+
+/// A text that is being typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextField {
+    pub text: String,
+    /// All of the text is selected, so the next letter replaces it.
+    pub selected: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Knob {
+    Attack,
+    Decay,
+    Sustain,
+    Release,
+    Coarse,
+    Fine,
+    /// Takes the place of `Coarse` when the operator's frequency is fixed.
+    Frequency,
+    /// Takes the place of `Fine` when the operator's frequency is fixed.
+    Multiplier,
+    Level,
+    Feedback,
+    Phase,
+    /// How much the velocity makes the envelope's times shorter or longer.
+    ByVelocity,
+    /// How much the key makes the envelope's times shorter or longer.
+    ByKey,
+    /// How many partials a saw, square or triangle has.
+    Harmonics,
+    /// How many partials of a drawn wave are used.
+    Partials,
+    /// Whether all partials of a drawn wave are used, or the odd or the even ones.
+    Series,
+    /// A knob of a page, whose parameter does not depend on the selected operator.
+    OfPage {
+        param: usize,
+        name: &'static str,
+    },
+}
+
+impl Knob {
+    pub const VOLUME: Knob = Knob::OfPage {
+        param: GAIN,
+        name: "volume",
+    };
+    /// How long the pitch takes from one note to the next.
+    pub const GLIDE: Knob = Knob::OfPage {
+        param: params::GLIDE_TIME,
+        name: "glide",
+    };
+    /// Brighter or darker, the whole sound.
+    pub const TONE: Knob = Knob::OfPage {
+        param: params::TONE,
+        name: "tone",
+    };
+    /// Two voices for each note, detuned and apart.
+    pub const SPREAD: Knob = Knob::OfPage {
+        param: params::SPREAD,
+        name: "spread",
+    };
+    pub const TRANSPOSE: Knob = Knob::OfPage {
+        param: params::TRANSPOSE,
+        name: "transpose",
+    };
+    /// How many notes sound at once.
+    pub const VOICES: Knob = Knob::OfPage {
+        param: params::VOICES,
+        name: "voices",
+    };
+    pub const PAN: Knob = Knob::OfPage {
+        param: params::PAN,
+        name: "pan",
+    };
+    /// How far up the keyboard moves a note to the right.
+    pub const KEY_PAN: Knob = Knob::OfPage {
+        param: params::KEY_PAN,
+        name: "pan by key",
+    };
+    /// How far each note may stand from the pan, at random.
+    pub const RANDOM_PAN: Knob = Knob::OfPage {
+        param: params::RANDOM_PAN,
+        name: "random pan",
+    };
+    /// How many copies each note has.
+    pub const UNISON_VOICES: Knob = Knob::OfPage {
+        param: params::UNISON_VOICES,
+        name: "unison",
+    };
+    pub const UNISON_DETUNE: Knob = Knob::OfPage {
+        param: params::UNISON_DETUNE,
+        name: "detune",
+    };
+    pub const UNISON_WIDTH: Knob = Knob::OfPage {
+        param: params::UNISON_WIDTH,
+        name: "width",
+    };
+    pub const SHAPER_DRIVE: Knob = Knob::OfPage {
+        param: params::SHAPER_DRIVE,
+        name: "drive",
+    };
+    /// How much of the shaped sound is heard.
+    pub const SHAPER_MIX: Knob = Knob::OfPage {
+        param: params::SHAPER_MIX,
+        name: "dry/wet",
+    };
+    pub const LFO_RATE: Knob = Knob::OfPage {
+        param: params::LFO_RATE,
+        name: "rate",
+    };
+    /// Takes the place of `LFO_RATE` while the LFO follows the song.
+    pub const LFO_SYNCED_RATE: Knob = Knob::OfPage {
+        param: params::LFO_SYNCED_RATE,
+        name: "rate",
+    };
+    /// How many steps play before the first comes again.
+    pub const LFO_STEPS: Knob = Knob::OfPage {
+        param: params::LFO_STEP_COUNT,
+        name: "steps",
+    };
+    pub const LFO_AMOUNT: Knob = Knob::OfPage {
+        param: params::LFO_AMOUNT,
+        name: "amount",
+    };
+    pub const LFO_PHASE: Knob = Knob::OfPage {
+        param: params::LFO_PHASE,
+        name: "phase",
+    };
+    pub const LFO_FADE_IN: Knob = Knob::OfPage {
+        param: params::LFO_FADE_IN,
+        name: "fade in",
+    };
+    pub const PITCH_AMOUNT: Knob = Knob::OfPage {
+        param: params::PITCH_AMOUNT,
+        name: "amount",
+    };
+    pub const PITCH_ATTACK: Knob = Knob::OfPage {
+        param: params::PITCH_ATTACK,
+        name: "attack",
+    };
+    pub const PITCH_DECAY: Knob = Knob::OfPage {
+        param: params::PITCH_DECAY,
+        name: "decay",
+    };
+    pub const PITCH_SUSTAIN: Knob = Knob::OfPage {
+        param: params::PITCH_SUSTAIN,
+        name: "sustain",
+    };
+    pub const PITCH_RELEASE: Knob = Knob::OfPage {
+        param: params::PITCH_RELEASE,
+        name: "release",
+    };
+    pub const PITCH_BY_VELOCITY: Knob = Knob::OfPage {
+        param: params::PITCH_TIME_BY_VELOCITY,
+        name: "by velocity",
+    };
+    pub const PITCH_BY_KEY: Knob = Knob::OfPage {
+        param: params::PITCH_TIME_BY_KEY,
+        name: "by key",
+    };
+    pub const PITCH_INITIAL: Knob = Knob::OfPage {
+        param: params::PITCH_INITIAL,
+        name: "initial",
+    };
+    pub const PITCH_END: Knob = Knob::OfPage {
+        param: params::PITCH_END,
+        name: "end",
+    };
+    pub const PITCH_TARGET: Knob = Knob::OfPage {
+        param: params::PITCH_TARGET,
+        name: "target",
+    };
+    pub const FILTER_FREQUENCY: Knob = Knob::OfPage {
+        param: params::FILTER_FREQUENCY,
+        name: "frequency",
+    };
+    pub const FILTER_RESONANCE: Knob = Knob::OfPage {
+        param: params::FILTER_RESONANCE,
+        name: "resonance",
+    };
+    pub const FILTER_DRIVE: Knob = Knob::OfPage {
+        param: params::FILTER_DRIVE,
+        name: "drive",
+    };
+    /// How far the filter's envelope moves the frequency.
+    pub const FILTER_ENVELOPE: Knob = Knob::OfPage {
+        param: params::FILTER_ENVELOPE,
+        name: "envelope",
+    };
+    pub const FILTER_ATTACK: Knob = Knob::OfPage {
+        param: params::FILTER_ATTACK,
+        name: "attack",
+    };
+    pub const FILTER_DECAY: Knob = Knob::OfPage {
+        param: params::FILTER_DECAY,
+        name: "decay",
+    };
+    pub const FILTER_SUSTAIN: Knob = Knob::OfPage {
+        param: params::FILTER_SUSTAIN,
+        name: "sustain",
+    };
+    pub const FILTER_RELEASE: Knob = Knob::OfPage {
+        param: params::FILTER_RELEASE,
+        name: "release",
+    };
+    pub const FILTER_BY_VELOCITY: Knob = Knob::OfPage {
+        param: ENV_BASE[FILTER_ENV] + 9,
+        name: "by velocity",
+    };
+    pub const FILTER_BY_KEY: Knob = Knob::OfPage {
+        param: ENV_BASE[FILTER_ENV] + 10,
+        name: "by key",
+    };
+    /// Multiplies the times of every envelope.
+    pub const ENVELOPE_TIME: Knob = Knob::OfPage {
+        param: params::ENVELOPE_TIME,
+        name: "time",
+    };
+
+    /// The id of the parameter the knob changes while `operator` is selected.
+    pub(crate) fn param(self, operator: usize) -> usize {
+        let (base, extra) = (OP_BASE[operator], OP_EXTRA_BASE[operator]);
+        match self {
+            Knob::Coarse => base,
+            Knob::Fine => base + 1,
+            Knob::Level => base + 2,
+            Knob::Attack => base + 3,
+            Knob::Decay => base + 4,
+            Knob::Sustain => base + 5,
+            Knob::Release => base + 6,
+            Knob::Frequency => extra + 2,
+            Knob::Multiplier => extra + 3,
+            Knob::Phase => extra + 4,
+            Knob::ByVelocity => ENV_BASE[operator] + 9,
+            Knob::ByKey => ENV_BASE[operator] + 10,
+            Knob::Feedback => OP_FEEDBACK[operator],
+            Knob::Harmonics => OP_WAVE_BASE[operator] + 1,
+            Knob::Partials => OP_WAVE_BASE[operator] + 2,
+            Knob::Series => OP_WAVE_BASE[operator] + 3,
+            Knob::OfPage { param, .. } => param,
+        }
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Knob::Attack => "attack",
+            Knob::Decay => "decay",
+            Knob::Sustain => "sustain",
+            Knob::Release => "release",
+            Knob::Coarse => "coarse",
+            Knob::Fine => "fine",
+            Knob::Frequency => "frequency",
+            Knob::Multiplier => "multiplier",
+            Knob::Level => "level",
+            Knob::Feedback => "feedback",
+            Knob::Phase => "phase",
+            Knob::ByVelocity => "by velocity",
+            Knob::ByKey => "by key",
+            Knob::Harmonics => "harmonics",
+            Knob::Partials => "partials",
+            Knob::Series => "series",
+            Knob::OfPage { name, .. } => name,
+        }
+    }
+}
+
+/// Where a knob stands and the text under it. Both come from the caller, because the
+/// parameter table there decides how values map to knobs and to text.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Readout {
+    /// 0..=1 from the knob's left end to its right end.
+    pub position: f32,
+    pub text: String,
+}
+
+/// A text that is being typed in place of a knob's number.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Typing {
+    pub knob: Knob,
+    pub text: String,
+    /// All of the text is selected, so the next letter replaces it.
+    pub selected: bool,
+}
+
+/// The readouts of the knobs on the screen. Any other knob reads as an empty one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Readouts {
+    knobs: Vec<(Knob, Readout)>,
+    pub typing: Option<Typing>,
+}
+
+impl Readouts {
+    pub(crate) fn typing_at(&self, knob: Knob) -> Option<&Typing> {
+        self.typing.as_ref().filter(|typing| typing.knob == knob)
+    }
+
+    fn place(&self, knob: Knob) -> Option<usize> {
+        self.knobs.iter().position(|(own, _)| *own == knob)
+    }
+}
+
+impl Index<Knob> for Readouts {
+    type Output = Readout;
+
+    fn index(&self, knob: Knob) -> &Readout {
+        static EMPTY: Readout = Readout {
+            position: 0.0,
+            text: String::new(),
+        };
+        self.place(knob)
+            .map_or(&EMPTY, |place| &self.knobs[place].1)
+    }
+}
+
+impl IndexMut<Knob> for Readouts {
+    fn index_mut(&mut self, knob: Knob) -> &mut Readout {
+        let place = self.place(knob).unwrap_or_else(|| {
+            self.knobs.push((knob, Readout::default()));
+            self.knobs.len() - 1
+        });
+        &mut self.knobs[place].1
+    }
+}
+
+/// `value` limited to 0..=1. Not a number counts as 0, so no value can break the drawing.
+pub(crate) fn unit(value: f32) -> f64 {
+    if value.is_nan() {
+        0.0
+    } else {
+        f64::from(value.clamp(0.0, 1.0))
+    }
+}

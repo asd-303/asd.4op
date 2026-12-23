@@ -1,0 +1,9 @@
+[package]
+name = "asd4op-engine"
+description = "asd.4op's sound engine: operators, envelopes, voices. No plugin-format code."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]

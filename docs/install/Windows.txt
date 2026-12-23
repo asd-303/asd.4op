@@ -1,0 +1,66 @@
+asd.4op for Windows, @FORMAT@
+=========================
+
+This is a beta. We don't use Windows in this house, so the Windows version is untested. If something
+breaks, please tell us on GitHub: https://github.com/asd-303/asd.4op/issues
+
+Needs Windows 10 or later, 64-bit, on an Intel or AMD processor, and a music program that uses
+@FORMAT@ plugins. There is nothing else to install.
+
+
+Install
+-------
+
+1. Close your music program.
+
+2. Right-click @ZIP@.zip, choose Properties, tick "Unblock" at the bottom if it is
+   there, and press OK. Then right-click the zip again and choose "Extract All".
+
+3. Copy @PLUGIN@ to this folder. Paste the folder's name into the address bar of File Explorer
+   to get there, and make the folder if there is none. Windows asks for permission to copy.
+
+    C:\Program Files\Common Files\@FORMAT@
+
+[VST3]    asd.4op.vst3 is a folder. Copy all of it, as it is, and take away an older one first.
+[VST3] 
+4. Open your music program and let it look for new plugins. asd.4op is an instrument, by ASD.303.
+
+Without an administrator's rights, use this folder instead. Most programs look there too:
+
+    %LOCALAPPDATA%\Programs\Common\@FORMAT@
+
+
+What Windows says about it
+--------------------------
+
+asd.4op is not signed with a certificate that Windows knows, so Windows cannot tell who made it.
+
+- The browser may say that the zip is not commonly downloaded. Choose to keep it.
+- If SmartScreen shows "Windows protected your PC", click "More info", then "Run anyway".
+- "Unblock" in step 2 takes away the mark of a downloaded file, which is what these warnings go by.
+- Smart App Control, which some Windows 11 PCs have turned on, blocks plugins without a signature
+  and has no exception for a single one. asd.4op does not work while it is on. It is in Windows
+  Security > App & browser control. Read what Windows says there before you turn it off: on some
+  versions it cannot be turned on again without installing Windows anew.
+
+To check that your download is the file we made, compare the output of this command in PowerShell
+with the line in SHA256SUMS.txt, which is beside the zip on GitHub:
+
+    Get-FileHash @ZIP@.zip
+
+
+The keyboard
+------------
+
+After you type a value or a name in asd.4op, click somewhere in your music program before you use
+its keyboard shortcuts again. Windows leaves the keyboard with asd.4op until then.
+
+
+@Presets.txt@
+
+
+Remove
+------
+
+Delete @PLUGIN@ from the folder in step 3. %APPDATA%\asd.4op holds your presets and settings;
+delete it too if you do not want to keep them.

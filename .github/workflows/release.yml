@@ -1,0 +1,316 @@
+name: Release
+
+# The files for downloading, built and checked on GitHub's own machines: a zip for each system and
+# format.
+#
+# A tag `v*` makes them for all systems and puts them into a draft release, which someone then has to
+# publish. Started by hand it makes the files only, for the systems asked for:
+#   gh workflow run release.yml -f system=Linux
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      system:
+        description: Which system to build for
+        type: choice
+        options: [all, Linux, Windows, macOS]
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}-${{ inputs.system }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+defaults:
+  run:
+    # Git's on Windows.
+    shell: bash
+
+jobs:
+  linux:
+    name: Linux
+    if: github.event_name == 'push' || inputs.system == 'all' || inputs.system == 'Linux'
+    # The oldest there is, because the plugins need at least the glibc they were built with.
+    # `docs/install/Linux.txt` names it.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - &checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - &version
+        name: The tag names the version
+        if: github.event_name == 'push'
+        run: grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+
+      - &rust
+        name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      # The first two are for asd.4op's window. The validator's build looks for the third.
+      - name: Development files
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            libx11-dev libx11-xcb-dev libgtkmm-3.0-dev
+
+      - name: Build the zips
+        run: scripts/bundle-downloads.sh
+
+      - name: What is in them
+        run: |
+          scripts/check-download.sh target/download/*.zip
+          for zip in target/download/*.zip; do unzip -q "$zip" -d "$RUNNER_TEMP"; done
+
+      - name: Which glibc it needs
+        run: |
+          cd "$RUNNER_TEMP"
+          for library in asd.4op-Linux-CLAP/asd.4op.clap \
+            asd.4op-Linux-VST3/asd.4op.vst3/Contents/x86_64-linux/asd.4op.so; do
+            echo "== $library"
+            readelf --dynamic "$library" | grep NEEDED
+            objdump --dynamic-syms "$library" >symbols
+            # Only the VST3 has C++ code.
+            { grep -oE 'GLIBCXX_[0-9.]+' symbols || true; } | sort -uV | tail -n 1
+            needed=$(grep -oE 'GLIBC_[0-9.]+' symbols | sort -uV | tail -n 1)
+            echo "$needed"
+            printf '%s\nGLIBC_2.35\n' "$needed" | sort -CV
+          done
+
+      - name: Play the CLAP
+        run: scripts/play-clap.sh "$RUNNER_TEMP/asd.4op-Linux-CLAP/asd.4op.clap"
+
+      - name: VST3 validator
+        run: |
+          validator=$(scripts/build-vst3-validator.sh)
+          "$validator" "$RUNNER_TEMP/asd.4op-Linux-VST3/asd.4op.vst3"
+
+      - name: Test
+        run: cargo test --workspace --locked --no-fail-fast
+
+      - name: Keep the zips
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: asd.4op-Linux
+          path: target/download/*.zip
+          if-no-files-found: error
+
+  windows:
+    name: Windows
+    if: github.event_name == 'push' || inputs.system == 'all' || inputs.system == 'Windows'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - *version
+      - *rust
+
+      - name: Build the zips
+        run: scripts/bundle-downloads.sh
+
+      - name: What is in them
+        run: |
+          scripts/check-download.sh target/download/*.zip
+          for zip in target/download/*.zip; do 7z x -o"$RUNNER_TEMP" "$zip"; done
+
+      # Microsoft's C and C++ libraries have to be inside, or the plugins would not load on a PC
+      # without them.
+      - name: Which libraries it needs
+        run: |
+          cd "$RUNNER_TEMP"
+          for library in asd.4op-Windows-CLAP/asd.4op.clap \
+            asd.4op-Windows-VST3/asd.4op.vst3/Contents/x86_64-win/asd.4op.vst3; do
+            echo "== $library"
+            llvm-objdump --private-headers "$library" | sed -n 's/^ *DLL Name: //p' | tee needed
+            grep -qi '^kernel32' needed
+            if grep -iE '^(vcruntime|msvcp|ucrt|api-ms-win-crt)' needed; then exit 1; fi
+          done
+
+      - name: Play the CLAP
+        run: scripts/play-clap.sh "$RUNNER_TEMP/asd.4op-Windows-CLAP/asd.4op.clap"
+
+      - name: VST3 validator
+        run: |
+          validator=$(scripts/build-vst3-validator.sh)
+          "$validator" "$RUNNER_TEMP/asd.4op-Windows-VST3/asd.4op.vst3"
+
+      # Without asd4op-vst3's, which look at the folder made for Linux. The steps above do it here.
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --no-fail-fast --workspace --exclude asd4op-vst3
+
+      - name: Keep the zips
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: asd.4op-Windows
+          path: target/download/*.zip
+          if-no-files-found: error
+
+  macos:
+    name: macOS
+    if: github.event_name == 'push' || inputs.system == 'all' || inputs.system == 'macOS'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *version
+      - *rust
+
+      - name: Rust for both processors
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Build the zips
+        run: scripts/bundle-macos.sh
+
+      - name: What is in them
+        run: scripts/check-download.sh target/download/*.zip
+
+      # As a user does it, with the commands of the install texts.
+      - name: Install them from the zips
+        id: install
+        run: |
+          mkdir -p ~/Downloads
+          for zip in target/download/*.zip; do
+            folder=~/Downloads/$(basename "$zip" .zip)
+            ditto -x -k "$zip" ~/Downloads
+            xattr -r -w com.apple.quarantine '0081;00000000;Browser;' "$folder"
+            sed -n 's/^    //p' "$folder/INSTALL.txt" >"$RUNNER_TEMP/install.sh"
+            bash -eux "$RUNNER_TEMP/install.sh"
+          done
+          # macOS remembers which Audio Units there are.
+          killall -9 AudioComponentRegistrar || true
+
+      - name: Processors, signatures and marks
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          cd ~/Library/Audio/Plug-Ins
+          for plugin in Components/asd.4op.component VST3/asd.4op.vst3 CLAP/asd.4op.clap; do
+            echo "== $plugin"
+            plutil -lint "$plugin/Contents/Info.plist"
+            test -x "$plugin/Contents/MacOS/asd.4op"
+            lipo -info "$plugin/Contents/MacOS/asd.4op"
+            lipo "$plugin/Contents/MacOS/asd.4op" -verify_arch arm64 x86_64
+            codesign --verify --strict --all-architectures --verbose=2 "$plugin"
+            if xattr -r "$plugin" | grep quarantine; then exit 1; fi
+          done
+
+      - name: Apple's check of the Audio Unit
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 5
+        run: auval -v aumu A4op Asd3
+
+      # The Intel half of the file, which Rosetta runs.
+      - name: The same check as on an Intel processor
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 5
+        run: arch -x86_64 auval -v aumu A4op Asd3
+
+      - name: Play it in a host
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 4
+        run: |
+          mkdir -p "$RUNNER_TEMP/pictures"
+          swiftc -import-objc-header crates/asd4op-au/tests/host.h -o "$RUNNER_TEMP/host" \
+            crates/asd4op-au/tests/host.swift
+          "$RUNNER_TEMP/host" "$RUNNER_TEMP/pictures"
+
+      - name: Play the CLAP
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: scripts/play-clap.sh ~/Library/Audio/Plug-Ins/CLAP/asd.4op.clap
+
+      # asd4op-au and asd4op-vst3 on their own: with the others, cargo would build clap-wrapper once
+      # with both formats, which is not what the plugins contain. Left out on a Mac:
+      # - all of asd4op-vst3's, which look at the folder made for Linux. The steps above do it here.
+      # - the two that say where Linux keeps settings and presets. A test in `user_files.rs` says
+      #   it for a Mac.
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: |
+          cargo test --locked --no-fail-fast --workspace --exclude asd4op-au --exclude asd4op-vst3
+          cargo test --locked --package asd4op-au
+
+      - name: Keep the pictures of the window
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: window-pictures
+          path: ${{ runner.temp }}/pictures
+
+      # Zips in a zip: the outer one, which GitHub makes, forgets which files can be run.
+      - name: Keep the zips
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: asd.4op-macOS
+          path: target/download/*.zip
+          if-no-files-found: error
+
+  sums:
+    name: Checksums
+    needs: [linux, windows, macos]
+    # Also when only some of the systems were asked for.
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Get the zips
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: asd.4op-*
+          path: files
+          merge-multiple: true
+
+      - name: Name them all in one file
+        working-directory: files
+        run: sha256sum -- *.zip | tee SHA256SUMS.txt
+
+      - name: Keep everything for the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: files
+          if-no-files-found: error
+
+  draft:
+    name: Draft release
+    needs: sums
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Get the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: files
+
+      # Links to the files of the latest release leave out one that is marked as a pre-release, so
+      # the notes say that it is a beta instead.
+      - name: Make the draft
+        working-directory: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: |
+            This is a beta. There is a zip for each system and plugin format, with the
+            steps to install it in INSTALL.txt.
+
+            We don't use Windows in this house, so the Windows version is untested. If something breaks,
+            please tell us on GitHub.
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "asd.4op ${GITHUB_REF_NAME#v}" --notes "$NOTES" \
+            asd.4op-Windows-CLAP.zip asd.4op-Windows-VST3.zip \
+            asd.4op-macOS-CLAP.zip asd.4op-macOS-VST3.zip asd.4op-macOS-AU.zip \
+            asd.4op-Linux-CLAP.zip asd.4op-Linux-VST3.zip SHA256SUMS.txt

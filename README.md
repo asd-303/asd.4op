@@ -1,0 +1,132 @@
+<div align="center">
+
+<a href="https://asd303.dev"><img src="docs/images/asd303.svg" width="120" alt="The logo of ASD.303"></a>
+
+# asd.4op
+
+**A free synth with four operators, for Windows, macOS and Linux.**<br>
+CLAP, VST3 and AU. Written in Rust. Open source.
+
+**[asd303.dev](https://asd303.dev)** · [Download](https://github.com/asd-303/asd.4op/releases/latest) · [Features](docs/features.md) · [Report a problem](https://github.com/asd-303/asd.4op/issues) · [Donate](https://checkout.revolut.com/pay/3174c567-e576-4064-98be-2cdc5361af6d)
+
+<a href="https://asd303.dev"><img src="docs/images/screen.png" width="880" alt="The screen of asd.4op with the preset pad glass: four connected operators on the left, their envelopes and knobs on the right"></a>
+
+</div>
+
+You build a sound by letting the operators shape each other (FM), by drawing their harmonics, or both.
+The screen always shows you how they are connected and what is sounding.
+
+> This is a beta. It makes music already, but you may find bugs. Please
+> [tell us](https://github.com/asd-303/asd.4op/issues) when you do.
+
+## What it does
+
+| | |
+|:---:|:---:|
+| <img src="docs/images/harmonics.png" alt="The harmonics of the preset bass rolling saw"><br>**Draw the harmonics**<br>Sine, saw, square, triangle, noise, or up to 64 harmonics of your own | <img src="docs/images/algorithms.png" alt="The eleven ways to connect the operators"><br>**Connect the operators**<br>Eleven algorithms, and feedback on every operator |
+| <img src="docs/images/loop.png" alt="An envelope of the preset fm vowel growl"><br>**Shape every note**<br>An envelope for each operator, with curves you drag and loops in time with the song | <img src="docs/images/filter.png" alt="The filter of the preset bass squelch line"><br>**Filter each voice**<br>Low-pass, high-pass, band-pass and notch, 12 or 24 dB, with drive |
+| <img src="docs/images/lfo.png" alt="The drawn steps of the preset lead hopping fm riff"><br>**Make it move**<br>An LFO in time with the song, as a wave or as 16 steps you draw | <img src="docs/images/pitch.png" alt="The pitch envelope of the preset kick"><br>**Bend the pitch**<br>A pitch envelope for kicks, zaps and plucks |
+| <img src="docs/images/matrix.png" alt="The matrix of the preset pad warm analog"><br>**Play with expression**<br>Velocity, key, aftertouch, bend and mod wheel, two targets each | <img src="docs/images/global.png" alt="The global page of the preset lead wild saws"><br>**Make it wide or rough**<br>Unison with up to eight copies, a shaper with three curves, spread and pan |
+| <img src="docs/images/main.png" alt="The wave of the preset fm drifting hollow pair"><br>**See the whole sound**<br>The wave of all operators together, played by the real engine | <img src="docs/images/presets.png" alt="The sheet of presets"><br>**Start from a sound**<br>63 presets come with it. Your own are small files that you can share |
+
+Every picture shows a preset that comes with asd.4op. And there is more:
+
+- **See the modulation.** A knob shows how far its sources move it, and you can change the amount right there.
+- **Type any value.** Double-click a value and type it. Double-click a knob to put it back.
+- **Your colour.** Click the logo on the screen and pick one of ten.
+- **Band-limited waves.** Saw, square and drawn waves stay clean at every note, also while the pitch moves.
+
+[docs/features.md](docs/features.md) lists everything, and what is still missing.
+
+## Install
+
+| System | Download |
+|---|---|
+| **Windows** 10 or later | [CLAP](https://github.com/asd-303/asd.4op/releases/latest/download/asd.4op-Windows-CLAP.zip) · [VST3](https://github.com/asd-303/asd.4op/releases/latest/download/asd.4op-Windows-VST3.zip) |
+| **macOS** 14 or later | [CLAP](https://github.com/asd-303/asd.4op/releases/latest/download/asd.4op-macOS-CLAP.zip) · [VST3](https://github.com/asd-303/asd.4op/releases/latest/download/asd.4op-macOS-VST3.zip) · [AU](https://github.com/asd-303/asd.4op/releases/latest/download/asd.4op-macOS-AU.zip) |
+| **Linux** with glibc 2.35 or later | [CLAP](https://github.com/asd-303/asd.4op/releases/latest/download/asd.4op-Linux-CLAP.zip) · [VST3](https://github.com/asd-303/asd.4op/releases/latest/download/asd.4op-Linux-VST3.zip) |
+
+You need only one format, the one your DAW uses. The steps to install are in each zip, in
+`INSTALL.txt`, and the checksums are in
+[SHA256SUMS.txt](https://github.com/asd-303/asd.4op/releases/latest/download/SHA256SUMS.txt).
+
+We don't use Windows in this house, so the Windows version is untested. If something breaks, please tell
+us on GitHub: [open an issue](https://github.com/asd-303/asd.4op/issues).
+
+### What you need
+
+- A 64-bit DAW that takes CLAP, VST3 or AU plugins.
+- Windows and Linux: an Intel or AMD processor. macOS: Apple or Intel.
+- Linux: Ubuntu 22.04 or anything as new, with X11 or, on Wayland, XWayland.
+
+No special graphics card is needed, and nothing else has to be installed. asd.4op never goes online.
+
+### Presets
+
+Each preset is one file that ends in `.4op`. To share a sound, send its file. To add one, put it in
+the presets folder and open the preset page again.
+
+| System | Presets folder |
+|---|---|
+| Linux | `~/.local/share/asd.4op/presets` |
+| macOS | `~/Library/Application Support/asd.4op/presets` |
+| Windows | `%APPDATA%\asd.4op\presets` |
+
+## How it is made
+
+asd.4op is written in Rust from the sound engine to the screen. It uses no plugin framework: no JUCE
+and no nih-plug.
+
+- **The sound engine** is our own and depends on no other library.
+- **The screen** is our own too. Every knob and curve is drawn by our code into a plain picture,
+  without a web view and without the graphics card. The libraries below it open the window
+  ([baseview](https://github.com/RustAudio/baseview)), put the picture in it
+  ([softbuffer](https://github.com/rust-windowing/softbuffer)) and fill shapes and letters
+  ([vello_cpu](https://github.com/linebender/vello)).
+- **The plugin** is a CLAP, made with [clack](https://github.com/prokopyl/clack).
+- **VST3 and AU** are the same CLAP inside
+  [clap-wrapper](https://github.com/free-audio/clap-wrapper). That part, with the VST3 SDK, is C++,
+  and it is the only C++ in the plugin.
+- **No `unsafe` of our own.** The compiler refuses it in all our code. The one exception is the line
+  that makes the plugin visible to the DAW, which comes from clack.
+- **Few dependencies.** We write things ourselves unless a library is clearly worth it.
+
+| Folder | What is in it |
+|---|---|
+| `crates/asd4op-engine` | the sound and the list of parameters |
+| `crates/asd4op-ui` | the screen and its controls |
+| `crates/asd4op-clap` | the CLAP plugin, its window, settings and presets |
+| `crates/asd4op-vst3`, `crates/asd4op-au` | the same plugin as VST3 and AU |
+| `crates/asd4op-lab` | tools for developers: render a sound to a file and measure it |
+
+## Build it yourself
+
+You need [Rust](https://rustup.rs), and a C++ compiler for VST3 and AU.
+
+```sh
+cargo test --workspace
+cargo build --release -p asd4op-clap   # Linux: copy target/release/libasd4op_clap.so to ~/.clap/asd.4op.clap
+scripts/bundle-vst3.sh                 # Linux: makes the folder asd.4op.vst3
+scripts/bundle-macos.sh                # macOS: makes all three
+```
+
+## Support the work
+
+asd.4op costs nothing and has no paid version. If you want to support the work, you can
+**[donate](https://checkout.revolut.com/pay/3174c567-e576-4064-98be-2cdc5361af6d)**. There are no
+perks, only thanks.
+
+## Licence
+
+Copyright (c) 2026 Kyriakos Toulgaridis
+
+asd.4op is free software under the GNU General Public License, version 3 or (at your option) any
+later version. See [LICENSE](LICENSE). The licence covers the code, not the name asd.4op or the logos.
+The music and the presets you make with asd.4op are yours. The work of others in it, with their
+licences, is listed in `THIRD-PARTY.txt` in each zip.
+
+<div align="center">
+
+**[asd303.dev](https://asd303.dev)**
+
+</div>

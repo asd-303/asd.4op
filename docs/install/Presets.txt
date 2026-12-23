@@ -1,0 +1,13 @@
+Your presets
+------------
+
+Your presets are in @PRESETS@
+Each one is a file of its own that ends in .4op. To share a preset, send that file. A file that you
+put there shows up when you open the preset page in asd.4op again.
+
+asd.4op makes the folder when you save your first preset. If it is not there yet, make it yourself.
+[Windows] To get there, paste its name into the address bar of File Explorer.
+[macOS] The Library folder is hidden. To get there, choose Go > Go to Folder in the Finder, paste the
+[macOS] folder's name, and press Return.
+[Linux] Folders whose names begin with a dot are hidden; most file managers show them with Ctrl+H. If
+[Linux] XDG_DATA_HOME is set, look for asd.4op/presets in the folder it names instead.

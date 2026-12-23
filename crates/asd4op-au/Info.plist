@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>asd.4op</string>
+	<key>CFBundleIdentifier</key>
+	<string>dev.asd303.4op.component</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>asd.4op</string>
+	<key>CFBundlePackageType</key>
+	<string>BNDL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundleVersion</key>
+	<string>0.1.0</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>AudioComponents</key>
+	<array>
+		<dict>
+			<key>name</key>
+			<string>ASD.303: asd.4op</string>
+			<key>description</key>
+			<string>Four-operator FM and additive synthesizer</string>
+			<!-- Songs are saved with these three codes. Never change them. -->
+			<key>type</key>
+			<string>aumu</string>
+			<key>subtype</key>
+			<string>A4op</string>
+			<key>manufacturer</key>
+			<string>Asd3</string>
+			<!-- 0.1.0, with a byte for each part. -->
+			<key>version</key>
+			<integer>256</integer>
+			<key>factoryFunction</key>
+			<string>GetPluginFactoryAUV2</string>
+			<key>sandboxSafe</key>
+			<true/>
+		</dict>
+	</array>
+</dict>
+</plist>

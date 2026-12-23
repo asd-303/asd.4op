@@ -1,0 +1,105 @@
+//! Where everything is, in logical pixels: the screen is always [`WIDTH`] by [`HEIGHT`] of
+//! them, whatever the scale.
+
+use crate::save_panel;
+use crate::view::{Knob, View};
+use vello_cpu::kurbo::{Point, Rect, Size};
+
+pub const WIDTH: f64 = 960.0;
+pub const HEIGHT: f64 = 560.0;
+
+const LEFT: f64 = 24.0;
+pub(crate) const RIGHT: f64 = WIDTH - 24.0;
+const PANELS_TOP: f64 = 56.0;
+
+pub(crate) const PANEL_RADIUS: f64 = 6.0;
+/// The algorithm graph and, below it, the stepper.
+pub(crate) const GRAPH_PANEL: Rect = Rect::new(LEFT, PANELS_TOP, 268.0, 490.0);
+const DISPLAY_LEFT: f64 = 284.0;
+pub(crate) const DISPLAY_WIDTH: f64 = RIGHT - DISPLAY_LEFT;
+
+/// Between the two rows of knobs.
+pub(crate) const DIVIDER_Y: f64 = 433.0;
+
+/// The middles of the dials in the upper and the lower row.
+const KNOB_ROWS_Y: [f64; 2] = [372.0, 494.0];
+
+/// A part of the screen that can be drawn on its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// The algorithm graph with its stepper.
+    Graph,
+    /// The row of section names under the graph.
+    Sections,
+    /// The large panel on the right.
+    Display,
+    /// One knob with its name and value.
+    Knob(Knob),
+    /// The panel under "save" in the strip, over the top of the large panel.
+    SavePanel,
+    /// The strip along the top: the logo or the choice of colours, the preset, and the maker's
+    /// name.
+    Strip,
+}
+
+/// The parts on the screen, back to front.
+pub(crate) fn parts(view: &View) -> impl Iterator<Item = Part> {
+    [Part::Graph, Part::Sections, Part::Display]
+        .into_iter()
+        .chain(view.knobs().map(Part::Knob))
+        .chain(view.presets.saving.is_some().then_some(Part::SavePanel))
+        .chain([Part::Strip])
+}
+
+/// The area a part draws in. `None` if the view does not show it.
+pub fn area(part: Part, view: &View) -> Option<Rect> {
+    Some(match part {
+        Part::Graph => GRAPH_PANEL,
+        Part::Sections => Rect::new(LEFT, 502.0, GRAPH_PANEL.x1, 542.0),
+        Part::Display => display_panel(view),
+        Part::Knob(knob) => {
+            let centre = knob_centre(knob, view)?;
+            // A knob in a full row has less room, and some is left between two of them.
+            let rows = view.knob_rows();
+            let row = rows.iter().find(|row| row.contains(&knob));
+            let columns = row.map_or(1, |row| row.len());
+            let half = (DISPLAY_WIDTH / columns as f64 / 2.0 - 4.0).min(60.0);
+            Rect::new(
+                centre.x - half,
+                centre.y - 48.0,
+                centre.x + half,
+                centre.y + 50.0,
+            )
+        }
+        Part::SavePanel if view.presets.saving.is_some() => save_panel::AREA,
+        Part::SavePanel => return None,
+        // The second row of colours reaches over the top of the graph's panel.
+        Part::Strip if view.colours_open => Rect::new(LEFT, 10.0, RIGHT, 72.0),
+        Part::Strip => Rect::new(LEFT, 10.0, RIGHT, 48.0),
+    })
+}
+
+pub(crate) fn display_panel(view: &View) -> Rect {
+    let height = match view.knob_rows() {
+        [[], []] => 486.0,
+        [[], _] => 342.0,
+        _ => 256.0,
+    };
+    let origin = Point::new(DISPLAY_LEFT, PANELS_TOP);
+    Rect::from_origin_size(origin, Size::new(DISPLAY_WIDTH, height))
+}
+
+/// Whether there are knobs above the divider.
+pub(crate) fn has_upper_row(view: &View) -> bool {
+    !view.knob_rows()[0].is_empty()
+}
+
+/// The middle of a knob's dial.
+pub(crate) fn knob_centre(knob: Knob, view: &View) -> Option<Point> {
+    let mut rows = view.knob_rows().into_iter().zip(KNOB_ROWS_Y);
+    rows.find_map(|(row, y)| {
+        let column = row.iter().position(|shown| *shown == knob)?;
+        let x = DISPLAY_LEFT + DISPLAY_WIDTH * (column as f64 + 0.5) / row.len() as f64;
+        Some(Point::new(x, y))
+    })
+}

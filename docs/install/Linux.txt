@@ -1,0 +1,38 @@
+asd.4op for Linux, @FORMAT@
+=======================
+
+Needs a 64-bit Intel or AMD processor, a music program that uses @FORMAT@ plugins, and glibc 2.35 or
+later, which Ubuntu 22.04, Debian 12 and Fedora 36 have, and anything newer. `ldd --version` says
+which one you have. The window uses X11; on a Wayland desktop that is XWayland, which is usually
+there already.
+
+
+Install
+-------
+
+1. Close your music program.
+
+2. Unzip @ZIP@.zip. These steps expect the folder "@ZIP@" in your
+   Downloads folder.
+
+3. Paste these lines into a terminal. They take away an older asd.4op, and copy the new one to where
+   programs look for @FORMAT@ plugins:
+
+    mkdir -p @FOLDER@
+    rm -rf @FOLDER@/@PLUGIN@
+    cp -R ~/Downloads/@ZIP@/@PLUGIN@ @FOLDER@/
+
+4. Open your music program and let it look for new plugins. asd.4op is an instrument, by ASD.303.
+
+To check that your download is the file we made, put SHA256SUMS.txt, which is beside the zip on
+GitHub, into the same folder and run: sha256sum --check --ignore-missing SHA256SUMS.txt
+
+
+@Presets.txt@
+
+
+Remove
+------
+
+Delete @FOLDER@/@PLUGIN@. Your presets stay where they are, and so do asd.4op's settings, in
+~/.config/asd.4op (or in XDG_CONFIG_HOME); delete them too if you do not want to keep them.

@@ -1,0 +1,120 @@
+//! Compares the screen with the pictures in `reference/`.
+//!
+//! After a wanted change of the look, draw them again, look at them, and commit them:
+//!
+//! ```sh
+//! REFRESH_REFERENCES=1 cargo test -p asd4op-ui --test reference_images
+//! ```
+//!
+//! When a picture differs, the new one is written to cargo's `target/tmp` for a look.
+
+mod views;
+
+use asd4op_ui::{Knob, Screen, View};
+use std::fs::{self, File};
+use std::io::{BufReader, BufWriter};
+use std::path::{Path, PathBuf};
+
+const SCALES: [u32; 3] = [100, 150, 200];
+
+/// Rounding differs a little between processors, mostly at the edges of shapes. A channel
+/// may be off by this much anywhere.
+const SMALL_DIFFERENCE: u8 = 8;
+/// So many pixels in a million may be off by more than that.
+const LARGER_DIFFERENCES_PER_MILLION: usize = 20;
+
+struct Picture {
+    width: u32,
+    height: u32,
+    rgb: Vec<u8>,
+}
+
+fn draw(view: &View, percent: u32) -> Picture {
+    let mut screen = Screen::new(f64::from(percent) / 100.0);
+    screen.draw(view);
+    let pixels = screen.pixels().as_chunks::<4>().0;
+    assert!(pixels.iter().all(|p| p[3] == 255), "see-through pixels");
+    Picture {
+        width: screen.width().into(),
+        height: screen.height().into(),
+        rgb: pixels.iter().flat_map(|p| [p[0], p[1], p[2]]).collect(),
+    }
+}
+
+fn write(path: &Path, picture: &Picture) {
+    let file = BufWriter::new(File::create(path).unwrap());
+    let mut encoder = png::Encoder::new(file, picture.width, picture.height);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_compression(png::Compression::High);
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&picture.rgb).unwrap();
+}
+
+fn read(path: &Path) -> Picture {
+    let file = File::open(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let mut reader = png::Decoder::new(BufReader::new(file)).read_info().unwrap();
+    let mut rgb = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut rgb).unwrap();
+    assert_eq!(info.color_type, png::ColorType::Rgb);
+    Picture {
+        width: info.width,
+        height: info.height,
+        rgb,
+    }
+}
+
+fn difference(actual: &Picture, expected: &Picture) -> Result<(), String> {
+    let size = |p: &Picture| (p.width, p.height);
+    if size(actual) != size(expected) {
+        return Err(format!("{:?}, not {:?}", size(actual), size(expected)));
+    }
+    let pairs = actual.rgb.chunks(3).zip(expected.rgb.chunks(3));
+    let larger = pairs
+        .filter(|(a, b)| {
+            a.iter()
+                .zip(*b)
+                .any(|(a, b)| a.abs_diff(*b) > SMALL_DIFFERENCE)
+        })
+        .count();
+    let pixels = (actual.width * actual.height) as usize;
+    if larger * 1_000_000 > pixels * LARGER_DIFFERENCES_PER_MILLION {
+        return Err(format!("{larger} of {pixels} pixels differ"));
+    }
+    Ok(())
+}
+
+#[test]
+fn main_states_match_their_reference_images() {
+    let references = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/reference");
+    let refresh = std::env::var_os("REFRESH_REFERENCES").is_some();
+    if refresh {
+        fs::create_dir_all(&references).unwrap();
+    }
+    let mut problems = Vec::new();
+    for (name, view) in views::all() {
+        for percent in SCALES {
+            let file = format!("{name}-{percent}.png");
+            let actual = draw(&view, percent);
+            assert_eq!(actual.width, 960 * percent / 100);
+            assert_eq!(actual.height, 560 * percent / 100);
+            if refresh {
+                write(&references.join(&file), &actual);
+            } else if let Err(problem) = difference(&actual, &read(&references.join(&file))) {
+                let seen = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(&file);
+                write(&seen, &actual);
+                problems.push(format!("{file}: {problem}, see {}", seen.display()));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn the_tolerance_still_notices_a_small_turn_of_one_knob() {
+    let before = views::envelope();
+    let mut after = before.clone();
+    after.readouts[Knob::Level].position += 0.01;
+    for percent in SCALES {
+        assert!(difference(&draw(&after, percent), &draw(&before, percent)).is_err());
+    }
+}

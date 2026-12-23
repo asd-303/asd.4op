@@ -1,0 +1,19 @@
+[package]
+name = "asd4op-ui"
+description = "asd.4op's screen, drawn into a pixel buffer, and its controls. No plugin-format or window code."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+asd4op-engine = { path = "../asd4op-engine" }
+vello_cpu = { version = "0.5.0", default-features = false, features = ["std", "u8_pipeline", "text"] }
+skrifa = { version = "0.50", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+png = "0.18"
+
+[[bench]]
+name = "draw"
+harness = false
