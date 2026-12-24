@@ -202,7 +202,14 @@ fn display_differs(before: &View, after: &View) -> bool {
         }
         Display::Algorithms => old.algorithm != new.algorithm,
         Display::Presets => {
-            let shown = |view: &View| (view.presets.current.clone(), view.presets.sheet.clone());
+            let shown = |view: &View| {
+                let presets = &view.presets;
+                (
+                    presets.current.clone(),
+                    presets.is_new_sound(),
+                    presets.sheet.clone(),
+                )
+            };
             shown(before) != shown(after)
         }
         Display::Page(page) => (page.content().differs)(before, after),

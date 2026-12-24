@@ -13,7 +13,7 @@ fn user_at_search(presets: &[&str]) -> User {
 
 /// What is found once a text is typed over the one that is there.
 fn found(user: &mut User, text: &str) -> Vec<String> {
-    user.key(Key::Escape);
+    user.click(EMPTY);
     user.click(SEARCH);
     user.write(text);
     sheet(user).names
@@ -64,7 +64,7 @@ fn the_pages_are_those_of_the_names_found() {
     let mut user = user_of(Some("120"));
     user.click(NAME);
     user.controls.list_presets(numbered(500));
-    assert_eq!((sheet(&user).page, sheet(&user).pages), (9, 42));
+    assert_eq!((sheet(&user).page, sheet(&user).pages), (10, 42));
     user.click(SEARCH);
     user.write("1");
     // 001, 010 to 019, 021 and so on, but those from 100 to 199 come first.
@@ -78,13 +78,13 @@ fn the_pages_are_those_of_the_names_found() {
     assert_eq!(last.page, 1);
     assert_eq!(last.search.text, "17", "it stays");
     assert_eq!(last.names, ["217", "317", "417"]);
-    assert_eq!(user.click(preset(1)).preset, load("317"));
+    assert_eq!(user.click(place(1)).preset, load("317"));
     user.click(NEXT_PAGE);
     assert_eq!(sheet(&user).page, 0, "round to the first");
 
     user.click(SEARCH);
     user.key(Key::Escape);
-    assert_eq!(sheet(&user).page, 9, "back at the current one");
+    assert_eq!(sheet(&user).page, 10, "back at the current one");
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn nothing_found_leaves_an_empty_page() {
     assert_eq!((shown.page, shown.pages), (0, 1));
     assert_eq!(user.key(Key::Enter).preset, None);
     assert!(user.is_typing(), "to try something else");
-    assert_eq!(user.click(preset(0)).preset, None);
+    assert_eq!(user.click(place(0)).preset, None);
 }
 
 #[test]
@@ -109,8 +109,12 @@ fn enter_loads_the_first_name_found() {
     assert_eq!(sheet(&user).problem, Some(PresetProblem::NotLoaded));
     assert!(user.is_typing());
     assert_eq!(user.key(Key::Enter).preset, load("bell"));
-    user.controls.close_presets();
+    // Now it could: the host gets the keys, to play the sound.
+    user.controls.end_preset_search();
     assert!(!user.is_typing());
+    assert_eq!(user.view().display, Display::Presets, "to try the next");
+    assert_eq!(sheet(&user).names, ["bell", "a bell"], "found as before");
+    assert_eq!(user.click(place(1)).preset, load("a bell"));
 }
 
 #[test]
@@ -125,7 +129,7 @@ fn enter_without_a_search_loads_nothing_and_gives_the_keys_back() {
 }
 
 #[test]
-fn escape_empties_the_search_and_then_gives_the_keys_back() {
+fn escape_empties_the_search_and_then_closes_the_sheet() {
     let mut user = user_at_search(&["bell", "fog"]);
     user.write("fog");
     assert!(user.key(Key::Escape).used);
@@ -134,7 +138,7 @@ fn escape_empties_the_search_and_then_gives_the_keys_back() {
     assert!(user.is_typing());
     assert!(user.key(Key::Escape).used);
     assert!(!user.is_typing());
-    assert_eq!(user.view().display, Display::Presets);
+    assert_eq!(user.view().display, Display::Envelope);
     assert!(!user.key(Key::Escape).used, "for the host");
 }
 
@@ -206,7 +210,10 @@ fn nothing_on_the_sheet_asks_to_save_or_delete() {
                 let enter = user.key(Key::Enter);
                 for response in clicks.into_iter().chain([enter]) {
                     assert!(
-                        matches!(response.preset, None | Some(PresetRequest::Load(_))),
+                        matches!(
+                            response.preset,
+                            None | Some(PresetRequest::Load(_) | PresetRequest::New)
+                        ),
                         "{text:?} at {at}: {:?}",
                         response.preset
                     );

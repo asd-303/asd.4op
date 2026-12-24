@@ -1,8 +1,9 @@
-//! The name of the preset that the sound came from: shared by the window and the project, and
-//! saved in the project after the sound.
+//! The name of the preset that the sound came from, shared by the window and the project and
+//! saved in the project after the sound; and the way back to a sound that a preset has replaced.
 //!
-//! It is no parameter, and the audio thread never touches it, so it may be behind a lock.
+//! Neither is a parameter, and the audio thread never touches them, so they may be behind a lock.
 
+use crate::params::Sound;
 use crate::preset_folder::is_possible_name;
 use crate::project_parts;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -17,6 +18,16 @@ pub(crate) struct SharedPresetName(Mutex<PresetName>);
 struct PresetName {
     name: Option<String>,
     loads: u32,
+    /// Kept here and not by the window, so that it outlives that. It is no part of the project: a
+    /// loaded one takes it away, because the sound is the host's then.
+    way_back: Option<WayBack>,
+}
+
+/// A sound with changes that are saved nowhere, as it was when a preset replaced it.
+pub(crate) struct WayBack {
+    /// The preset it came from.
+    pub(crate) name: Option<String>,
+    pub(crate) sound: Sound,
 }
 
 impl SharedPresetName {
@@ -47,6 +58,33 @@ impl SharedPresetName {
         is_latest
     }
 
+    pub(crate) fn has_way_back(&self) -> bool {
+        self.lock().way_back.is_some()
+    }
+
+    /// Keeps the sound that is about to be replaced, unless a project was loaded meanwhile, as for
+    /// [`Self::set`].
+    pub(crate) fn keep(&self, replaced: WayBack, seen_loads: u32) {
+        let mut shared = self.lock();
+        if shared.loads == seen_loads {
+            shared.way_back = Some(replaced);
+        }
+    }
+
+    /// The way back, which is then gone. There is none if a project was loaded meanwhile.
+    pub(crate) fn take_way_back(&self, seen_loads: u32) -> Option<WayBack> {
+        let mut shared = self.lock();
+        if shared.loads == seen_loads {
+            shared.way_back.take()
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn forget_way_back(&self) {
+        self.lock().way_back = None;
+    }
+
     pub(crate) fn save(&self) -> Vec<u8> {
         let shared = self.lock();
         let name = shared.name.as_deref().map(str::as_bytes);
@@ -62,5 +100,6 @@ impl SharedPresetName {
         let mut shared = self.lock();
         shared.name = name.map(str::to_string);
         shared.loads = shared.loads.wrapping_add(1);
+        shared.way_back = None;
     }
 }

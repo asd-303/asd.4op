@@ -15,4 +15,5 @@ mod settings;
 #[path = "../support/mod.rs"]
 mod support;
 mod user;
+mod way_back;
 mod window_size;

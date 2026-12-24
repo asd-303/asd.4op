@@ -1,4 +1,5 @@
-//! The sheet of presets: a page of their names to load one, and above them a search.
+//! The sheet of presets: a page of their names to load one, before them the sound of a new asd.4op,
+//! and above them a search.
 
 use crate::canvas::{Align, Canvas};
 use crate::layout::display_panel;
@@ -31,6 +32,8 @@ const TILE_MARGIN: f64 = 10.0;
 /// What the user can press.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SheetPart {
+    /// The sound of a new asd.4op.
+    NewSound,
     /// A preset on the page that is shown.
     Preset(usize),
     PreviousPage,
@@ -39,16 +42,13 @@ pub(crate) enum SheetPart {
 }
 
 fn tiles(view: &View) -> Sheet {
-    let presets = view.presets.sheet.names.len().min(PER_PAGE);
+    let sheet = &view.presets.sheet;
+    let tiles = (usize::from(sheet.new_sound) + sheet.names.len()).min(PER_PAGE);
     let mut below_header = display_panel(view);
     below_header.y0 += HEADER_HEIGHT;
-    // Without presets there is room for a text instead.
-    let (columns, rows) = if presets == 0 {
-        (1, 1)
-    } else {
-        (COLUMNS, ROWS)
-    };
-    Sheet::in_grid(view, below_header, presets, columns, rows)
+    // Without any there is room for a text instead.
+    let (columns, rows) = if tiles == 0 { (1, 1) } else { (COLUMNS, ROWS) };
+    Sheet::in_grid(view, below_header, tiles, columns, rows)
 }
 
 pub(crate) fn part_at(at: Point, view: &View) -> Option<SheetPart> {
@@ -61,16 +61,30 @@ pub(crate) fn part_at(at: Point, view: &View) -> Option<SheetPart> {
     let button = buttons
         .into_iter()
         .find(|(area, _, shown)| *shown && area.contains(at));
-    match button {
-        Some((_, part, _)) => Some(part),
-        None => tiles(view).tile_at(at).map(SheetPart::Preset),
+    if let Some((_, part, _)) = button {
+        return Some(part);
     }
+    let tile = tiles(view).tile_at(at)?;
+    let before = usize::from(view.presets.sheet.new_sound);
+    Some(
+        tile.checked_sub(before)
+            .map_or(SheetPart::NewSound, SheetPart::Preset),
+    )
 }
 
 pub(crate) fn draw_presets(canvas: &mut Canvas, view: &View) {
     let sheet = &view.presets.sheet;
+    let new_sound = sheet.new_sound.then_some("new sound");
+    let names = new_sound
+        .into_iter()
+        .chain(sheet.names.iter().map(String::as_str));
+    let names: Vec<&str> = names.collect();
     let current = view.presets.current.as_ref();
-    let chosen = sheet.names.iter().position(|name| Some(name) == current);
+    let place = sheet.names.iter().position(|name| Some(name) == current);
+    let new_is_chosen = sheet.new_sound && view.presets.is_new_sound();
+    let chosen = place
+        .map(|place| usize::from(sheet.new_sound) + place)
+        .or(new_is_chosen.then_some(0));
     let tiles = tiles(view);
     tiles.draw(canvas, view, chosen, |canvas, index, tile, ink| {
         let face = if Some(index) == chosen {
@@ -80,9 +94,10 @@ pub(crate) fn draw_presets(canvas: &mut Canvas, view: &View) {
         };
         let style = Style::new(face, 14.0);
         let room = tile.width() - 2.0 * TILE_MARGIN;
-        let name = shortened(canvas.fonts(), &sheet.names[index], style, room);
+        let name = shortened(canvas.fonts(), names[index], style, room);
         // Darker, so that the few of the user stand out among them.
-        let is_factory = sheet.factory.contains(&sheet.names[index]);
+        let is_new = sheet.new_sound && index == 0;
+        let is_factory = !is_new && sheet.factory.iter().any(|name| name == names[index]);
         let ink = if is_factory && Some(index) != chosen {
             LABEL
         } else {
@@ -91,15 +106,10 @@ pub(crate) fn draw_presets(canvas: &mut Canvas, view: &View) {
         let at = (tile.center().x, tile.center().y + 5.0);
         canvas.text(&name, at, Align::Centre, style, ink);
     });
-    if sheet.names.is_empty() {
-        let text = if sheet.search.is_blank() {
-            "no presets yet"
-        } else {
-            "nothing found"
-        };
+    if names.is_empty() {
         let middle = tiles.grid().center();
         let at = (middle.x, middle.y + 5.0);
-        canvas.text(text, at, Align::Centre, HEADER, LABEL);
+        canvas.text("nothing found", at, Align::Centre, HEADER, LABEL);
     }
     draw_header(canvas, view, sheet);
 }

@@ -20,7 +20,16 @@ pub const PREVIOUS_PAGE: Point = Point::new(511.0, 83.0);
 pub const NEXT_PAGE: Point = Point::new(591.0, 83.0);
 pub const SEARCH: Point = Point::new(778.0, 83.0);
 
+/// The first tile, unless something is searched for.
+pub const NEW_SOUND: Point = Point::new(365.5, 143.0);
+
+/// The tile of a preset on the first page, where "new sound" comes before them.
 pub fn preset(index: usize) -> Point {
+    place(index + 1)
+}
+
+/// The middle of a tile, counted from the top left.
+pub fn place(index: usize) -> Point {
     let (column, row) = ((index % 4) as f64, (index / 4) as f64);
     Point::new(
         284.0 + 163.0 * (column + 0.5),
@@ -79,7 +88,8 @@ fn the_name_opens_and_closes_the_sheet() {
         "the keys are the host's"
     );
     assert_eq!(user.click(NAME).preset, None);
-    assert_eq!(user.view().display, Display::Envelope);
+    let main = Display::Page(Page::Main);
+    assert_eq!(user.view().display, main, "back where the user was");
 
     // Other things take its place as they do for the other sheets.
     for (place, display) in [
@@ -87,8 +97,9 @@ fn the_name_opens_and_closes_the_sheet() {
         (ALGORITHM_NAME, Display::Algorithms),
         (OPERATORS[1], Display::Envelope),
     ] {
+        let selection = user.controls.selection();
         user.click(NAME);
-        assert_eq!(user.controls.selection().page, None, "it is only passing");
+        assert_eq!(user.controls.selection(), selection, "it is only passing");
         user.click(place);
         assert_eq!(user.view().display, display);
     }
@@ -151,23 +162,65 @@ fn a_tile_asks_for_its_preset() {
         assert_eq!(user.click(preset(index)).preset, load(name));
     }
     assert_eq!(user.click(preset(3)).preset, None, "an empty place");
-    assert_eq!(user.view().display, Display::Presets, "until it is loaded");
-    user.controls.close_presets();
-    assert_eq!(user.view().display, Display::Envelope);
-    user.click(MAIN);
-    user.controls.close_presets();
-    assert_eq!(user.view().display, Display::Page(Page::Main));
+    for name in ["b", "c"] {
+        user.controls.set_preset(Some(name.to_string()), defaults());
+        user.controls.end_preset_search();
+        assert_eq!(user.view().display, Display::Presets, "to try another");
+    }
 }
 
 #[test]
-fn more_than_twelve_presets_take_pages() {
+fn the_first_tile_asks_for_a_new_sound_unless_something_is_searched() {
+    let mut user = user_at_sheet(&["a", "b", "c"]);
+    assert!(sheet(&user).new_sound);
+    assert_eq!(user.click(NEW_SOUND).preset, Some(PresetRequest::New));
+    assert_eq!(user.view().display, Display::Presets);
+    user.click(SEARCH);
+    assert_eq!(
+        user.key(Key::Enter).preset,
+        None,
+        "only a click asks for it"
+    );
+    user.click(SEARCH);
+    user.write("b");
+    assert!(!sheet(&user).new_sound);
+    assert_eq!(user.click(place(0)).preset, load("b"));
+
+    // It is there without any presets, and only on the first page.
+    let mut user = user_at_sheet(&[]);
+    assert_eq!(user.click(NEW_SOUND).preset, Some(PresetRequest::New));
+    assert_eq!(user.click(preset(0)).preset, None);
+    user.controls.list_presets(numbered(12));
+    user.click(NEXT_PAGE);
+    assert!(!sheet(&user).new_sound);
+    assert_eq!(user.click(place(0)).preset, load("012"));
+}
+
+#[test]
+fn the_tile_of_the_new_sound_is_lit_while_that_is_the_sound() {
+    let mut user = user_at_sheet(&[]);
+    assert!(user.view().presets.is_new_sound());
+    let before = user.view();
+    user.automate("A Feedback", 0.5);
+    let after = user.view();
+    assert!(!after.presets.is_new_sound());
+    let Redraw::Parts(parts) = Redraw::between(&before, &after) else {
+        panic!("everything is drawn again");
+    };
+    assert!(parts.contains(&Part::Display));
+    let user = user_at_sheet(&["a"]);
+    assert!(!user.view().presets.is_new_sound(), "it is a preset");
+}
+
+#[test]
+fn more_than_eleven_presets_take_pages() {
     let mut user = user_of(None);
-    for (count, pages) in [(0, 1), (12, 1), (13, 2), (24, 2), (500, 42)] {
+    for (count, pages) in [(0, 1), (11, 1), (12, 2), (23, 2), (500, 42)] {
         user.click(NAME);
         user.controls.list_presets(numbered(count));
         let shown = sheet(&user);
         assert_eq!((shown.page, shown.pages), (0, pages), "{count}");
-        assert_eq!(shown.names, numbered(count.min(12)));
+        assert_eq!(shown.names, numbered(count.min(11)));
         user.click(NEXT_PAGE);
         assert_eq!(sheet(&user).page, usize::from(pages > 1));
         user.click(PREVIOUS_PAGE);
@@ -180,8 +233,8 @@ fn more_than_twelve_presets_take_pages() {
     user.click(NAME);
     user.controls.list_presets(numbered(13));
     user.click(NEXT_PAGE);
-    assert_eq!(sheet(&user).names, ["013"]);
-    assert_eq!(user.click(preset(0)).preset, load("013"));
+    assert_eq!(sheet(&user).names, ["012", "013"]);
+    assert_eq!(user.click(place(1)).preset, load("013"));
 }
 
 #[test]
@@ -196,7 +249,7 @@ fn the_page_follows_the_current_preset() {
     // The last page may go away with its only preset.
     user.click(PREVIOUS_PAGE);
     assert_eq!(sheet(&user).page, 3);
-    user.controls.list_presets(numbered(36));
+    user.controls.list_presets(numbered(35));
     assert_eq!(sheet(&user).page, 2);
 }
 

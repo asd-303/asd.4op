@@ -112,6 +112,8 @@ impl LiveScreen {
         let params = &self.params;
         self.controls.show_drawn(params.all_drawn());
         let response = self.controls.handle(input, &|id| params.get(id));
+        let is_value = |edit: &Edit| matches!(edit, Edit::Set(..));
+        let is_edited = response.drawn.is_some() || response.edits.iter().any(is_value);
         for edit in response.edits {
             match edit {
                 Edit::Begin(id) => params.begin_edit(id),
@@ -127,6 +129,9 @@ impl LiveScreen {
         }
         if response.drawing_done {
             self.params.drawing_done();
+        }
+        if is_edited {
+            self.presets.sound_edited(&mut self.controls);
         }
         if let Some(request) = response.preset {
             self.presets.carry_out(request, &mut self.controls);

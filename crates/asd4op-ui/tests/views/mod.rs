@@ -648,10 +648,30 @@ pub fn presets_factory() -> View {
     view
 }
 
+/// The first page, where the sound of a new asd.4op comes first and is the one that plays.
+pub fn presets_first_page() -> View {
+    let mut view = presets_factory();
+    view.presets.current = None;
+    let sheet = &mut view.presets.sheet;
+    sheet.new_sound = true;
+    sheet.names.pop();
+    sheet.page = 0;
+    view
+}
+
+/// A preset has just replaced a sound with changes.
+pub fn way_back() -> View {
+    let mut view = envelope();
+    view.presets.current = Some("hollow".to_string());
+    view.presets.way_back = true;
+    view
+}
+
 /// The presets found for the text in the search.
 fn searched(text: &str, names: &[&str]) -> View {
     let mut view = presets();
     view.presets.sheet = PresetSheet {
+        new_sound: text.is_empty(),
         names: names.iter().map(|name| name.to_string()).collect(),
         factory: Vec::new(),
         page: 0,
@@ -781,7 +801,7 @@ pub fn sine_off() -> View {
     view
 }
 
-pub fn all() -> [(&'static str, View); 39] {
+pub fn all() -> [(&'static str, View); 41] {
     [
         ("envelope", envelope()),
         ("wave", wave()),
@@ -817,6 +837,8 @@ pub fn all() -> [(&'static str, View); 39] {
         ("colours", colours()),
         ("presets", presets()),
         ("presets-factory", presets_factory()),
+        ("presets-first-page", presets_first_page()),
+        ("way-back", way_back()),
         ("presets-found", presets_found()),
         ("presets-not-found", presets_not_found()),
         ("saving", saving()),

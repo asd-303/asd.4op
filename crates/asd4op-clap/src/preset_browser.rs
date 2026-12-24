@@ -4,6 +4,7 @@
 use crate::params::{Params, Sound};
 use crate::preset_folder::sort_key;
 use crate::preset_library::{Listed, PresetLibrary, is_same_name};
+use crate::preset_name::WayBack;
 use asd4op_ui::{Controls, PresetProblem, PresetRequest, SavedSound};
 use std::sync::Arc;
 
@@ -11,6 +12,9 @@ pub(crate) struct PresetBrowser {
     params: Arc<Params>,
     library: PresetLibrary,
     current: Option<String>,
+    /// The sound of `current` without the user's changes, or of a new asd.4op. `None` if its file
+    /// is missing or broken.
+    saved: Option<Sound>,
     /// How many projects had been loaded when `current` was up to date.
     seen_loads: u32,
 }
@@ -25,6 +29,7 @@ impl PresetBrowser {
             params,
             library,
             current: None,
+            saved: None,
             seen_loads: 0,
         };
         browser.show_project(controls);
@@ -42,28 +47,38 @@ impl PresetBrowser {
     }
 
     fn show_project(&mut self, controls: &mut Controls) {
-        (self.current, self.seen_loads) = self.params.preset.get();
-        let saved = match &self.current {
-            _ if !self.library.can_save() => SavedSound::Nowhere,
-            None => self.saved(&self.params.new_sound()),
-            Some(name) => match self.read(name) {
-                Some(sound) => self.saved(&sound),
-                None => SavedSound::Lost,
-            },
-        };
-        controls.set_preset(self.current.clone(), saved);
+        let (name, loads) = self.params.preset.get();
+        self.seen_loads = loads;
+        let saved = self.saved_as(name.as_deref());
+        self.show(name, saved, controls);
     }
 
-    /// The values in the order of the table with their ids, and the drawn levels.
-    fn saved(&self, sound: &Sound) -> SavedSound {
-        if !self.library.can_save() {
-            return SavedSound::Nowhere;
+    /// The sound of a preset, or of a new asd.4op without one.
+    fn saved_as(&self, name: Option<&str>) -> Option<Sound> {
+        match name {
+            Some(name) => self.read(name),
+            None => Some(self.params.new_sound()),
         }
-        let ids = self.params.table().iter().map(|def| def.id);
-        SavedSound::Values {
-            values: ids.zip(sound.values.iter().copied()).collect(),
-            drawn: Box::new(sound.drawn),
-        }
+    }
+
+    /// Shows which preset the sound comes from, which is `saved` without the user's changes.
+    fn show(&mut self, name: Option<String>, saved: Option<Sound>, controls: &mut Controls) {
+        let sound = match &saved {
+            _ if !self.library.can_save() => SavedSound::Nowhere,
+            None => SavedSound::Lost,
+            // The values in the order of the table with their ids, and the drawn levels.
+            Some(sound) => {
+                let ids = self.params.table().iter().map(|def| def.id);
+                SavedSound::Values {
+                    values: ids.zip(sound.values.iter().copied()).collect(),
+                    drawn: Box::new(sound.drawn),
+                }
+            }
+        };
+        self.current.clone_from(&name);
+        self.saved = saved;
+        controls.set_preset(name, sound);
+        controls.offer_way_back(self.params.preset.has_way_back());
     }
 
     /// The sound of a preset, unless its file is missing or broken.
@@ -106,18 +121,20 @@ impl PresetBrowser {
             PresetRequest::List => {}
             PresetRequest::Load(name) => match self.read(&name) {
                 Some(sound) => {
-                    self.take(name, &sound, controls);
-                    controls.close_presets();
+                    self.take(Some(name), sound, controls);
+                    controls.end_preset_search();
                 }
                 None => controls.show_preset_problem(PresetProblem::NotLoaded),
             },
+            PresetRequest::New => self.take(None, self.params.new_sound(), controls),
+            PresetRequest::Back => self.go_back(controls),
             PresetRequest::Previous => self.step(true, controls),
             PresetRequest::Next => self.step(false, controls),
             PresetRequest::Save { name, replace } => self.save(name, replace, controls),
             PresetRequest::Delete(name) => match self.library.delete(&name) {
                 Ok(()) => {
-                    let defaults = self.saved(&self.params.new_sound());
-                    self.set_current(None, defaults, controls);
+                    let new = self.params.new_sound();
+                    self.set_current(None, Some(new), controls);
                 }
                 Err(problem) => controls.show_preset_problem(problem),
             },
@@ -144,26 +161,70 @@ impl PresetBrowser {
         controls.set_factory_presets(factory);
     }
 
-    /// The sound becomes that of a preset.
-    fn take(&mut self, name: String, sound: &Sound, controls: &mut Controls) {
-        let saved = self.saved(sound);
-        if self.set_current(Some(name), saved, controls) {
-            self.params.edit_all(&sound.values);
-            self.params.take_drawn(sound);
+    /// The sound becomes that of a preset, or of a new asd.4op.
+    fn take(&mut self, name: Option<String>, sound: Sound, controls: &mut Controls) {
+        let replaced = self.changes();
+        if !self.params.preset.set(name.clone(), self.seen_loads) {
+            return;
         }
+        if let Some(replaced) = replaced {
+            self.params.preset.keep(replaced, self.seen_loads);
+        }
+        self.play(&sound);
+        self.show(name, Some(sound), controls);
+    }
+
+    /// The sound now, if it is saved nowhere. While there is a way back the user has changed
+    /// nothing: what differs then was moved by the host, and must not take the place of the
+    /// user's own changes.
+    fn changes(&self) -> Option<WayBack> {
+        if self.params.preset.has_way_back() {
+            return None;
+        }
+        let sound = self.params.sound();
+        let is_saved = self
+            .saved
+            .as_ref()
+            .is_some_and(|saved| saved.is_same(&sound));
+        (!is_saved).then(|| WayBack {
+            name: self.current.clone(),
+            sound,
+        })
+    }
+
+    /// The sound becomes the one that was kept when a preset replaced it.
+    fn go_back(&mut self, controls: &mut Controls) {
+        let Some(WayBack { name, sound }) = self.params.preset.take_way_back(self.seen_loads)
+        else {
+            return;
+        };
+        let saved = self.saved_as(name.as_deref());
+        if self.set_current(name, saved, controls) {
+            self.play(&sound);
+        }
+    }
+
+    /// The user has changed the sound that a preset brought, and so is done with the one before.
+    pub(crate) fn sound_edited(&mut self, controls: &mut Controls) {
+        self.params.preset.forget_way_back();
+        controls.offer_way_back(false);
+    }
+
+    fn play(&self, sound: &Sound) {
+        self.params.edit_all(&sound.values);
+        self.params.take_drawn(sound);
     }
 
     /// Returns `false` if a project was loaded meanwhile, which then stays as it is.
     fn set_current(
         &mut self,
         name: Option<String>,
-        saved: SavedSound,
+        saved: Option<Sound>,
         controls: &mut Controls,
     ) -> bool {
         let is_set = self.params.preset.set(name.clone(), self.seen_loads);
         if is_set {
-            self.current.clone_from(&name);
-            controls.set_preset(name, saved);
+            self.show(name, saved, controls);
         }
         is_set
     }
@@ -190,7 +251,7 @@ impl PresetBrowser {
             places.find_map(read)
         };
         if let Some((sound, name)) = found {
-            self.take(name, &sound, controls);
+            self.take(Some(name), sound, controls);
         }
     }
 
@@ -206,8 +267,7 @@ impl PresetBrowser {
             });
         match saved {
             Ok(sound) => {
-                let saved = self.saved(&sound);
-                self.set_current(Some(name), saved, controls);
+                self.set_current(Some(name), Some(sound), controls);
                 controls.close_saving();
             }
             Err(problem) => controls.show_preset_problem(problem),

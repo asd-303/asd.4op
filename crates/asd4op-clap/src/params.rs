@@ -20,6 +20,14 @@ pub(crate) struct Sound {
     pub(crate) drawn: AllLevels,
 }
 
+impl Sound {
+    /// Whether both are the same, with the precision they are saved in.
+    pub(crate) fn is_same(&self, other: &Sound) -> bool {
+        let [own, others] = [self, other].map(|sound| sound.values.iter().map(|v| *v as f32));
+        self.drawn == other.drawn && own.eq(others)
+    }
+}
+
 /// Current parameter values, readable and writable from any thread.
 pub struct Params {
     table: &'static [ParamDef],
@@ -159,6 +167,14 @@ impl Params {
         Sound {
             values: self.defaults(),
             drawn: drawn_levels::untouched(),
+        }
+    }
+
+    /// The sound as it is now.
+    pub(crate) fn sound(&self) -> Sound {
+        Sound {
+            values: self.all().collect(),
+            drawn: self.all_drawn(),
         }
     }
 
