@@ -257,12 +257,12 @@ fn the_pitch_envelope_reads_its_parameters() {
     let expected = PitchEnvelope {
         on: false,
         amount: -24.0,
-        attack_s: 20.0,
+        attack_s: 60.0,
         decay_s: 1.25,
         initial: 96.0,
         sustain: 12.0,
         end: -1.0,
-        release_s: 20.0,
+        release_s: 60.0,
         attack_curve: 0.25,
         decay_curve: -0.5,
         release_curve: 0.75,
@@ -449,7 +449,7 @@ fn a_patch_has_the_lfo_of_the_table() {
         rate: LfoRate::Free { hz: 20.0 },
         amount: 0.5,
         phase: 90.0,
-        fade_in_s: 20.0,
+        fade_in_s: 60.0,
         target: Target::Volume,
     };
     assert_eq!(moved.lfo, expected);

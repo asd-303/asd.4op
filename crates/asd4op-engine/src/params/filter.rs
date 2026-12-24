@@ -1,6 +1,7 @@
 //! The filter and its envelope.
 
 use super::{ENV_BASE, FILTER_ENV, Kind, ParamDef, cutoff_hz, envelope, switch};
+use crate::Rules;
 use crate::filter::{FilterPatch, FilterType};
 
 // Ids.
@@ -53,7 +54,8 @@ pub(super) const PARAMS: &[ParamDef] = &[
     p!(160, "Filter 24 dB", "Filter", 0.0, 1.0, 0.0, Switch),
 ];
 
-pub(super) fn patch(value: impl Fn(usize) -> f64) -> FilterPatch {
+pub(super) fn patch(rules: Rules, value: impl Fn(usize) -> f64) -> FilterPatch {
+    let env = [FILTER_ATTACK, FILTER_DECAY, FILTER_SUSTAIN, FILTER_RELEASE];
     FilterPatch {
         on: switch(value(FILTER_ON)),
         filter_type: FilterType::from_step(value(FILTER_TYPE)),
@@ -62,7 +64,7 @@ pub(super) fn patch(value: impl Fn(usize) -> f64) -> FilterPatch {
         resonance: value(FILTER_RESONANCE) as f32,
         drive: value(FILTER_DRIVE) as f32,
         envelope: value(FILTER_ENVELOPE) as f32,
-        env: envelope([FILTER_ATTACK, FILTER_DECAY, FILTER_SUSTAIN, FILTER_RELEASE].map(&value)),
+        env: envelope(rules, env.map(&value)),
         env_shape: super::envelope::shape(&value, ENV_BASE[FILTER_ENV]),
     }
 }

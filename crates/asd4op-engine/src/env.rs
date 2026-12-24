@@ -1,6 +1,7 @@
 //! Envelopes: from an initial level to a peak, to the sustain while the key is held, and to an
 //! end level after it is let go, each way along a curve of its own. They can loop.
 
+use crate::Rules;
 use std::ops::{Add, Mul, Sub};
 
 /// Envelope times and sustain as the user sees them.
@@ -189,14 +190,20 @@ fn exp_coef(samples: f32) -> f32 {
     }
 }
 
+/// A stage of more samples than this, about 3 s, adds so little to its level with each that rounding
+/// can keep back a part of it that matters, or all of it. A straight one of this length ends at most
+/// 0.4 % early or late without making up for it.
+const LONG_STAGE: f32 = 131_072.0;
+
 /// The way one segment goes from where it started to its goal.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Bend {
     /// A straight line. It covers the distance the segment has as set, or the one it really
     /// has if that is longer, in its time.
     Line { per_sample: f32, set_distance: f32 },
-    /// Towards the goal by this factor of what is left with each sample, arriving at -80 dB.
-    Exponential { coef: f32, nepers: f64 },
+    /// Towards the goal by this factor of what is left with each sample, arriving at -80 dB. `change`
+    /// is the factor less 1, without its rounding.
+    Exponential { coef: f32, change: f32, nepers: f64 },
     /// Towards a point beyond the goal (`early`, most of the way at the start) or away from one
     /// behind the start (most of it at the end). It arrives in the segment's time. The point is
     /// `overshoot` times the segment's distance away; what is left to it changes by `change`
@@ -219,9 +226,11 @@ impl Bend {
             curve.clamp(-1.0, 1.0)
         };
         if curve >= 1.0 {
+            let nepers = 1000f64.ln() / f64::from(samples);
             Bend::Exponential {
                 coef: exp_coef(samples),
-                nepers: 1000f64.ln() / f64::from(samples),
+                change: (-nepers).exp_m1() as f32,
+                nepers,
             }
         } else if samples < shortest || curve.abs() < STRAIGHT {
             let per_sample = if samples < shortest {
@@ -415,6 +424,40 @@ impl Bend {
         }
     }
 
+    /// What the next sample adds to a level, for [`Env::carry`].
+    #[inline]
+    fn way_of_a_sample<L: Level>(self, level: L, from: L, goal: L) -> L {
+        let (step, point, change) = match self {
+            Bend::Exponential { change, .. } => (L::default(), goal, change),
+            _ => self.step(from, goal),
+        };
+        step + (level - point) * change
+    }
+
+    /// What a time in samples adds to a level, for [`Env::carry`].
+    fn way<L: Level>(self, level: L, from: L, goal: L, time: f64) -> L {
+        match self {
+            Bend::Line {
+                per_sample,
+                set_distance,
+            } => {
+                let length = Self::line_step(per_sample, set_distance, from, goal);
+                from.step_to(goal, length).scaled(time)
+            }
+            Bend::Exponential { nepers, .. } => (level - goal).scaled((-nepers * time).exp_m1()),
+            Bend::Curve {
+                nepers,
+                overshoot,
+                early,
+                ..
+            } => {
+                let point = Self::point(early, overshoot, from, goal);
+                let nepers = if early { -nepers } else { nepers };
+                (level - point).scaled((nepers * time).exp_m1())
+            }
+        }
+    }
+
     /// Which share of the way between two levels a segment has gone in the mean over the time
     /// from one to the other: half of it on a line, more or less on a curve.
     #[inline]
@@ -453,6 +496,10 @@ pub struct EnvRates<L = f32> {
     follow: f32,
     fade: Bend,
     looping: Looping,
+    /// Whether a stage is longer than [`LONG_STAGE`].
+    is_long: bool,
+    /// Whether what rounding keeps back is made up for, see [`Env::carry`].
+    carries: bool,
 }
 
 impl Default for EnvRates {
@@ -527,6 +574,19 @@ impl<L: Level> EnvRates<L> {
             follow: exp_coef(FOLLOW_S * sample_rate),
             fade: Bend::new(0.0, FADE_S * sample_rate, 1.0, 1.0),
             looping: shape.looping,
+            is_long: [p.attack_s, p.decay_s, p.release_s]
+                .into_iter()
+                .any(|stage| samples(stage) > LONG_STAGE),
+            carries: false,
+        }
+    }
+
+    /// The same for a sound with these rules, by which long stages may take exactly their time.
+    /// Without this they do not.
+    pub fn by(self, rules: Rules) -> Self {
+        Self {
+            carries: self.is_long && rules.long_stages_are_exact(),
+            ..self
         }
     }
 
@@ -556,6 +616,8 @@ enum Stage {
 pub struct Env<L = f32> {
     stage: Stage,
     level: L,
+    /// What rounding has kept back from the level so far in a long stage, see [`Self::carry`].
+    kept_back: L,
     /// Where the segment started, and the goal it started towards.
     from: L,
     toward: L,
@@ -575,6 +637,7 @@ impl<L: Level> Default for Env<L> {
         Self {
             stage: Stage::Idle,
             level: L::default(),
+            kept_back: L::default(),
             from: L::default(),
             toward: L::default(),
             loops: 0.0,
@@ -675,8 +738,18 @@ impl<L: Level> Env<L> {
 
     fn enter(&mut self, stage: Stage, r: &EnvRates<L>) {
         self.stage = stage;
+        self.kept_back = L::default();
         self.from = self.level;
         self.toward = self.goal(r);
+    }
+
+    /// Where a way leads from `level`, and what rounding keeps back of it. That goes along with the
+    /// next way, so that it is not lost: a way may be too short to change the level at all.
+    #[inline]
+    fn carry(&self, level: L, way: L) -> (L, L) {
+        let way = way + self.kept_back;
+        let to = level + way;
+        (to, way - (to - level))
     }
 
     /// The segment has arrived at its goal.
@@ -780,7 +853,12 @@ impl<L: Level> Env<L> {
                 let goal = self.goal(r);
                 self.follow_goal(goal);
                 let bend = self.bend(r);
-                self.level = bend.next(self.level, self.from, goal);
+                if r.carries {
+                    let way = bend.way_of_a_sample(self.level, self.from, goal);
+                    (self.level, self.kept_back) = self.carry(self.level, way);
+                } else {
+                    self.level = bend.next(self.level, self.from, goal);
+                }
                 if bend.arrived(self.level, self.from, goal) {
                     self.arrive(r);
                 }
@@ -839,6 +917,13 @@ impl<L: Level> Env<L> {
                     goal
                 } else if holds || (whole && next < until) {
                     level + step + (level - point) * change
+                } else if r.carries {
+                    let way = bend.way(start, self.from, goal, next - at);
+                    let (to, kept_back) = self.carry(start, way);
+                    if next == until {
+                        self.kept_back = kept_back;
+                    }
+                    to
                 } else {
                     // From the start, so that the roundings of the samples do not add up.
                     bend.after_time(start, self.from, goal, next - at)
@@ -906,7 +991,12 @@ impl<L: Level> Env<L> {
                     let bend = self.bend(r);
                     let left = bend.samples_left(self.level, self.from, goal);
                     let span = samples.min(left);
-                    self.level = bend.after(self.level, self.from, goal, span);
+                    if r.carries {
+                        let way = bend.way(self.level, self.from, goal, span as f64);
+                        (self.level, self.kept_back) = self.carry(self.level, way);
+                    } else {
+                        self.level = bend.after(self.level, self.from, goal, span);
+                    }
                     samples -= span;
                     let line = matches!(bend, Bend::Line { .. });
                     if (line && span == left) || bend.arrived(self.level, self.from, goal) {
@@ -962,6 +1052,58 @@ mod tests {
         assert!((half - 0.5).abs() < 0.01, "half-way through attack: {half}");
         run(&mut e, &r, 241);
         assert!(e.level() > 0.99);
+    }
+
+    /// Operators go sample by sample, the filter a few samples at a time, and the pitch in pieces
+    /// of samples, there also from as far away as 96 semitones.
+    #[test]
+    fn a_minute_goes_the_same_way_however_an_envelope_goes_on() {
+        const SR: f32 = 192_000.0;
+        const SPAN: usize = 16;
+        type GoOn = fn(&mut Env, &EnvRates);
+        let ways: [(&str, GoOn); 3] = [
+            ("next", |env, r| {
+                (0..SPAN).for_each(|_| {
+                    env.next(r);
+                });
+            }),
+            ("advance", |env, r| env.advance(r, SPAN)),
+            ("trace", |env, r| env.trace(r, SPAN, |_, _, _| {})),
+        ];
+        let minute = EnvParams {
+            attack_s: 60.0,
+            ..EnvParams::default()
+        };
+        for highest in [1.0, 96.0] {
+            for curve in [-1.0f32, -0.5, 0.0, 0.5] {
+                let shape = EnvShape {
+                    attack_curve: curve,
+                    ..EnvShape::default()
+                };
+                // Down, from the initial level to a peak of 0.
+                let levels = [highest, 0.0, 0.0, 0.0];
+                let rates = EnvRates::between(levels, &minute, &shape, SR, 1.0, 1.0);
+                for (name, go_on) in ways {
+                    let mut env = Env::default();
+                    env.gate_on(&rates.by(Rules::NEWEST));
+                    for quarter in 1..=3 {
+                        for _ in 0..(15.0 * SR) as usize / SPAN {
+                            go_on(&mut env, &rates.by(Rules::NEWEST));
+                        }
+                        let share = f64::from(quarter) / 4.0;
+                        let nepers = f64::from(curve) * 1000f64.ln();
+                        let gone = if curve == 0.0 {
+                            share
+                        } else {
+                            (-nepers * share).exp_m1() / (-nepers).exp_m1()
+                        };
+                        let gone_here = 1.0 - f64::from(env.level() / highest);
+                        let off = (gone_here - gone).abs();
+                        assert!(off < 1e-3, "{name}, {highest}, {curve}, {share}: {off}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

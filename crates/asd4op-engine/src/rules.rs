@@ -13,7 +13,9 @@
 //!    `self.0 >= ` the new number, and say in it what the older sounds keep.
 //! 3. Ask it in the engine where the two ways part, and keep the old way as it is, to the last bit. A
 //!    sound may get other rules while a note sounds, so the change must not click. A note that starts
-//!    afterwards never goes on from one of other rules, except in legato.
+//!    afterwards never goes on from one of other rules, except in legato. If a value of a parameter
+//!    stands for something else, ask it where `params` makes patches and texts of values: whoever has
+//!    a sound calls [`Rules::patch`], [`Rules::format_value`] and [`Rules::parse_value`] with its rules.
 //! 4. In `tests/rules.rs`, test both ways and raise the number that a new sound has.
 //!
 //! Nothing else has to change: the plugin saves and loads any number, and `tests/releases.rs` there
@@ -51,9 +53,31 @@ impl Rules {
 
     /// Whether sources move the volume by a share of the gain, from silence to twice as loud.
     ///
-    /// Before 1 they are added to the linear gain, which stays between 0 and 1. The same amount is
-    /// more at a low gain than at a high one there.
+    /// Before 1 they are added to the linear gain, which they lead no further than 1, or than the knob
+    /// if it is set above that. The same amount is more at a low gain than at a high one there.
     pub(crate) fn volume_moves_by_a_share(self) -> bool {
+        self.0 >= 1
+    }
+
+    /// Whether sources lead a ratio as far as Coarse goes, which is 48.
+    ///
+    /// Before 1 they lead it no further than 16, or than Coarse if that is set above.
+    pub(crate) fn ratios_move_past_16(self) -> bool {
+        self.0 >= 1
+    }
+
+    /// Whether the times of the envelopes, and the LFO's fade in, go up to a minute.
+    ///
+    /// Before 1 they end at 20 s, and the upper half of their knobs has other times.
+    pub(crate) fn envelopes_take_a_minute(self) -> bool {
+        self.0 >= 1
+    }
+
+    /// Whether a stage of an envelope that takes many seconds takes exactly as many as it says.
+    ///
+    /// Before 1 it takes a little more or less, or does not end, by how the steps of its samples are
+    /// rounded.
+    pub(crate) fn long_stages_are_exact(self) -> bool {
         self.0 >= 1
     }
 
@@ -79,6 +103,8 @@ impl Rules {
         if target == Target::Volume && self.volume_moves_by_a_share() {
             // Unmoved it stays exactly as it is.
             base * (1.0 + offset).clamp(0.0, 2.0)
+        } else if target.is_ratio() && self.ratios_move_past_16() {
+            target.moved_ratio(base, offset)
         } else {
             target.moved(base, offset)
         }

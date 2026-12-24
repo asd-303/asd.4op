@@ -119,8 +119,8 @@ fn volume_is_on_the_main_section() {
     assert_eq!(user.view().display, Display::Page(Page::Main));
     user.drag(user.dial(Knob::VOLUME), (0.0, -15.0));
     assert_one_change(&user.edits, "Gain");
-    assert_near(user.value("Gain"), -8.0, 1e-5);
-    assert_eq!(user.text(Knob::VOLUME), "−8.0 dB");
+    assert_near(user.value("Gain"), -7.5, 1e-5);
+    assert_eq!(user.text(Knob::VOLUME), "−7.5 dB");
     // An operator leads back.
     user.click(OPERATORS[2]);
     assert_eq!(user.view().display, Display::Envelope);
@@ -222,7 +222,7 @@ fn the_stepper_goes_round_the_algorithms() {
     user.click(NEXT);
     assert_eq!(user.value("Algorithm"), 5.0);
     assert_one_change(&user.edits, "Algorithm");
-    for expected in [4.0, 3.0, 2.0, 1.0, 11.0] {
+    for expected in [4.0, 3.0, 2.0, 1.0, 12.0] {
         // Fast clicks count one by one.
         user.wait(100);
         user.press(PREVIOUS);
@@ -235,7 +235,7 @@ fn the_stepper_goes_round_the_algorithms() {
 
 #[test]
 fn the_sheet_opens_picks_and_closes() {
-    for number in 1..=11 {
+    for number in 1..=12 {
         let mut user = User::new();
         user.click(ALGORITHM_NAME);
         assert_eq!(user.view().display, Display::Algorithms);
@@ -248,8 +248,6 @@ fn the_sheet_opens_picks_and_closes() {
     }
     let mut user = User::new();
     user.click(ALGORITHM_NAME);
-    // The last tile only carries the maker's name.
-    user.click(tile(12));
     assert_eq!(user.view().display, Display::Algorithms);
     user.click(ALGORITHM_NAME);
     assert_eq!(user.view().display, Display::Envelope);

@@ -1,8 +1,8 @@
 //! The pitch envelope.
 
 use super::envelope::{LOOP_ONE_BEAT, QUARTER_NOTE, looping};
-use super::{Kind, ParamDef, switch, time_to_ms};
-use crate::{PitchEnvelope, Target};
+use super::{Kind, ParamDef, switch};
+use crate::{PitchEnvelope, Rules, Target};
 
 // Ids.
 pub const PITCH_ON: usize = 100;
@@ -105,8 +105,8 @@ pub(super) const PARAMS: &[ParamDef] = &[
     ),
 ];
 
-pub(super) fn pitch_envelope(value: impl Fn(usize) -> f64) -> PitchEnvelope {
-    let seconds = |id: usize| (time_to_ms(value(id)) / 1000.0) as f32;
+pub(super) fn pitch_envelope(rules: Rules, value: impl Fn(usize) -> f64) -> PitchEnvelope {
+    let seconds = |id: usize| (rules.time_to_ms(value(id)) / 1000.0) as f32;
     let number = |id: usize| value(id) as f32;
     PitchEnvelope {
         on: switch(value(PITCH_ON)),

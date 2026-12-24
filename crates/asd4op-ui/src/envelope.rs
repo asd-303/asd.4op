@@ -16,16 +16,16 @@ use crate::switch::{
 };
 use crate::text::{Face, Fonts, Style};
 use crate::theme::{LABEL, LINE, PANEL, TEXT};
-use crate::value::shown;
+use crate::value::shown_by;
 use crate::view::{Display, Knob, View, unit};
 use asd4op_engine::env::{EnvParams, EnvShape, Looping};
 use asd4op_engine::params::{
     ENV_BASE, FILTER_ATTACK, FILTER_DECAY, FILTER_ENV, FILTER_RELEASE, FILTER_SUSTAIN, OP_BASE,
     PITCH_AMOUNT, PITCH_ATTACK, PITCH_ATTACK_CURVE, PITCH_DECAY, PITCH_DECAY_CURVE, PITCH_END,
     PITCH_INITIAL, PITCH_LOOP, PITCH_LOOP_BEATS, PITCH_LOOP_STEP, PITCH_RELEASE,
-    PITCH_RELEASE_CURVE, PITCH_SUSTAIN, ms_to_time, param, time_to_ms,
+    PITCH_RELEASE_CURVE, PITCH_SUSTAIN, param,
 };
-use asd4op_engine::{NUM_OPS, OpPatch};
+use asd4op_engine::{NUM_OPS, OpPatch, Rules};
 
 pub(crate) const PLOT_LEFT: f64 = 308.0;
 pub(crate) const PLOT_RIGHT: f64 = 912.0;
@@ -182,15 +182,16 @@ impl Owner {
     }
 
     /// What one of its corners is set to, with the level first. `value` gives a parameter's value by
-    /// its id.
+    /// its id, and `rules` are those of the sound.
     pub(crate) fn readouts_of(
         self,
         corner: Corner,
+        rules: Rules,
         value: impl Fn(usize) -> f64,
     ) -> Vec<(&'static str, String)> {
         let params = self.params_of(corner).into_iter();
         let named = self.names_of(corner).iter().copied().zip(params);
-        let text = |id| shown(param(id).shown_as, value(id));
+        let text = |id| shown_by(rules, param(id).shown_as, value(id));
         named.map(|(name, id)| (name, text(id))).rev().collect()
     }
 
@@ -474,6 +475,8 @@ pub(crate) struct EnvelopeKnobs {
     pub(crate) curves: [f64; 3],
     /// How the levels are drawn, which no corner changes.
     scale: Scale,
+    /// Those of the sound, which say what time a knob stands for.
+    rules: Rules,
 }
 
 impl EnvelopeKnobs {
@@ -490,6 +493,7 @@ impl EnvelopeKnobs {
             end,
             curves: [a, d, r],
             scale: owner.envelope(view).scale,
+            rules: view.patch.rules,
         }
     }
 
@@ -515,13 +519,13 @@ impl EnvelopeKnobs {
     pub(crate) fn dragged(self, corner: Corner, travel: Vec2) -> Self {
         // The way that bends a segment from straight to the most it can.
         const CURVE_WAY: f64 = 60.0;
-        let time = |knob: f64| time_to_ms(knob) / 1000.0;
+        let time = |knob: f64| self.rules.time_to_ms(knob) / 1000.0;
         // Going through seconds and back is not exact, so a time that stays is not converted.
         let knob = |old: f64, seconds: f64| {
             if seconds == time(old) {
                 old
             } else {
-                ms_to_time(seconds * 1000.0)
+                self.rules.ms_to_time(seconds * 1000.0)
             }
         };
         let raised = |level: f64| self.scale.raised(level, -travel.y / HEIGHT);
@@ -863,7 +867,8 @@ mod tests {
                         let def = param(id);
                         def.min + share * (def.max - def.min)
                     };
-                    let widths = owner.readouts_of(corner, value).into_iter();
+                    let readouts = owner.readouts_of(corner, Rules::NEWEST, value);
+                    let widths = readouts.into_iter();
                     let widths = widths.map(|(name, text)| {
                         fonts.width(name, style) + to_value + fonts.width(&text, style)
                     });

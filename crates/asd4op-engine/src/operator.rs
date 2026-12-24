@@ -2,7 +2,7 @@
 
 use crate::env::{EnvParams, EnvShape};
 use crate::wave::Wave;
-use crate::{Offsets, Target};
+use crate::{Offsets, Rules, Target};
 
 /// Fixed-frequency mode is clamped to this range, in Hz.
 pub const FIXED_HZ_MIN: f32 = 0.1;
@@ -66,11 +66,18 @@ impl OpPatch {
     }
 
     /// The same while `target`, this operator's ratio, is moved.
-    pub(crate) fn moved_hz(&self, key_hz: f32, target: Target, offsets: &Offsets) -> f64 {
-        if self.fixed || offsets.of(target) == 0.0 {
+    pub(crate) fn moved_hz(
+        &self,
+        key_hz: f32,
+        target: Target,
+        offsets: &Offsets,
+        rules: Rules,
+    ) -> f64 {
+        let offset = offsets.of(target);
+        if self.fixed || offset == 0.0 {
             self.hz(key_hz)
         } else {
-            let ratio = offsets.moved(target, self.ratio / self.fine);
+            let ratio = rules.moved(target, self.ratio / self.fine, offset);
             f64::from(key_hz) * f64::from(ratio) * f64::from(self.fine)
         }
     }

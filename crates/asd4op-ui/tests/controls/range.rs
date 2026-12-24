@@ -273,30 +273,42 @@ fn a_source_the_host_takes_away_is_let_go_in_one_gesture() {
 /// The end of a source on a ratio snaps to whole ratios as it is dragged.
 #[test]
 fn an_end_on_a_ratio_leads_from_one_whole_ratio_to_another() {
-    let coarse = |ratio: f64| ratio / 16.0;
+    let coarse = |ratio: f64| ratio / 48.0;
     let mut user = User::new();
     user.click(OPERATORS[0]);
     user.automate("A Coarse", 2.0);
     set(&mut user, WHEEL, Target::RatioA, 0.25);
-    pull(&mut user, Knob::Coarse, coarse(6.0), coarse(12.0));
+    // The beginning of a drag is as long as a step.
+    let to = coarse(12.0) + BEGINNING;
+    pull(&mut user, Knob::Coarse, coarse(6.0), to);
     assert_eq!(user.value("Mod Wheel Amount 1"), 10.0 / 16.0);
-    // As far as Coarse goes.
+    // As far as Coarse goes, which is more than an amount of 100 % leads to from here.
     pull(&mut user, Knob::Coarse, coarse(12.0), 1.0);
-    assert_eq!(user.value("Mod Wheel Amount 1"), 14.0 / 16.0);
+    assert_eq!(user.value("Mod Wheel Amount 1"), 1.0);
     assert_eq!(user.value("A Coarse"), 2.0);
+    user.automate("A Coarse", 40.0);
+    user.automate("Mod Wheel Amount 1", 0.25);
+    pull(&mut user, Knob::Coarse, coarse(44.0), 1.0 + BEGINNING);
+    assert_eq!(user.value("Mod Wheel Amount 1"), 8.0 / 16.0);
 }
 
 /// The end of the LFO's steps is where the highest of them leads, not where a level of 100 % would.
 #[test]
 fn the_end_of_steps_is_where_the_highest_one_leads() {
-    let coarse = |ratio: f64| ratio / 16.0;
+    let coarse = |ratio: f64| ratio / 48.0;
     let mut user = User::new();
     user.click(OPERATORS[0]);
     user.automate("A Coarse", 2.0);
     set(&mut user, Mover::Lfo, Target::RatioA, 0.5);
     user.automate("LFO Steps On", 1.0);
     user.automate("LFO Step 3", 0.5);
-    pull(&mut user, Knob::Coarse, coarse(6.0), coarse(8.0));
+    // The beginning of a drag is as long as a step.
+    pull(
+        &mut user,
+        Knob::Coarse,
+        coarse(6.0),
+        coarse(8.0) + BEGINNING,
+    );
     assert_eq!(user.value("LFO Amount"), 0.75);
     // Steps that are all at 0 lead nowhere, whatever the amount.
     user.automate("LFO Step 3", 0.0);
@@ -325,7 +337,7 @@ fn the_volume_reaches_as_far_as_the_rules_of_the_sound_say() {
             let redraw = Redraw::between(&before, &user.view());
             assert_eq!(redraw, Redraw::Parts(vec![Part::Knob(Knob::VOLUME)]));
         }
-        let place = |db: f64| (db + 48.0) / 48.0;
+        let place = |db: f64| (db + 48.0) / 54.0;
         user.move_to(on_arc(&user, Knob::VOLUME, place(to_db)));
         assert_eq!(pointed(&user), Some(WHEEL), "{rules:?}");
 
@@ -334,7 +346,7 @@ fn the_volume_reaches_as_far_as_the_rules_of_the_sound_say() {
         let amount = user.value("Mod Wheel Amount 1") as f32;
         let led = moved(id("Gain"), -3.0, amount, rules);
         assert!(
-            (led + 12.0).abs() < 48.0 * (BEGINNING + 2e-3),
+            (led + 12.0).abs() < 54.0 * (BEGINNING + 2e-3),
             "{rules:?}: {led}"
         );
     }

@@ -530,14 +530,18 @@ impl Voice {
     fn shape_envelopes(&mut self, patch: &Patch, sample_rate: f32, serial: u64) {
         let times =
             |shape: &EnvShape| patch.envelope_time * shape.time_factor(self.velocity, self.key);
-        self.rates = patch
-            .ops
-            .map(|op| EnvRates::shaped(&op.env, &op.env_shape, sample_rate, times(&op.env_shape)));
+        self.rates = patch.ops.map(|op| {
+            let times = times(&op.env_shape);
+            EnvRates::shaped(&op.env, &op.env_shape, sample_rate, times).by(patch.rules)
+        });
         let filter = &patch.filter;
+        let filter_times = times(&filter.env_shape);
         self.filter
-            .shape(filter, sample_rate, times(&filter.env_shape));
-        let pitch = &patch.pitch_envelope;
-        self.pitch_rates = pitch.rates(sample_rate, patch.envelope_time, self.velocity, self.key);
+            .shape(filter, patch.rules, sample_rate, filter_times);
+        self.pitch_rates = patch
+            .pitch_envelope
+            .rates(sample_rate, patch.envelope_time, self.velocity, self.key)
+            .by(patch.rules);
         self.serial = serial;
     }
 
@@ -1313,8 +1317,8 @@ impl Settings {
         Self {
             increment: std::array::from_fn(|x| {
                 let pitch = every_pitch * offsets.moved(OWN_PITCH[x], 1.0);
-                let hz = ops[x].moved_hz(key_hz, OWN_RATIO[x], offsets) * f64::from(pitch);
-                hz / f64::from(b.sample_rate)
+                let hz = ops[x].moved_hz(key_hz, OWN_RATIO[x], offsets, b.patch.rules);
+                hz * f64::from(pitch) / f64::from(b.sample_rate)
             }),
             level: std::array::from_fn(|x| offsets.moved(LEVEL[x], ops[x].level.clamp(0.0, 1.0))),
             feedback: offsets.of(Target::Feedback),

@@ -33,8 +33,8 @@ fn a_new_sound_shows_no_targets() {
 
 #[test]
 fn a_click_picks_a_target_and_goes_back_to_the_page() {
-    // The algorithm takes no number beyond 11.
-    for (index, number) in (1..=11).enumerate() {
+    // The tiles after them go on with number 20, and the algorithm takes none beyond 12.
+    for (index, number) in (1..=10).enumerate() {
         let mut user = User::new();
         user.click(MAIN);
         choosing(&mut user);

@@ -243,6 +243,7 @@ impl PluginGuiImpl for SynthMain<'_> {
         // The timer can no longer ask for what is left, or tell of it.
         self.request_flush_of_edits();
         self.report_drawing();
+        self.report_texts();
         // Only now, and not at every step while the user drags the window larger.
         let width = self.gui.width.get();
         if self.gui.saved_width.replace(width) != width {

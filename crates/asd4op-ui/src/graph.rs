@@ -30,6 +30,7 @@ static PLACES: [[(f64, f64); NUM_OPS]; NUM_ALGORITHMS] = [
     [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (1.0, 1.0)],
     [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (2.0, 1.0)],
     [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (3.0, 0.0)],
+    [(0.5, 0.0), (0.0, 1.0), (1.0, 1.0), (0.5, 2.0)],
 ];
 
 /// The places of an algorithm's operators around the middle of its drawing, in units of
@@ -346,25 +347,20 @@ fn draw_stepper(canvas: &mut Canvas, view: &View) {
     );
 }
 
-/// The algorithms' tiles, and one more that carries the maker's mark.
 fn sheet(view: &View) -> Sheet {
-    Sheet::new(view, NUM_ALGORITHMS + 1, 4)
+    Sheet::new(view, NUM_ALGORITHMS, 4)
 }
 
 /// The number of the algorithm whose tile is at a point.
 pub(crate) fn algorithm_at(at: Point, view: &View) -> Option<u8> {
     let index = sheet(view).tile_at(at)?;
-    (index < NUM_ALGORITHMS).then_some(index as u8 + 1)
+    Some(index as u8 + 1)
 }
 
 pub(crate) fn draw_sheet(canvas: &mut Canvas, view: &View) {
     let chosen = usize::from(view.patch.algorithm).clamp(1, NUM_ALGORITHMS) - 1;
     sheet(view).draw(canvas, view, Some(chosen), |canvas, index, tile, ink| {
-        if index < NUM_ALGORITHMS {
-            draw_tile(canvas, tile, index as u8 + 1, ink);
-        } else {
-            draw_maker_tile(canvas, tile);
-        }
+        draw_tile(canvas, tile, index as u8 + 1, ink);
     });
 }
 
@@ -382,37 +378,6 @@ fn draw_tile(canvas: &mut Canvas, tile: Rect, number: u8, ink: Colour) {
     for node in nodes {
         canvas.fill_rect(Rect::from_center_size(node, Size::new(NODE, NODE)), ink);
     }
-}
-
-fn draw_maker_tile(canvas: &mut Canvas, tile: Rect) {
-    const NAME: &str = "ASD.303";
-    const MARK: f64 = 58.0;
-    const GAP: f64 = 12.0;
-    canvas.fill_rect(tile, TEXT);
-    let width = MARK + GAP + canvas.fonts().width(NAME, TILE_TEXT);
-    let left = tile.center().x - width / 2.0;
-    let centre = Point::new(left + MARK / 2.0, tile.center().y);
-    let at = (left + MARK + GAP, centre.y + 5.0);
-    canvas.text(NAME, at, Align::Left, TILE_TEXT, BACKGROUND);
-
-    // The mark is drawn on a grid of 64 units: two rings around two rows of three squares,
-    // with a bar between the rows.
-    let unit = MARK / 64.0;
-    canvas.stroke(Circle::new(centre, 27.0 * unit), BACKGROUND, 5.0 * unit);
-    canvas.stroke(Circle::new(centre, 21.0 * unit), BACKGROUND, unit);
-    let mut squares = BezPath::new();
-    let mut add = |x: f64, y: f64, width: f64, height: f64| {
-        let origin = centre + Vec2::new(x, y) * unit;
-        let rect = Rect::from_origin_size(origin, Size::new(width, height) * unit);
-        squares.extend(rect.path_elements(0.1));
-    };
-    for y in [-12.0, 5.5] {
-        for x in [-11.0, -3.5, 4.0] {
-            add(x, y, 6.5, 6.5);
-        }
-    }
-    add(-11.0, -0.8, 21.5, 1.6);
-    canvas.fill(squares, BACKGROUND);
 }
 
 #[cfg(test)]

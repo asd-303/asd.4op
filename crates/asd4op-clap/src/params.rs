@@ -55,6 +55,9 @@ pub struct Params {
     /// told. Hosts learn of changed values from the values, but of these only when told that the state
     /// changed.
     drawing_unreported: AtomicBool,
+    /// The user has replaced the sound with one of other rules since the host was last told that the
+    /// same values have other texts.
+    texts_unreported: AtomicBool,
 }
 
 impl Default for Params {
@@ -80,6 +83,7 @@ impl Params {
             rules: AtomicU32::new(Rules::NEWEST.number()),
             drawn: Arc::default(),
             drawing_unreported: AtomicBool::new(false),
+            texts_unreported: AtomicBool::new(false),
         }
     }
 
@@ -98,6 +102,11 @@ impl Params {
     /// the host.
     pub(crate) fn take_drawing_done(&self) -> bool {
         self.drawing_unreported.swap(false, Ordering::Relaxed)
+    }
+
+    /// Whether values have other texts since the last call. For the main thread, as above.
+    pub(crate) fn take_texts_changed(&self) -> bool {
+        self.texts_unreported.swap(false, Ordering::Relaxed)
     }
 
     /// Returns whether any levels changed.
@@ -119,6 +128,9 @@ impl Params {
         self.edit_all(&sound.values, sound.rules);
         if self.set_drawn(&sound.drawn) || changes_rules {
             self.drawing_done();
+        }
+        if changes_rules {
+            self.texts_unreported.store(true, Ordering::Relaxed);
         }
     }
 
@@ -162,10 +174,7 @@ impl Params {
 
     /// The engine's patch. Called on the audio thread, so it only reads atomics.
     pub fn patch(&self) -> Patch {
-        Patch {
-            rules: self.rules(),
-            ..patch(|id| self.get(id))
-        }
+        self.rules().patch(|id| self.get(id))
     }
 
     /// The patch, or `None` while another thread replaces all of the sound. It would be a mixture
@@ -311,15 +320,15 @@ mod tests {
     fn prototype_params_are_frozen() {
         use Kind::*;
         let prototype: [(&str, &str, f64, f64, f64, Kind); 16] = [
-            ("Gain", "", -48.0, 0.0, -12.0, Db),
-            ("A Coarse", "Operator A", 0.0, 16.0, 1.0, Coarse),
+            ("Gain", "", -48.0, 6.0, -12.0, Db),
+            ("A Coarse", "Operator A", 0.0, 48.0, 1.0, Coarse),
             ("A Fine", "Operator A", 0.0, 1000.0, 0.0, Fine),
             ("A Level", "Operator A", 0.0, 1.0, 1.0, Percent),
             ("A Attack", "Operator A", 0.0, 1.0, 0.1, Time),
             ("A Decay", "Operator A", 0.0, 1.0, 0.416, Time),
             ("A Sustain", "Operator A", 0.0, 1.0, 0.6, Percent),
             ("A Release", "Operator A", 0.0, 1.0, 0.35, Time),
-            ("B Coarse", "Operator B", 0.0, 16.0, 2.0, Coarse),
+            ("B Coarse", "Operator B", 0.0, 48.0, 2.0, Coarse),
             ("B Fine", "Operator B", 0.0, 1000.0, 0.0, Fine),
             ("B Level", "Operator B", 0.0, 1.0, 0.35, Percent),
             ("B Attack", "Operator B", 0.0, 1.0, 0.1, Time),
@@ -541,7 +550,7 @@ mod tests {
     fn set_clamps_and_ignores_unknown() {
         let p = Params::default();
         p.set(GAIN, 99.0);
-        assert_eq!(p.get(GAIN), 0.0);
+        assert_eq!(p.get(GAIN), 6.0);
         p.set(GAIN, f64::NAN);
         assert_eq!(p.get(GAIN), -12.0);
         p.set(9999, 1.0);
