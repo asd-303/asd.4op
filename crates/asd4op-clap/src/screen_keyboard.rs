@@ -74,18 +74,20 @@ impl SharedWheel {
 
     /// The user moves it on the screen.
     fn turn(&self, position: f32) {
-        let turned = |bits| {
-            let moves = WheelState::from_bits(bits).moves.wrapping_add(1);
+        let relaxed = Ordering::Relaxed;
+        let mut current = self.0.load(relaxed);
+        loop {
             let new = WheelState {
                 position,
                 by_screen: true,
-                moves,
+                moves: WheelState::from_bits(current).moves.wrapping_add(1),
             };
-            Some(new.to_bits())
-        };
-        let relaxed = Ordering::Relaxed;
-        // It never says no.
-        let _ = self.0.fetch_update(relaxed, relaxed, turned);
+            match (self.0).compare_exchange_weak(current, new.to_bits(), relaxed, relaxed) {
+                Ok(_) => return,
+                // The host has moved it at the same time.
+                Err(actual) => current = actual,
+            }
+        }
     }
 
     /// Whether the screen moved it last, and away from its rest.
