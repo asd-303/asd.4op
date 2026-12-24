@@ -73,8 +73,7 @@ pub fn area(part: Part, view: &View) -> Option<Rect> {
             // A knob in a full row has less room, and some is left between two of them.
             let rows = view.knob_rows();
             let row = rows.iter().find(|row| row.contains(&knob));
-            let columns = row.map_or(1, |row| row.len());
-            let half = (DISPLAY_WIDTH / columns as f64 / 2.0 - 4.0).min(60.0);
+            let half = row.map_or(60.0, |row| half_width(row));
             Rect::new(
                 centre.x - half,
                 centre.y - 48.0,
@@ -113,7 +112,36 @@ pub(crate) fn knob_centre(knob: Knob, view: &View) -> Option<Point> {
     let mut rows = view.knob_rows().into_iter().zip(KNOB_ROWS_Y);
     rows.find_map(|(row, y)| {
         let column = row.iter().position(|shown| *shown == knob)?;
-        let x = DISPLAY_LEFT + DISPLAY_WIDTH * (column as f64 + 0.5) / row.len() as f64;
-        Some(Point::new(x, y))
+        let from_left = if is_of_operator(row) {
+            let steps = |column: usize| {
+                let wide = column.min(WIDE_STEPS);
+                WIDE_STEP * wide as f64 + NARROW_STEP * (column - wide) as f64
+            };
+            (DISPLAY_WIDTH - steps(row.len() - 1)) / 2.0 + steps(column)
+        } else {
+            DISPLAY_WIDTH * (column as f64 + 0.5) / row.len() as f64
+        };
+        Some(Point::new(DISPLAY_LEFT + from_left, y))
     })
+}
+
+/// An operator's knobs are too many to stand evenly: the ratio needs room between the first two. The
+/// first three stand this far apart, and the rest closer together.
+const WIDE_STEPS: usize = 2;
+const WIDE_STEP: f64 = 120.0;
+const NARROW_STEP: f64 = 78.5;
+/// Half the width of the area that a knob of an operator draws in.
+const NARROW_HALF: f64 = 38.0;
+
+/// Whether it is the row with an operator's tuning and level.
+fn is_of_operator(row: &[Knob]) -> bool {
+    matches!(row, [Knob::Coarse | Knob::Frequency, ..])
+}
+
+fn half_width(row: &[Knob]) -> f64 {
+    if is_of_operator(row) {
+        NARROW_HALF
+    } else {
+        (DISPLAY_WIDTH / row.len() as f64 / 2.0 - 4.0).min(60.0)
+    }
 }

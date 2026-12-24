@@ -12,7 +12,13 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   498, ×1 is ×1.498 and ×2 is ×2.996. The ratio they make together stands between the two knobs and in
   the graph
 - ✅ Fixed-frequency mode, frequency × multiplier, 0.1 Hz to 20 kHz
-- 🟡 Output level per operator; ⬜ level by velocity; ⬜ level by key
+- ✅ Output level per operator, by velocity and by key, both ways, 0 % in a new sound. At +100 % by
+  velocity the softest note has 40 dB less than the hardest, which has the level as it is set; at −100 %
+  the hardest has 40 dB less than the softest. At +100 % by key each octave above middle C is 12 dB
+  more and each below 12 dB less, at −100 % the other way round, so −50 % on a modulator halves the FM
+  with each octave up. No note goes above full level, and an operator at level 0 stays silent. When a
+  mono or legato voice goes on to another note, the levels glide there in 5 ms. What is drawn is the
+  level as it is set
 - ⬜ Pitch by velocity, optionally in whole ratio steps
 - ✅ Start phase, and restart-on-note or free-running phase
 - ✅ Feedback on every operator, in every algorithm
@@ -100,7 +106,8 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   on top of the pitch envelope, the LFO and the matrix; an operator at a fixed frequency does not
   glide. In poly each new voice glides from the last note played. ⬜ Glide by MIDI CC
 - ✅ Legato without restarting the envelopes · ✅ Transpose, 4 octaves either way
-- ⬜ Pitch bend range; per-note pitch bend
+- ✅ Pitch bend: in a new sound the wheel moves the pitch by 2 semitones, as a route in the matrix that
+  can be changed. A saved sound keeps the bend it has, or none · ⬜ per-note pitch bend
 
 ## Global
 - ✅ Voices, 1 to 32 notes at once (16 in a new sound); a note that gives way to a newer one fades
@@ -116,6 +123,8 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   the notes after it; detune and width move while a note sounds, by any source
 - ✅ Tone: tilts the whole sound around 1 kHz, up to 6 dB less lows and more highs or the other way
 - ✅ Pan, pan by key (from middle C) and random pan for each note · ✅ volume, up to +6 dB · ✅ Time
+- ✅ Volume by velocity, beside the volume: at 100 %, as in a new sound, half the velocity is half the
+  height; at 50 % it takes half as many decibels, and at 0 % every note is as loud as the hardest
 - ⬜ Anti-aliasing and interpolation quality switches
 
 ## Modulation
@@ -131,7 +140,8 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   own rules: an amount to the volume does more or less there, times above 1.25 s are shorter, and what is
   set beyond its limits stops at them
 - ✅ Velocity, key, aftertouch (of a key or of the whole keyboard), pitch bend and mod wheel, each
-  to two targets with amounts from −100 to +100 %. Bend and mod wheel do nothing without a target
+  to two targets with amounts from −100 to +100 %. Bend and mod wheel do nothing without a target; in a
+  new sound the bend has the pitch, and the mod wheel none
 - 🟡 Targets: operator pitches (fixed frequencies too) and levels, feedback, FM depth, volume,
   filter cutoff, resonance, pitch envelope amount, LFO rate and amount, unison detune and width;
   ⬜ crossfades, filter morph and drive, filter envelope amount, shaper drive, pan, Tone, Time

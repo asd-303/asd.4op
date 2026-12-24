@@ -14,6 +14,7 @@ mod lfo_steps;
 mod limits;
 mod matrix;
 mod newer_versions;
+mod note_levels;
 mod page_kept;
 mod pages;
 mod playing;

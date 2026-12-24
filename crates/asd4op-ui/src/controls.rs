@@ -362,9 +362,10 @@ fn change(edits: &mut Vec<Edit>, param: usize, old: f64, value: f64) {
     }
 }
 
-/// Puts a parameter back to its default in the table.
+/// Puts a parameter back to where it stands in a new sound.
 fn reset(edits: &mut Vec<Edit>, param: usize, values: &dyn Fn(usize) -> f64) {
-    change(edits, param, values(param), params::param(param).default);
+    let new = params::param(param).in_new_sound();
+    change(edits, param, values(param), new);
 }
 
 impl Controls {
