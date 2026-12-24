@@ -1,25 +1,28 @@
-//! The LFO page: three cycles of its wave or its steps, and everything it is set with.
+//! The LFO page: three cycles of its shape, its steps, or an example of its random levels, and
+//! everything it is set with.
 
+use super::lfo_random::{self, draw_random};
 use super::lfo_steps::{self, draw_steps, step_bars};
 use crate::canvas::{Align, Canvas};
 use crate::envelope::{PLOT_LEFT, PLOT_RIGHT, number_or_zero};
 use crate::geometry::{Point, Rect, Size, Vec2};
 use crate::layout::{PANEL_RADIUS, display_panel};
-use crate::page::{Content, ON_SWITCH, Press, target_ink, target_text};
+use crate::page::{Content, ON_SWITCH, Press};
 use crate::path::BezPath;
 use crate::stroke::Stroke;
-use crate::switch::{HEADER, HEADER_BASELINE, HEADER_LEFT, draw_switches, lefts, switch_at};
+use crate::switch::{HEADER_BASELINE, HEADER_LEFT, draw_switches, lefts, switch_at};
 use crate::text::{Face, Fonts, Style};
 use crate::theme::{Colour, LABEL, LINE, ON_ACCENT, PANEL, TEXT};
 use crate::view::{Knob, View};
-use asd4op_engine::heard::{Heard, Obstacle};
-use asd4op_engine::params::{LFO_ON, LFO_SHAPE, LFO_STEPS_ON, LFO_SYNC, LFO_TARGET};
+use asd4op_engine::heard::Heard;
+use asd4op_engine::params::{LFO_ON, LFO_RANDOM, LFO_SHAPE, LFO_STEPS_ON, LFO_SYNC};
 use asd4op_engine::reach::Mover;
-use asd4op_engine::{Lfo, LfoRate, LfoShape};
+use asd4op_engine::{Lfo, LfoRate, LfoShape, LfoWave, Random};
 
 pub(super) const CONTENT: Content = Content {
     name: "lfo",
     knob_rows,
+    targets: &[Mover::Lfo, Mover::LfoSecond],
     on: Some(LFO_ON),
     sliders: |_| Vec::new(),
     draw,
@@ -28,56 +31,49 @@ pub(super) const CONTENT: Content = Content {
     press,
 };
 
+/// What it moves above, and how it moves below. The steps come last, so that nothing else changes its
+/// place with them.
 fn knob_rows(view: &View) -> [&'static [Knob]; 2] {
     let lfo = &view.patch.lfo;
-    let knobs: &[Knob] = match (is_synced(lfo), lfo.steps.on) {
-        (true, false) => &[
+    let how: &[Knob] = match (is_synced(lfo), lfo.wave()) {
+        (true, LfoWave::Steps) => &[
             Knob::LFO_SYNCED_RATE,
-            Knob::LFO_AMOUNT,
             Knob::LFO_PHASE,
             Knob::LFO_FADE_IN,
-        ],
-        (true, true) => &[
-            Knob::LFO_SYNCED_RATE,
             Knob::LFO_STEPS,
-            Knob::LFO_AMOUNT,
+        ],
+        (true, _) => &[Knob::LFO_SYNCED_RATE, Knob::LFO_PHASE, Knob::LFO_FADE_IN],
+        (false, LfoWave::Steps) => &[
+            Knob::LFO_RATE,
             Knob::LFO_PHASE,
             Knob::LFO_FADE_IN,
-        ],
-        (false, false) => &[
-            Knob::LFO_RATE,
-            Knob::LFO_AMOUNT,
-            Knob::LFO_PHASE,
-            Knob::LFO_FADE_IN,
-        ],
-        (false, true) => &[
-            Knob::LFO_RATE,
             Knob::LFO_STEPS,
-            Knob::LFO_AMOUNT,
-            Knob::LFO_PHASE,
-            Knob::LFO_FADE_IN,
         ],
+        (false, _) => &[Knob::LFO_RATE, Knob::LFO_PHASE, Knob::LFO_FADE_IN],
     };
-    [&[], knobs]
+    [&[Knob::LFO_AMOUNT, Knob::LFO_AMOUNT_2], how]
 }
 
 fn is_synced(lfo: &Lfo) -> bool {
     matches!(lfo.rate, LfoRate::Synced { .. })
 }
 
-/// What keeps the LFO from being heard in its target, and whether it is heard at all: it may be off
-/// or have no amount.
-fn effect(view: &View) -> (Option<Obstacle>, bool) {
+/// Whether anything is heard of the LFO, and the amount that its wave is drawn with: the first
+/// target's, unless only the second one is heard.
+fn drawn_amount(view: &View) -> (bool, f64) {
     let heard = Heard::of(&view.patch);
-    (heard.obstacle(Mover::Lfo), heard.moves(Mover::Lfo))
+    let [first, second] = [Mover::Lfo, Mover::LfoSecond].map(|mover| heard.moves(mover));
+    let [own, other] = view.patch.lfo.routes().map(|route| route.amount);
+    let amount = if second && !first { other } else { own };
+    (first || second, number_or_zero(amount).clamp(-1.0, 1.0))
 }
 
 fn differs(before: &View, after: &View) -> bool {
-    // The rate and the fade-in are only on their knobs.
+    // The rate of a shape and the fade-in are only on their knobs.
     let shown = |view: &View| {
-        let lfo = view.patch.lfo;
-        let wave = (lfo.on, lfo.shape, lfo.amount, lfo.phase);
-        (wave, lfo.target, is_synced(&lfo), effect(view))
+        let lfo = &view.patch.lfo;
+        let wave = (lfo.on, lfo.wave(), is_synced(lfo), lfo.phase);
+        (wave, drawn_amount(view), lfo_random::shown_of(view))
     };
     shown(before) != shown(after) || lfo_steps::shown_of(before) != lfo_steps::shown_of(after)
 }
@@ -86,29 +82,17 @@ fn differs(before: &View, after: &View) -> bool {
 const SWITCHES: [&str; 2] = ["sync", ON_SWITCH[0]];
 const TITLE: Style = Style::new(Face::Medium, 14.0);
 const ROW_TOP: f64 = 68.0;
-const ROW_HEIGHT: f64 = 24.0;
 
-/// The button with the name of the target, which opens the sheet of targets. It has room for the
-/// reason why nothing is heard of it, so that it stays as wide.
-const TARGET_LABEL: f64 = 346.0;
-const TARGET: Rect = Rect::new(394.0, ROW_TOP, 574.0, ROW_TOP + ROW_HEIGHT);
+const TILE: Size = Size::new(32.0, 24.0);
+/// Between the waves and the switches.
+const WAVES_GAP: f64 = 20.0;
 
-const TILE: Size = Size::new(32.0, ROW_HEIGHT);
-/// Between the shapes and the switches.
-const SHAPES_GAP: f64 = 20.0;
-
-/// What the LFO plays: a shape, or steps in place of one.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Wave {
-    Shape(LfoShape),
-    Steps,
-}
-
-/// The tile of each shape and that of the steps, on the left of the switches.
-fn wave_tiles(fonts: &Fonts) -> [(Wave, Rect); 5] {
-    let [sine, triangle, square, saw] = LfoShape::ALL.map(Wave::Shape);
-    let waves = [sine, triangle, square, saw, Wave::Steps];
-    let right = lefts(fonts, SWITCHES)[0] - SHAPES_GAP;
+/// The tile of each wave, on the left of the switches.
+fn wave_tiles(fonts: &Fonts) -> [(LfoWave, Rect); 7] {
+    let [sine, triangle, square, saw] = LfoShape::ALL.map(LfoWave::Shape);
+    let [held, smooth] = Random::ALL.map(LfoWave::Random);
+    let waves = [sine, triangle, square, saw, held, smooth, LfoWave::Steps];
+    let right = lefts(fonts, SWITCHES)[0] - WAVES_GAP;
     let mut x = (right - waves.len() as f64 * TILE.width).round();
     waves.map(|wave| {
         let tile = Rect::from_origin_size((x, ROW_TOP), TILE);
@@ -118,50 +102,56 @@ fn wave_tiles(fonts: &Fonts) -> [(Wave, Rect); 5] {
 }
 
 fn press(at: Point, fonts: &Fonts) -> Option<Press> {
-    if TARGET.contains(at) {
-        return Some(Press::ChooseTarget(LFO_TARGET));
-    }
     if switch_at(at, fonts, SWITCHES) == Some(0) {
         return Some(Press::Flip(LFO_SYNC));
     }
     let mut tiles = wave_tiles(fonts).into_iter();
     let (wave, _) = tiles.find(|(_, tile)| tile.contains(at))?;
-    Some(match wave {
-        Wave::Shape(shape) => {
-            Press::SetBoth([(LFO_SHAPE, shape.number().into()), (LFO_STEPS_ON, 0.0)])
-        }
-        Wave::Steps => Press::Set(LFO_STEPS_ON, 1.0),
-    })
+    let (steps, random) = match wave {
+        LfoWave::Shape(_) => (0.0, 0.0),
+        LfoWave::Steps => (1.0, 0.0),
+        LfoWave::Random(random) => (0.0, random.number().into()),
+    };
+    let mut settings = vec![(LFO_STEPS_ON, steps), (LFO_RANDOM, random)];
+    if let LfoWave::Shape(shape) = wave {
+        settings.insert(0, (LFO_SHAPE, shape.number().into()));
+    }
+    Some(Press::SetAll(settings))
 }
 
-const BASELINE: f64 = 352.0;
-const HEIGHT: f64 = 236.0;
+const BASELINE: f64 = 276.0;
+const HEIGHT: f64 = 164.0;
 const MIDDLE: f64 = BASELINE - HEIGHT / 2.0;
-/// At the whole amount. A little less than half the height, so the line stays between the grid
-/// lines.
-const SWING: f64 = HEIGHT * 0.45;
+/// At the whole amount, as a share of the plot's height. A little less than half, so the line stays
+/// between the grid lines.
+pub(super) const SWING: f64 = 0.45;
 const CYCLES: f64 = 3.0;
 
 fn draw(canvas: &mut Canvas, view: &View) {
     canvas.fill(display_panel(view).to_rounded_rect(PANEL_RADIUS), PANEL);
     let lfo = &view.patch.lfo;
     let accent = view.accent.colour();
-    let (obstacle, moves) = effect(view);
-    draw_header(canvas, lfo, obstacle, accent);
+    draw_header(canvas, lfo, accent);
+    // Below 0 the wave is upside down.
+    let (moves, amount) = drawn_amount(view);
     // Lime is for what sounds.
-    let colour = if moves { accent } else { LABEL };
+    let line = Line {
+        colour: if moves { accent } else { LABEL },
+        glows: moves,
+    };
     if let Some(bars) = step_bars(view) {
-        draw_steps(canvas, view, &bars, colour);
+        draw_steps(canvas, view, &bars, line.colour);
+        return;
+    }
+    if let LfoWave::Random(random) = lfo.wave() {
+        draw_random(canvas, view, random, amount, line);
         return;
     }
     draw_grid(canvas);
-
-    // Below 0 the wave is upside down.
-    let amount = number_or_zero(lfo.amount).clamp(-1.0, 1.0);
     let width = canvas.accent_width();
     let points = wave(lfo).into_iter().map(|place| {
         let x = PLOT_LEFT + (PLOT_RIGHT - PLOT_LEFT) * place.x / CYCLES;
-        let y = MIDDLE - SWING * amount * place.y;
+        let y = MIDDLE - SWING * HEIGHT * amount * place.y;
         if lfo.shape == LfoShape::Sine {
             Point::new(x, y)
         } else {
@@ -172,19 +162,37 @@ fn draw(canvas: &mut Canvas, view: &View) {
             )
         }
     });
-    let line: Vec<Point> = points.collect();
-    let mut path = BezPath::new();
-    path.move_to(line[0]);
-    line[1..].iter().for_each(|point| path.line_to(*point));
-    let mut below = path.clone();
-    below.line_to((PLOT_RIGHT, BASELINE));
-    below.line_to((PLOT_LEFT, BASELINE));
-    below.close_path();
-    canvas.fill(below, colour.with_alpha(0.13));
-    if moves {
-        canvas.glowing_stroke(path, accent, width);
-    } else {
-        canvas.stroke(path, colour, width);
+    let points: Vec<Point> = points.collect();
+    line.draw(canvas, &points, BASELINE);
+}
+
+/// How the line of a wave looks.
+#[derive(Clone, Copy)]
+pub(super) struct Line {
+    colour: Colour,
+    glows: bool,
+}
+
+impl Line {
+    /// Draws it from point to point across the plot, with the area under it down to `baseline`.
+    pub(super) fn draw(self, canvas: &mut Canvas, points: &[Point], baseline: f64) {
+        let Some((first, rest)) = points.split_first() else {
+            return;
+        };
+        let mut path = BezPath::new();
+        path.move_to(*first);
+        rest.iter().for_each(|point| path.line_to(*point));
+        let mut below = path.clone();
+        below.line_to((PLOT_RIGHT, baseline));
+        below.line_to((PLOT_LEFT, baseline));
+        below.close_path();
+        canvas.fill(below, self.colour.with_alpha(0.13));
+        let width = canvas.accent_width();
+        if self.glows {
+            canvas.glowing_stroke(path, self.colour, width);
+        } else {
+            canvas.stroke(path, self.colour, width);
+        }
     }
 }
 
@@ -240,22 +248,10 @@ fn draw_grid(canvas: &mut Canvas) {
     }
 }
 
-fn draw_header(canvas: &mut Canvas, lfo: &Lfo, obstacle: Option<Obstacle>, accent: Colour) {
-    let baseline = HEADER_BASELINE;
-    let title = (HEADER_LEFT, baseline);
+fn draw_header(canvas: &mut Canvas, lfo: &Lfo, accent: Colour) {
+    let title = (HEADER_LEFT, HEADER_BASELINE);
     canvas.text("lfo", title, Align::Left, TITLE, TEXT);
-    let label = (TARGET_LABEL, baseline);
-    canvas.text("target", label, Align::Left, HEADER, LABEL);
-    canvas.fill_rect(TARGET, LINE);
-    let name = (TARGET.center().x, baseline);
-    let (text, ink) = (target_text(lfo.target, obstacle), target_ink(obstacle));
-    canvas.text(&text, name, Align::Centre, HEADER, ink);
-
-    let chosen = if lfo.steps.on {
-        Wave::Steps
-    } else {
-        Wave::Shape(lfo.shape)
-    };
+    let chosen = lfo.wave();
     for (wave, tile) in wave_tiles(canvas.fonts()) {
         let ink = if wave == chosen {
             canvas.fill_rect(tile, accent);
@@ -269,18 +265,29 @@ fn draw_header(canvas: &mut Canvas, lfo: &Lfo, obstacle: Option<Obstacle>, accen
 }
 
 /// A drawing of the wave, 20 by 12 around a point.
-fn icon(wave: Wave, middle: Point) -> BezPath {
+fn icon(wave: LfoWave, middle: Point) -> BezPath {
     let at = |x: f64, y: f64| middle + Vec2::new(x, y);
     let corners: &[(f64, f64)] = match wave {
-        Wave::Shape(LfoShape::Sine) => {
+        LfoWave::Shape(LfoShape::Sine) => {
             let mut path = BezPath::new();
             path.move_to(at(-10.0, 0.0));
             path.curve_to(at(-7.0, -8.0), at(-3.0, -8.0), at(0.0, 0.0));
             path.curve_to(at(3.0, 8.0), at(7.0, 8.0), at(10.0, 0.0));
             return path;
         }
-        Wave::Shape(LfoShape::Triangle) => &[(-10.0, 6.0), (-5.0, -6.0), (5.0, 6.0), (10.0, -6.0)],
-        Wave::Shape(LfoShape::Square) => &[
+        LfoWave::Random(Random::Smooth) => {
+            let mut path = BezPath::new();
+            path.move_to(at(-10.0, 4.0));
+            path.curve_to(at(-8.0, 4.0), at(-8.0, -5.0), at(-5.5, -5.0));
+            path.curve_to(at(-3.0, -5.0), at(-3.5, 1.0), at(-1.0, 1.0));
+            path.curve_to(at(1.0, 1.0), at(1.0, -2.0), at(3.0, -2.0));
+            path.curve_to(at(6.0, -2.0), at(5.5, 5.0), at(10.0, 5.0));
+            return path;
+        }
+        LfoWave::Shape(LfoShape::Triangle) => {
+            &[(-10.0, 6.0), (-5.0, -6.0), (5.0, 6.0), (10.0, -6.0)]
+        }
+        LfoWave::Shape(LfoShape::Square) => &[
             (-10.0, 6.0),
             (-10.0, -6.0),
             (0.0, -6.0),
@@ -288,14 +295,26 @@ fn icon(wave: Wave, middle: Point) -> BezPath {
             (10.0, 6.0),
             (10.0, -6.0),
         ],
-        Wave::Shape(LfoShape::Saw) => &[
+        LfoWave::Shape(LfoShape::Saw) => &[
             (-10.0, 6.0),
             (-10.0, -6.0),
             (0.0, 6.0),
             (0.0, -6.0),
             (10.0, 6.0),
         ],
-        Wave::Steps => &[
+        LfoWave::Random(Random::Held) => &[
+            (-10.0, 5.0),
+            (-6.0, 5.0),
+            (-6.0, -3.0),
+            (-2.0, -3.0),
+            (-2.0, 1.0),
+            (2.0, 1.0),
+            (2.0, -6.0),
+            (6.0, -6.0),
+            (6.0, 3.0),
+            (10.0, 3.0),
+        ],
+        LfoWave::Steps => &[
             (-10.0, 2.0),
             (-5.0, 2.0),
             (-5.0, -6.0),
@@ -317,21 +336,12 @@ fn icon(wave: Wave, middle: Point) -> BezPath {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use asd4op_engine::Target;
 
     #[test]
     fn the_header_has_room_for_everything() {
         let fonts = Fonts::new();
-        assert!(HEADER_LEFT + fonts.width("lfo", TITLE) + 8.0 < TARGET_LABEL);
-        assert!(TARGET_LABEL + fonts.width("target", HEADER) + 4.0 < TARGET.x0);
-        for target in Target::working() {
-            for obstacle in Obstacle::ALL {
-                let text = target_text(target, Some(obstacle));
-                assert!(fonts.width(&text, HEADER) + 16.0 < TARGET.width(), "{text}");
-            }
-        }
         let (_, first) = wave_tiles(&fonts)[0];
-        assert!(TARGET.x1 + 20.0 < first.x0);
+        assert!(HEADER_LEFT + fonts.width("lfo", TITLE) + 20.0 < first.x0);
     }
 
     fn corners(shape: LfoShape, phase: f32) -> Vec<(f64, f64)> {

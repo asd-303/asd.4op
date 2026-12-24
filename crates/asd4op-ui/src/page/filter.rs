@@ -17,6 +17,7 @@ use asd4op_engine::{FILTER_HZ_MAX, FILTER_HZ_MIN, FilterPatch, FilterType};
 pub(super) const CONTENT: Content = Content {
     name: "filter",
     knob_rows: |_| [ENVELOPE, FILTER],
+    targets: &[],
     on: Some(FILTER_ON),
     draw,
     differs,

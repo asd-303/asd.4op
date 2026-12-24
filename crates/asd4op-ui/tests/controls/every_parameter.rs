@@ -1,7 +1,7 @@
 //! Every parameter of the plugin can be changed from the screen.
 
 use crate::envelope::{FILTER_ENVELOPE, LOOPS};
-use crate::lfo::{STEPS, SYNC, TARGET};
+use crate::lfo::{STEPS, SYNC, TARGET, TARGET_2};
 use crate::matrix::target_name;
 use crate::user::{FILTER, FIXED, GLOBAL, LFO, MAIN, MATRIX, OPERATORS, PITCH, User, changed, id};
 use crate::wave::{SHAPES, WAVE_TAB};
@@ -53,6 +53,7 @@ fn arrangements() -> Vec<(Clicks, usize)> {
         (vec![LFO, SYNC], 12),
         (vec![LFO, STEPS], 12),
         (vec![LFO, TARGET], 60),
+        (vec![LFO, TARGET_2], 60),
         (vec![PITCH], 12),
         (vec![PITCH, LOOPS[2]], 12),
         (vec![PITCH, LOOPS[3]], 12),

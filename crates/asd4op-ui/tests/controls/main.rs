@@ -11,6 +11,7 @@ mod harmonics;
 mod keyboard;
 mod lfo;
 mod lfo_steps;
+mod lfo_targets;
 mod limits;
 mod matrix;
 mod newer_versions;

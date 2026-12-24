@@ -143,11 +143,10 @@ pub(crate) fn pointed_source(view: &View, knob: Knob) -> Option<(String, String)
     let ends = ends(view, knob);
     let end = ends.iter().find(|end| end.mover == mover)?;
     let shares_source = |other: &End| other.mover != mover && other.mover.has_source_of(mover);
-    let name = match mover {
-        Mover::Matrix(_, route) if ends.iter().any(shares_source) => {
-            format!("{} {}", mover.name(), route + 1)
-        }
-        _ => mover.name().to_string(),
+    let name = if ends.iter().any(shares_source) {
+        format!("{} {}", mover.name(), mover.number())
+    } else {
+        mover.name().to_string()
     };
     Some((name, shown(Kind::SignedPercent, end.amount.into())))
 }
@@ -278,8 +277,8 @@ mod tests {
         let near = placed(&[0.5, 0.5]);
         assert!((near[0] + near[1] - 1.0).abs() < 1e-12, "{near:?}");
         for position in [0.0, 0.03, 0.5, 1.0] {
-            // The LFO, the key and the bend wheel go both ways, and there are ten routes.
-            for count in 2..=16 {
+            // The LFO, the key and the bend wheel go both ways, and all have two routes.
+            for count in 2..=18 {
                 let places = placed(&vec![position; count]);
                 let apart = HANDLES_APART.min(1.0 / (count - 1) as f64);
                 for pair in places.windows(2) {

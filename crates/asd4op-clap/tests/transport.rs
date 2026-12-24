@@ -3,8 +3,9 @@
 mod support;
 
 use asd4op_clap::params::{
-    ENV_BASE, GAIN, LFO_AMOUNT, LFO_RATE, LFO_STEP_BASE, LFO_STEP_COUNT, LFO_STEPS_ON, LFO_SYNC,
-    LFO_SYNCED_RATE, LFO_TARGET, OP_BASE, OP_EXTRA_BASE, PARAMS,
+    ENV_BASE, GAIN, LFO_AMOUNT, LFO_AMOUNT_2, LFO_RANDOM, LFO_RATE, LFO_SHAPE, LFO_STEP_BASE,
+    LFO_STEP_COUNT, LFO_STEPS_ON, LFO_SYNC, LFO_SYNCED_RATE, LFO_TARGET, LFO_TARGET_2, OP_BASE,
+    OP_EXTRA_BASE, PARAMS,
 };
 use asd4op_engine::Target;
 use clack_host::events::event_types::{
@@ -406,5 +407,85 @@ fn a_step_can_be_automated_while_it_sounds() {
         } else if n > changed + 3 {
             assert_close(volume, 0.3, n);
         }
+    }
+}
+
+fn automation(at: usize, id: usize, value: f64) -> EventBuffer {
+    let id = ClapId::new(id as u32);
+    let mut events = EventBuffer::new();
+    events.push(&ParamValueEvent::new(
+        at as u32,
+        id,
+        Pckn::match_all(),
+        value,
+    ));
+    events
+}
+
+#[test]
+fn random_levels_can_be_automated_and_come_on_the_beat() {
+    // A second of a square, one of random levels, and one of the square again. A step takes an
+    // eighth of a second.
+    const SECOND: usize = SR as usize / FRAMES;
+    let play = || {
+        let settings = [SYNCED, (LFO_SYNCED_RATE, 18.0), (LFO_SHAPE, 2.0)];
+        let mut host = Host::new(&settings);
+        for block in 0..3 * SECOND {
+            let events = match block {
+                _ if block == SECOND => automation(100, LFO_RANDOM, 1.0),
+                _ if block == 2 * SECOND => automation(100, LFO_RANDOM, 0.0),
+                _ => EventBuffer::new(),
+            };
+            let beats = 2.0 * (block * FRAMES) as f64 / SR;
+            host.process(FRAMES, &events, Some(&song(0, PLAYING, 120.0, beats)));
+        }
+        host.volumes().collect::<Vec<f64>>()
+    };
+    let volumes = play();
+    // In milliseconds.
+    let [on, off] = [1, 2].map(|second| (second * SECOND * FRAMES + 100) / CYCLE);
+    let mut jumps = 0;
+    for (n, volume) in volumes.iter().enumerate() {
+        let into_step = n % 125;
+        // From one end to the other takes 2 ms.
+        let arrived = |since: usize| !(since..since + 4).contains(&n);
+        if !arrived(on) || !arrived(off) {
+            continue;
+        }
+        if (on..off).contains(&n) {
+            assert!((0.09..=0.91).contains(volume), "{volume} after {n} ms");
+            let before = volumes[n - 1];
+            assert!(into_step < 4 || (volume - before).abs() < 1e-3, "{n}");
+            jumps += usize::from(into_step == 3 && (volume - volumes[n - 4]).abs() > 0.01);
+        } else if into_step % 62 >= 4 {
+            let square = if into_step < 62 { 0.9 } else { 0.1 };
+            assert_close(*volume, square, n);
+        }
+    }
+    assert!(jumps >= 6, "{jumps}");
+    // An offline render is the same each time.
+    assert_eq!(play(), volumes);
+}
+
+#[test]
+fn the_second_target_and_its_amount_can_be_automated() {
+    let settings = [
+        (LFO_SHAPE, 2.0),
+        (LFO_RATE, 0.0),
+        (LFO_TARGET, 0.0),
+        (LFO_AMOUNT_2, 0.4),
+    ];
+    let mut host = Host::new(&settings);
+    for (id, value, volume) in [
+        (LFO_TARGET_2, f64::from(Target::Volume.number()), 0.7),
+        (LFO_AMOUNT_2, -0.6, 0.2),
+        (LFO_AMOUNT_2, 0.0, 0.5),
+        (LFO_AMOUNT_2, 0.8, 0.9),
+        (LFO_TARGET_2, 0.0, 0.5),
+    ] {
+        host.process(FRAMES, &automation(77, id, value), None);
+        host.process(FRAMES, &EventBuffer::new(), None);
+        let n = host.sound.len().div_ceil(CYCLE) - 1;
+        assert_close(host.volumes().last().unwrap(), volume, n);
     }
 }

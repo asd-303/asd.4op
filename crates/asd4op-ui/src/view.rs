@@ -8,10 +8,12 @@ use crate::range::PointedKnob;
 use crate::screen_keyboard::KeyboardView;
 use crate::theme::Accent;
 use asd4op_engine::algorithm::algorithm;
+use asd4op_engine::heard::{Heard, Obstacle};
 use asd4op_engine::params::{
     self, ENV_BASE, FILTER_ENV, GAIN, OP_BASE, OP_EXTRA_BASE, OP_FEEDBACK, OP_LEVEL_BY_KEY,
     OP_LEVEL_BY_VELOCITY, OP_WAVE_BASE,
 };
+use asd4op_engine::reach::Mover;
 use asd4op_engine::{Algorithm, Levels, NUM_OPS, Patch, Shape, Target};
 use std::ops::{Index, IndexMut};
 
@@ -36,6 +38,8 @@ pub struct View {
     pub display: Display,
     /// The sheet of targets lies over the display, with this one chosen.
     pub targets: Option<Target>,
+    /// The id of the parameter that the sheet is open for.
+    pub choosing: Option<usize>,
     /// The logo has turned into the choice of accent colours.
     pub colours_open: bool,
     /// The version that stands under the open colours.
@@ -71,14 +75,36 @@ impl View {
         self.can_change(knob) || self.sliders().iter().any(typed)
     }
 
-    /// Whether turning a knob is heard. Copies take the place of Spread's two voices, and a note
-    /// alone has nothing to detune or to place.
+    /// Whether turning a knob is heard. Copies take the place of Spread's two voices, a note alone has
+    /// nothing to detune or to place, and an amount needs a target that leads somewhere.
     pub(crate) fn is_heard(&self, knob: Knob) -> bool {
         let in_unison = self.patch.global.unison.voices > 1;
         match knob {
             Knob::SPREAD => !in_unison,
             Knob::UNISON_DETUNE | Knob::UNISON_WIDTH => in_unison,
+            Knob::LFO_AMOUNT => self.leads_somewhere(Mover::Lfo),
+            Knob::LFO_AMOUNT_2 => self.leads_somewhere(Mover::LfoSecond),
             _ => true,
+        }
+    }
+
+    /// Whether some amount of a source is heard in the target it is set to.
+    fn leads_somewhere(&self, mover: Mover) -> bool {
+        let has_target = mover.route(&self.patch).target != Target::None;
+        let obstacle = Heard::of(&self.patch).obstacle(mover);
+        // These two go away with another amount.
+        let is_free = matches!(
+            obstacle,
+            None | Some(Obstacle::AtLimit | Obstacle::TooLittle)
+        );
+        has_target && is_free
+    }
+
+    /// The sources whose targets are set above the divider, from left to right.
+    pub(crate) fn target_fields(&self) -> &'static [Mover] {
+        match self.display {
+            Display::Page(page) => page.content().targets,
+            _ => &[],
         }
     }
 
@@ -308,6 +334,11 @@ impl Knob {
     pub const LFO_AMOUNT: Knob = Knob::OfPage {
         param: params::LFO_AMOUNT,
         name: "amount",
+    };
+    /// How far the LFO moves its second target.
+    pub const LFO_AMOUNT_2: Knob = Knob::OfPage {
+        param: params::LFO_AMOUNT_2,
+        name: "amount 2",
     };
     pub const LFO_PHASE: Knob = Knob::OfPage {
         param: params::LFO_PHASE,

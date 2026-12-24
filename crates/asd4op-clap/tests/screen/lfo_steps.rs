@@ -15,7 +15,7 @@ const STEPS: Point = Point::new(790.0, 80.0);
 /// The bars, from the left to the right and from +100 % to -100 %.
 fn at(step: usize, level: f64) -> Point {
     let width = 604.0 / MAX_STEPS as f64;
-    Point::new(308.0 + width * (step as f64 + 0.5), 226.0 - 110.0 * level)
+    Point::new(308.0 + width * (step as f64 + 0.5), 184.0 - 72.0 * level)
 }
 
 fn levels(params: &Params) -> [f64; MAX_STEPS] {

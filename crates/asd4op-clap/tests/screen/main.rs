@@ -7,6 +7,7 @@ mod follows;
 mod harmonics;
 mod keyboard_focus;
 mod lfo_steps;
+mod lfo_targets;
 mod newer_versions;
 mod parameter_gaps;
 mod presets;
