@@ -5,7 +5,7 @@ use crate::canvas::{Align, Canvas};
 use crate::layout::{Part, RIGHT, area};
 use crate::page::Page;
 use crate::text::{Face, Fonts, Style, shortened};
-use crate::theme::{ACCENT_LINE, Accent, Colour, LABEL, LINE, TEXT};
+use crate::theme::{ACCENT_LINE, Accent, BACKGROUND, Colour, LABEL, LINE, TEXT};
 use crate::view::{Display, View};
 use vello_cpu::kurbo::{Circle, Point, Rect, Size, Vec2};
 
@@ -66,6 +66,20 @@ const WAY_BACK_LEFT: f64 = 580.0;
 const WAY_BACK: &str = "back to my changes";
 const PRESET_BASELINE: f64 = 34.0;
 const PRESET: Style = Style::new(Face::Regular, 14.0);
+
+/// A small keyboard, which shows and hides the one along the bottom.
+const KEYBOARD_SIGN: Rect = Rect::new(811.0, 22.0, 835.0, 38.0);
+/// Where a press on it counts.
+pub(crate) const KEYBOARD_BUTTON: Rect = Rect::new(801.0, 14.0, 845.0, 48.0);
+
+fn draw_keyboard_sign(canvas: &mut Canvas, colour: Colour) {
+    canvas.fill_rect(KEYBOARD_SIGN, colour);
+    let Rect { x0, y0, y1, .. } = KEYBOARD_SIGN;
+    for between in [x0 + 8.0, x0 + 16.0] {
+        canvas.vertical(between, y0, y1, 1.0, BACKGROUND);
+        canvas.vertical(between, y0, y0 + 9.0, 4.0, BACKGROUND);
+    }
+}
 
 /// What the user can press to get at the presets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -172,6 +186,9 @@ pub(crate) fn draw_strip(canvas: &mut Canvas, view: &View) {
         canvas.text("asd.4op", (64.0, 36.0), Align::Left, name, TEXT);
     }
     draw_preset(canvas, view);
+    let shown = view.keyboard.is_some();
+    let colour = if shown { view.accent.colour() } else { LABEL };
+    draw_keyboard_sign(canvas, colour);
     let maker = Style::new(Face::Maker, 17.0);
     let accent = view.accent.colour();
     canvas.text("ASD.303", (RIGHT, 34.0), Align::Right, maker, accent);
@@ -262,7 +279,8 @@ mod tests {
         assert!(save.x1 + 2.0 * SECTION_REACH < back.x0);
         let maker = Style::new(Face::Maker, 17.0);
         let maker = RIGHT - fonts.width("ASD.303", maker);
-        assert!(back.x1 + 2.0 * SECTION_REACH < maker);
+        assert!(back.x1 + SECTION_REACH < KEYBOARD_BUTTON.x0);
+        assert!(KEYBOARD_BUTTON.x1 < maker);
     }
 
     #[test]

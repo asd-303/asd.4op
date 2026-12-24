@@ -4,6 +4,7 @@ use crate::graph;
 use crate::layout::Part;
 use crate::presets::PresetRequest;
 use crate::range;
+use crate::screen_keyboard::{self, Play};
 use crate::strip;
 use crate::theme::Accent;
 use crate::view::{Display, Knob, View};
@@ -108,6 +109,11 @@ pub struct Response {
     /// A change of drawn levels is over: a drag let go, a click, a typed level or a shape to
     /// start from. It is one step of the sound, for the host to undo.
     pub drawing_done: bool,
+    /// What the user plays on the keyboard and its wheels, in this order.
+    pub played: Vec<Play>,
+    /// The user wants the keyboard shown or hidden. The caller does it, with
+    /// [`Controls::show_keyboard`](crate::Controls::show_keyboard), once there is room.
+    pub keyboard: Option<bool>,
     pub redraw: Redraw,
     /// The screen had a use for the input. If not, the host may have one.
     pub used: bool,
@@ -146,6 +152,7 @@ impl Redraw {
                 accent,
                 filter_envelope,
                 view.knob_rows(),
+                view.keyboard.is_some(),
             )
         };
         if arrangement(before) != arrangement(after) {
@@ -176,6 +183,9 @@ impl Redraw {
         }
         if before.presets.saving != after.presets.saving {
             parts.push(Part::SavePanel);
+        }
+        if screen_keyboard::shown_of(before) != screen_keyboard::shown_of(after) {
+            parts.push(Part::Keyboard);
         }
         if strip::shown_of_presets(before) != strip::shown_of_presets(after) {
             parts.push(Part::Strip);

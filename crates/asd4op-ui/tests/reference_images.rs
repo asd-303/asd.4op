@@ -29,8 +29,15 @@ struct Picture {
     rgb: Vec<u8>,
 }
 
+fn blank(view: &View, scale: f64) -> Screen {
+    match view.keyboard {
+        Some(_) => Screen::with_keyboard(scale),
+        None => Screen::new(scale),
+    }
+}
+
 fn draw(view: &View, percent: u32) -> Picture {
-    let mut screen = Screen::new(f64::from(percent) / 100.0);
+    let mut screen = blank(view, f64::from(percent) / 100.0);
     screen.draw(view);
     let pixels = screen.pixels().as_chunks::<4>().0;
     assert!(pixels.iter().all(|p| p[3] == 255), "see-through pixels");
@@ -96,7 +103,8 @@ fn main_states_match_their_reference_images() {
             let file = format!("{name}-{percent}.png");
             let actual = draw(&view, percent);
             assert_eq!(actual.width, 960 * percent / 100);
-            assert_eq!(actual.height, 560 * percent / 100);
+            let height = if view.keyboard.is_some() { 640 } else { 560 };
+            assert_eq!(actual.height, height * percent / 100);
             if refresh {
                 write(&references.join(&file), &actual);
             } else if let Err(problem) = difference(&actual, &read(&references.join(&file))) {

@@ -14,9 +14,9 @@ use asd4op_engine::{
     Steps, Target, Unison, VoiceMode, Wave,
 };
 use asd4op_ui::{
-    Accent, Button, Controls, Copying, Deletion, Display, Input, Knob, Modifiers, Page, Point,
-    PointedBar, PointedKnob, PresetField, PresetProblem, PresetSheet, PresetView, Readout,
-    Readouts, SavePanel, Selection, TextField, View,
+    Accent, Button, Controls, Copying, Deletion, Display, Input, KeyboardView, Knob, Modifiers,
+    Page, Played, Point, PointedBar, PointedKnob, PresetField, PresetProblem, PresetSheet,
+    PresetView, Readout, Readouts, SavePanel, Selection, TextField, View,
 };
 use std::time::Instant;
 
@@ -95,6 +95,7 @@ pub fn envelope() -> View {
         accent: Accent::Acid,
         readouts,
         filter_envelope: false,
+        keyboard: None,
         presets: PresetView {
             current: Some("glass bell".to_string()),
             can_save: true,
@@ -915,7 +916,7 @@ pub fn copying() -> View {
     view
 }
 
-pub fn all() -> [(&'static str, View); 48] {
+pub fn all() -> [(&'static str, View); 50] {
     [
         ("envelope", envelope()),
         ("wave", wave()),
@@ -965,6 +966,8 @@ pub fn all() -> [(&'static str, View); 48] {
         ("filter-point", filter_point()),
         ("feedback", feedback()),
         ("copying", copying()),
+        ("keyboard", keyboard()),
+        ("keyboard-played", keyboard_played()),
     ]
 }
 
@@ -1011,5 +1014,35 @@ pub fn global() -> View {
             text: text.to_string(),
         };
     }
+    view
+}
+
+/// The keyboard is shown, and nobody plays.
+pub fn keyboard() -> View {
+    View {
+        keyboard: Some(KeyboardView {
+            lowest: 36,
+            played: Played::default(),
+        }),
+        ..envelope()
+    }
+}
+
+/// An octave further down, a chord with a black key in it is held. Pitch bend moves the pitch and
+/// is turned down a little; the modulation wheel is up, but has no target.
+pub fn keyboard_played() -> View {
+    let mut view = keyboard();
+    view.patch.matrix.0[MatrixSource::Bend as usize][0] = Route {
+        target: Target::Pitch,
+        amount: 0.2,
+    };
+    view.keyboard = Some(KeyboardView {
+        lowest: 24,
+        played: Played {
+            keys: 1 << 38 | 1 << 45 | 1 << 54 | 1 << 60,
+            bend: -0.4,
+            mod_wheel: 0.6,
+        },
+    });
     view
 }

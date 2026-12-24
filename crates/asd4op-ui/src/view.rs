@@ -4,6 +4,7 @@ use crate::envelope::{self, Owner};
 use crate::page::{Page, Slider};
 use crate::presets::PresetView;
 use crate::range::PointedKnob;
+use crate::screen_keyboard::KeyboardView;
 use crate::theme::Accent;
 use asd4op_engine::algorithm::algorithm;
 use asd4op_engine::params::{
@@ -41,6 +42,8 @@ pub struct View {
     pub presets: PresetView,
     /// The filter page shows the filter's envelope instead of its response.
     pub filter_envelope: bool,
+    /// The keyboard along the bottom, while it is shown.
+    pub keyboard: Option<KeyboardView>,
 }
 
 impl View {

@@ -1,12 +1,15 @@
 //! Where everything is, in logical pixels: the screen is always [`WIDTH`] by [`HEIGHT`] of
-//! them, whatever the scale.
+//! them, whatever the scale, and [`KEYBOARD_HEIGHT`] higher with the keyboard.
 
 use crate::save_panel;
+use crate::screen_keyboard;
 use crate::view::{Knob, View};
 use vello_cpu::kurbo::{Point, Rect, Size};
 
 pub const WIDTH: f64 = 960.0;
 pub const HEIGHT: f64 = 560.0;
+/// How much higher the screen is while it shows the keyboard, which is then below all the rest.
+pub const KEYBOARD_HEIGHT: f64 = 80.0;
 
 const LEFT: f64 = 24.0;
 pub(crate) const RIGHT: f64 = WIDTH - 24.0;
@@ -15,7 +18,7 @@ const PANELS_TOP: f64 = 56.0;
 pub(crate) const PANEL_RADIUS: f64 = 6.0;
 /// The algorithm graph and, below it, the stepper.
 pub(crate) const GRAPH_PANEL: Rect = Rect::new(LEFT, PANELS_TOP, 268.0, 490.0);
-const DISPLAY_LEFT: f64 = 284.0;
+pub(crate) const DISPLAY_LEFT: f64 = 284.0;
 pub(crate) const DISPLAY_WIDTH: f64 = RIGHT - DISPLAY_LEFT;
 
 /// Between the two rows of knobs.
@@ -37,6 +40,8 @@ pub enum Part {
     Knob(Knob),
     /// The panel under "save" in the strip, over the top of the large panel.
     SavePanel,
+    /// The keyboard along the bottom, with its wheels.
+    Keyboard,
     /// The strip along the top: the logo or the choice of colours, the preset, and the maker's
     /// name.
     Strip,
@@ -48,6 +53,7 @@ pub(crate) fn parts(view: &View) -> impl Iterator<Item = Part> {
         .into_iter()
         .chain(view.knobs().map(Part::Knob))
         .chain(view.presets.saving.is_some().then_some(Part::SavePanel))
+        .chain(view.keyboard.is_some().then_some(Part::Keyboard))
         .chain([Part::Strip])
 }
 
@@ -73,6 +79,8 @@ pub fn area(part: Part, view: &View) -> Option<Rect> {
         }
         Part::SavePanel if view.presets.saving.is_some() => save_panel::AREA,
         Part::SavePanel => return None,
+        Part::Keyboard if view.keyboard.is_some() => screen_keyboard::AREA,
+        Part::Keyboard => return None,
         // The second row of colours reaches over the top of the graph's panel.
         Part::Strip if view.colours_open => Rect::new(LEFT, 10.0, RIGHT, 72.0),
         Part::Strip => Rect::new(LEFT, 10.0, RIGHT, 48.0),
