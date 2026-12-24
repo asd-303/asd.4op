@@ -150,8 +150,19 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 - ✅ "save" in the top bar, on every page, opens a small panel with the name to save under, "replace"
   when a preset has it, and "delete" for the current one. Esc or a click elsewhere closes it and
   changes nothing
-- ✅ Ten accent colours, behind the logo. Colour and window size are remembered for all of
-  asd.4op, outside the project
+- ✅ Ten accent colours, behind the logo. Colour, window size and whether the keyboard is shown are
+  remembered for all of asd.4op, outside the project
+- ✅ A keyboard along the bottom, hidden until the small keyboard in the top bar is clicked. Played
+  with the mouse: further down on a key is louder, and a drag goes from key to key like overlapping
+  notes, so it glides and plays legato. Four octaves, with buttons to move them up and down; a dot
+  is on middle C. The keys that are down light up, also those that the host plays. Beside it are
+  the pitch bend wheel, which springs back, and the mod wheel, which stays (a double-click puts it
+  back). They are the same wheels as those of a controller: they follow it, and the last one moved
+  counts. Their way is grey while nothing in the matrix makes them heard. A key held here and in the
+  host sounds until both let go; hiding the keyboard, closing the window or leaving it with the
+  pointer lets go. The window gets higher for it; in a host that does not allow that, the whole
+  screen gets a little smaller instead
+- ⬜ What is played on it reaches the host, to be recorded: for now it is heard only
 - ✅ The graph of the operators shows what the sound does now: a wire is as wide as its modulator is
   strong, and dark while nothing is heard of it, because an operator is off, at level 0 or leads
   nowhere. An operator with feedback has a small loop. The way to the output is lime only for an
@@ -162,8 +173,8 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   voice, fixed, in sync, or noise. The engine's own rules say so. Choosing a target switches nothing on
 - ✅ A small glow on what sounds: the selected operator, the line of its envelope, of the filter
   or of the wave, and the output
-- 🟡 The keyboard stays with the host, for playing notes, except while something is typed: a number,
-  a search from the click into its field, or a name for as long as the panel to save is open. On
+- 🟡 The computer's keyboard stays with the host, for playing notes, except while something is typed:
+  a number, a search from the click into its field, or a name for as long as the panel to save is open. On
   Windows the user has to click elsewhere afterwards to give it back, and until then the host gets no
   keys at all: the window library can take the keyboard there, but not return it
 - 🟡 Tried by hand on Linux, and in GarageBand on a Mac. There, a small test host also opens the window, turns a knob and takes
