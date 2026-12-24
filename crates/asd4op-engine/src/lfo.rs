@@ -344,8 +344,8 @@ impl RunningLfo {
         (1..most).find(|n| is_next(*n)).unwrap_or(most)
     }
 
-    /// Goes on by some seconds, in which the song goes through `beats`, and adds how far the target
-    /// is moved at their end. `offsets` are those of the sources that can move the LFO itself.
+    /// Goes on by some seconds, in which the song goes through `beats`, and adds how far its targets
+    /// are moved at their end. `offsets` are those of the sources that can move the LFO itself.
     pub(crate) fn advance(
         &mut self,
         lfo: &Lfo,

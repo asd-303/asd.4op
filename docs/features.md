@@ -85,9 +85,9 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   a corner. Each note has its own, so the notes of a chord move apart. In time with the song all of them
   jump on the beat, and the place in the song and the key decide the levels, so a song sounds the same
   each time it is played from the same place; the same key has the same levels there. Freely, a render
-  from the start is the same each time. A voice that goes on in legato keeps its levels, and in mono each
-  note has new ones. The page draws an example. If a host turns random levels and drawn steps on
-  together, the random ones play
+  from the start is the same each time. A voice that goes on in legato keeps the levels of its first
+  note; in mono every note has its own. The page draws an example. If a host turns random levels and
+  drawn steps on together, the random ones play
 - ✅ Up to 16 drawn steps in place of the shape, each a level both ways that is held until the next, in
   time with the song or freely; an operator's ratio as the target goes from one whole ratio to another
 - ✅ Amount from −100 to +100 %, where a minus turns the shape upside down, so a saw can rise; start
