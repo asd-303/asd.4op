@@ -4,6 +4,7 @@ use crate::graph;
 use crate::layout::Part;
 use crate::presets::PresetRequest;
 use crate::range;
+use crate::ratio;
 use crate::screen_keyboard::{self, Play};
 use crate::strip;
 use crate::theme::Accent;
@@ -184,6 +185,9 @@ impl Redraw {
             if knob(before, shown) != knob(after, shown) {
                 parts.push(Part::Knob(shown));
             }
+        }
+        if ratio::shown_of(before) != ratio::shown_of(after) {
+            parts.push(Part::Ratio);
         }
         if before.presets.saving != after.presets.saving {
             parts.push(Part::SavePanel);

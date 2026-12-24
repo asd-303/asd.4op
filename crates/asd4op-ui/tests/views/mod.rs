@@ -106,6 +106,18 @@ pub fn envelope() -> View {
     }
 }
 
+/// An operator whose ratio is not a whole one: between its knobs stands what they make together.
+pub fn fine() -> View {
+    let mut view = envelope();
+    let op = &mut view.patch.ops[view.selected];
+    (op.fine, op.ratio) = (1.498, 2.996);
+    view.readouts[Knob::Fine] = Readout {
+        position: 0.498,
+        text: "498".to_string(),
+    };
+    view
+}
+
 /// Operator A, which others modulate, on a fixed frequency, with B switched off.
 pub fn fixed() -> View {
     let mut view = envelope();
@@ -929,7 +941,7 @@ pub fn copying() -> View {
     view
 }
 
-pub fn all() -> [(&'static str, View); 51] {
+pub fn all() -> [(&'static str, View); 52] {
     [
         ("envelope", envelope()),
         ("wave", wave()),
@@ -937,6 +949,7 @@ pub fn all() -> [(&'static str, View); 51] {
         ("drawn-typed", drawn_typed()),
         ("sine-off", sine_off()),
         ("shaped", shaped()),
+        ("fine", fine()),
         ("fixed", fixed()),
         ("operator-off", operator_off()),
         ("algorithms", algorithms()),

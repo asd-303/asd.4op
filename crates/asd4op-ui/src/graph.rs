@@ -2,6 +2,7 @@
 
 use crate::canvas::{Align, Canvas};
 use crate::layout::{GRAPH_PANEL, PANEL_RADIUS};
+use crate::ratio;
 use crate::sheet::{Sheet, TILE_TEXT};
 use crate::text::{Face, Style};
 use crate::theme::{BACKGROUND, Colour, KNOB, LABEL, LINE, ON_ACCENT, PANEL, TEXT};
@@ -301,10 +302,8 @@ fn draw_operator(
     }
     let ratio = if op.fixed {
         "Hz".to_string()
-    } else if op.ratio.fract() == 0.0 {
-        format!("{:.0}", op.ratio)
     } else {
-        format!("{:.1}", op.ratio)
+        ratio::short(op.ratio)
     };
     let letter = Style::new(Face::Medium, 16.0);
     let small = Style::new(Face::Regular, 11.0);

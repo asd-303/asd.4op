@@ -8,7 +8,8 @@ use crate::text::Fonts;
 use crate::theme::{BACKGROUND, LINE};
 use crate::view::{Display, View};
 use crate::{
-    envelope, graph, knob, preset_sheet, save_panel, screen_keyboard, strip, target_sheet, wave,
+    envelope, graph, knob, preset_sheet, ratio, save_panel, screen_keyboard, strip, target_sheet,
+    wave,
 };
 use vello_cpu::kurbo::{Rect, Vec2};
 use vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
@@ -163,6 +164,7 @@ fn draw_part(canvas: &mut Canvas, view: &View, part: Part) {
             (None, Display::Page(page)) => (page.content().draw)(canvas, view),
         },
         Part::Knob(knob) => knob::draw_knob(canvas, view, knob),
+        Part::Ratio => ratio::draw(canvas, view),
         Part::SavePanel => {
             if let Some(panel) = &view.presets.saving {
                 save_panel::draw_save_panel(canvas, view, panel);
@@ -207,7 +209,7 @@ mod tests {
             // Everything as large as it gets.
             op.level = 1.0;
             op.feedback = 1.0;
-            op.ratio = 31.9;
+            (op.fine, op.ratio) = (1.998, 28.888);
             op.env.sustain = 1.0;
             op.env.decay_s = 20.0;
             op.env.release_s = 20.0;
@@ -542,9 +544,9 @@ mod tests {
                 for (i, (part, area)) in areas.iter().enumerate() {
                     for (other, other_area) in &areas[i + 1..] {
                         // The choice of colours and the panel to save lie over the top of the
-                        // others on purpose.
-                        let is_over =
-                            view.colours_open && *other == Part::Strip || *other == Part::SavePanel;
+                        // others on purpose, and the ratio between the dials of its two knobs.
+                        let is_over = view.colours_open && *other == Part::Strip
+                            || [Part::Ratio, Part::SavePanel].contains(other);
                         if is_over {
                             continue;
                         }

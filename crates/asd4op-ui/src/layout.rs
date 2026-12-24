@@ -1,6 +1,7 @@
 //! Where everything is, in logical pixels: the screen is always [`WIDTH`] by [`HEIGHT`] of
 //! them, whatever the scale, and [`KEYBOARD_HEIGHT`] higher with the keyboard.
 
+use crate::ratio;
 use crate::save_panel;
 use crate::screen_keyboard;
 use crate::version_line;
@@ -39,6 +40,8 @@ pub enum Part {
     Display,
     /// One knob with its name and value.
     Knob(Knob),
+    /// The ratio of the operator, between the coarse and the fine knob.
+    Ratio,
     /// The panel under "save" in the strip, over the top of the large panel.
     SavePanel,
     /// The keyboard along the bottom, with its wheels.
@@ -53,6 +56,7 @@ pub(crate) fn parts(view: &View) -> impl Iterator<Item = Part> {
     [Part::Graph, Part::Sections, Part::Display]
         .into_iter()
         .chain(view.knobs().map(Part::Knob))
+        .chain(ratio::shown_of(view).is_some().then_some(Part::Ratio))
         .chain(view.presets.saving.is_some().then_some(Part::SavePanel))
         .chain(view.keyboard.is_some().then_some(Part::Keyboard))
         .chain([Part::Strip])
@@ -78,6 +82,7 @@ pub fn area(part: Part, view: &View) -> Option<Rect> {
                 centre.y + 50.0,
             )
         }
+        Part::Ratio => return ratio::area(view),
         Part::SavePanel if view.presets.saving.is_some() => save_panel::AREA,
         Part::SavePanel => return None,
         Part::Keyboard if view.keyboard.is_some() => screen_keyboard::AREA,

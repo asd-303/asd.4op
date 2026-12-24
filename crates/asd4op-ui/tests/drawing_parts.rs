@@ -166,6 +166,7 @@ fn drawing_every_part_again_changes_nothing() {
             let parts = [
                 Part::Graph,
                 Part::Sections,
+                Part::Ratio,
                 Part::Display,
                 Part::SavePanel,
                 Part::Keyboard,
