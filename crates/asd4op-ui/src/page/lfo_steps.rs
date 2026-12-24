@@ -2,6 +2,7 @@
 
 use crate::canvas::{Align, Canvas};
 use crate::envelope::{PLOT_LEFT, PLOT_RIGHT, number_or_zero};
+use crate::geometry::Rect;
 use crate::page::Page;
 use crate::switch::HEADER;
 use crate::text::{Face, Style};
@@ -11,7 +12,6 @@ use crate::view::{Display, Knob, View};
 use crate::wave::Bars;
 use asd4op_engine::params::{Kind, LFO_STEP_BASE};
 use asd4op_engine::{Lfo, LfoRate};
-use vello_cpu::kurbo::Rect;
 
 const PLOT: Rect = Rect::new(PLOT_LEFT, 116.0, PLOT_RIGHT, 336.0);
 const NUMBERS: Style = Style::new(Face::Regular, 11.0);

@@ -214,7 +214,7 @@ fn nothing_on_the_sheet_asks_to_save_or_delete() {
                             response.preset,
                             None | Some(PresetRequest::Load(_) | PresetRequest::New)
                         ),
-                        "{text:?} at {at}: {:?}",
+                        "{text:?} at {at:?}: {:?}",
                         response.preset
                     );
                     assert_eq!(response.edits, []);

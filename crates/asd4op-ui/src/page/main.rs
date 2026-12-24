@@ -3,8 +3,10 @@
 
 use crate::canvas::{Align, Canvas};
 use crate::envelope::{PLOT_LEFT, PLOT_RIGHT};
+use crate::geometry::Point;
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::page::{Content, Press};
+use crate::path::BezPath;
 use crate::switch::{HEADER_BASELINE, HEADER_LEFT, draw_switches, switch_at};
 use crate::text::{Face, Fonts, Style};
 use crate::theme::{ACCENT_LINE, LABEL, LINE, PANEL, TEXT};
@@ -13,7 +15,6 @@ use asd4op_engine::algorithm::algorithm;
 use asd4op_engine::env::EnvParams;
 use asd4op_engine::params::{GLIDE_ALWAYS, VOICE_MODE};
 use asd4op_engine::{Engine, Global, Lfo, Matrix, Patch, Playing, VoiceMode, key_to_hz};
-use vello_cpu::kurbo::{BezPath, Point};
 
 pub(super) const CONTENT: Content = Content {
     name: "main",

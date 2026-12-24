@@ -1,11 +1,11 @@
 //! The line under the open colours: the version, and the way to a newer one.
 
 use crate::canvas::{Align, Canvas};
+use crate::geometry::{Point, Rect};
 use crate::layout::GRAPH_PANEL;
 use crate::text::{Face, Fonts, Style};
 use crate::theme::{LABEL, LINE, PANEL, TEXT};
 use crate::view::View;
-use vello_cpu::kurbo::{Point, Rect};
 
 /// The page with the newest version. The caller opens it when a [`Response`](crate::Response)
 /// says so.

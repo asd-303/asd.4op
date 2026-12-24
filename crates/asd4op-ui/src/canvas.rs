@@ -1,13 +1,20 @@
 //! Drawing with logical coordinates on any scale, with straight lines on whole pixels.
 
+use crate::colour::Colour;
+use crate::flatten::{Bounds, Placement};
+use crate::geometry::{Rect, Shape, Vec2};
 use crate::glow;
+use crate::path::BezPath;
+use crate::picture::{Painter, Picture};
+use crate::screen::PixelArea;
+use crate::stroke::{Cap, Join, Stroke, Stroker};
 use crate::text::{Fonts, Style};
-use crate::theme::{ACCENT_LINE, Colour};
-use vello_cpu::kurbo::{self, Affine, BezPath, Cap, Join, Rect, Shape, Stroke, StrokeOpts, Vec2};
-use vello_cpu::{RenderContext, Resources};
+use crate::theme::ACCENT_LINE;
 
 /// How far a curve may be from its exact shape, in pixels of the picture.
 const CURVE_TOLERANCE: f64 = 0.1;
+/// The same for the sides of a line.
+const STROKE_TOLERANCE: f64 = 0.25;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Align {
@@ -16,40 +23,55 @@ pub(crate) enum Align {
     Right,
 }
 
+/// What drawing needs beside the picture. Kept between pictures, because it reuses its memory.
+#[derive(Default)]
+pub(crate) struct Tools {
+    painter: Painter,
+    stroker: Stroker,
+}
+
 pub(crate) struct Canvas<'a> {
-    context: &'a mut RenderContext,
-    resources: &'a mut Resources,
+    tools: &'a mut Tools,
     fonts: &'a Fonts,
     scale: f64,
+    /// Where the logical coordinates are in the area.
+    placement: Placement,
 }
 
 impl<'a> Canvas<'a> {
-    /// `origin` is the pixel of the whole picture that the context's top left corner shows.
+    /// `origin` is the pixel of the whole screen that the area's top left corner shows.
     pub(crate) fn new(
-        context: &'a mut RenderContext,
-        resources: &'a mut Resources,
+        area: PixelArea,
+        tools: &'a mut Tools,
         fonts: &'a Fonts,
         scale: f64,
         origin: Vec2,
     ) -> Self {
-        context.reset();
-        context.set_transform(Affine::translate(-origin) * Affine::scale(scale));
+        tools.painter.begin(area);
+        let placement = Placement {
+            scale: Vec2::new(scale, scale),
+            offset: -origin,
+        };
         Self {
-            context,
-            resources,
+            tools,
             fonts,
             scale,
+            placement,
         }
     }
 
     fn path(&self, shape: impl Shape) -> BezPath {
-        shape.to_path(CURVE_TOLERANCE / self.scale)
+        shape.into_path(CURVE_TOLERANCE / self.scale)
     }
 
     pub(crate) fn fill(&mut self, shape: impl Shape, colour: Colour) {
         let path = self.path(shape);
-        self.context.set_paint(colour);
-        self.context.fill_path(&path);
+        self.fill_path(&path, colour);
+    }
+
+    fn fill_path(&mut self, path: &BezPath, colour: Colour) {
+        let painter = &mut self.tools.painter;
+        painter.fill(path.elements(), self.placement, colour);
     }
 
     /// A line along `shape` with flat ends.
@@ -59,9 +81,13 @@ impl<'a> Canvas<'a> {
 
     pub(crate) fn stroke_with(&mut self, shape: impl Shape, colour: Colour, stroke: Stroke) {
         let path = self.path(shape);
-        self.context.set_paint(colour);
-        self.context.set_stroke(stroke);
-        self.context.stroke_path(&path);
+        self.stroke_path(&path, colour, stroke);
+    }
+
+    fn stroke_path(&mut self, path: &BezPath, colour: Colour, stroke: Stroke) {
+        let Tools { painter, stroker } = &mut *self.tools;
+        let outline = stroker.outline(path, stroke, STROKE_TOLERANCE / self.scale.max(1.0));
+        painter.fill(outline.elements(), self.placement, colour);
     }
 
     fn whole_pixels(&self, position: f64) -> f64 {
@@ -80,9 +106,17 @@ impl<'a> Canvas<'a> {
 
     /// A rectangle with its edges moved to the nearest whole pixels.
     pub(crate) fn fill_rect(&mut self, rect: Rect, colour: Colour) {
-        let rect = self.on_whole_pixels(rect);
-        self.context.set_paint(colour);
-        self.context.fill_rect(&rect);
+        let Placement { scale, offset } = self.placement;
+        // Numbers outside of the picture end at its edge.
+        let x = |x: f64| (x * scale.x + offset.x).round() as u16;
+        let y = |y: f64| (y * scale.y + offset.y).round() as u16;
+        let pixels = Bounds {
+            x0: x(rect.x0),
+            y0: y(rect.y0),
+            x1: x(rect.x1),
+            y1: y(rect.y1),
+        };
+        self.tools.painter.fill_rect(pixels, colour);
     }
 
     /// The nearest width that is a whole number of pixels, and at least one.
@@ -123,9 +157,10 @@ impl<'a> Canvas<'a> {
 
     /// The shape of a line along `shape` with flat ends.
     pub(crate) fn outline(&self, shape: impl Shape, width: f64) -> BezPath {
+        let path = self.path(shape);
         let flat = Stroke::new(width).with_caps(Cap::Butt);
         let tolerance = CURVE_TOLERANCE / self.scale;
-        kurbo::stroke(self.path(shape), &flat, &StrokeOpts::default(), tolerance)
+        Stroker::default().outline(&path, flat, tolerance).clone()
     }
 
     /// A shape that sounds, with its glow. `thickness` is that of the shape at its edge: a thin
@@ -133,7 +168,7 @@ impl<'a> Canvas<'a> {
     pub(crate) fn glowing_fill(&mut self, shape: impl Shape, colour: Colour, thickness: f64) {
         let path = self.path(shape);
         self.glow(&path, 0.0, thickness, colour);
-        self.fill(path, colour);
+        self.fill_path(&path, colour);
     }
 
     /// A line that sounds, with its glow: along `shape`, with flat ends. The glow ends where the
@@ -142,28 +177,29 @@ impl<'a> Canvas<'a> {
     pub(crate) fn glowing_stroke(&mut self, shape: impl Shape, colour: Colour, width: f64) {
         let path = self.path(shape);
         self.glow(&path, width, width, colour);
-        self.stroke(path, colour, width);
+        self.stroke_path(&path, colour, Stroke::new(width).with_caps(Cap::Butt));
     }
 
     /// The glow on both sides of a line of `width` along `path`.
     fn glow(&mut self, path: &BezPath, width: f64, thickness: f64, colour: Colour) {
         for (reach, opacity) in glow::lines(thickness) {
             // The simplest corners, as a wave has hundreds of them.
-            let stroke = Stroke::new(width + 2.0 * reach).with_join(Join::Bevel);
-            self.context.set_paint(colour.with_alpha(opacity));
-            self.context.set_stroke(stroke.with_caps(Cap::Butt));
-            self.context.stroke_path(path);
+            let stroke = Stroke::new(width + 2.0 * reach)
+                .with_join(Join::Bevel)
+                .with_caps(Cap::Butt);
+            self.stroke_path(path, colour.with_alpha(opacity), stroke);
         }
     }
 
     /// Draws only inside `shape` until [`Self::end_clip`].
     pub(crate) fn begin_clip(&mut self, shape: impl Shape) {
         let path = self.path(shape);
-        self.context.push_clip_path(&path);
+        let painter = &mut self.tools.painter;
+        painter.begin_clip(path.elements(), self.placement);
     }
 
     pub(crate) fn end_clip(&mut self) {
-        self.context.pop_clip();
+        self.tools.painter.end_clip();
     }
 
     pub(crate) fn fonts(&self) -> &Fonts {
@@ -179,25 +215,32 @@ impl<'a> Canvas<'a> {
         style: Style,
         colour: Colour,
     ) {
-        let (mut glyphs, width) = self.fonts.line(text, style);
+        let (glyphs, width) = self.fonts.line(text, style);
         let left = match align {
             Align::Left => x,
             Align::Centre => x - width / 2.0,
             Align::Right => x - width,
         };
-        let baseline = self.whole_pixels(baseline);
-        for glyph in &mut glyphs {
-            glyph.x += left as f32;
-            glyph.y = baseline as f32;
+        let baseline = self.whole_pixels(baseline) as f32;
+        let size = style.size * self.scale as f32;
+        let mut outline = BezPath::new();
+        for glyph in glyphs {
+            let start = Vec2::new((glyph.x + left as f32).into(), baseline.into());
+            let scale = self
+                .fonts
+                .outline(style.face, glyph.glyph, size, &mut outline);
+            let placement = Placement {
+                // Up is positive in a font.
+                scale: Vec2::new(scale, -scale),
+                offset: self.placement.offset + self.scale * start,
+            };
+            let painter = &mut self.tools.painter;
+            painter.fill(outline.elements(), placement, colour);
         }
-        self.context.set_paint(colour);
-        // An error means one glyph has no outline to draw. The others are drawn, and a
-        // missing letter is no reason to stop drawing the screen.
-        let _ = self
-            .context
-            .glyph_run(self.resources, self.fonts.data(style.face))
-            .font_size(style.size)
-            .hint(false)
-            .fill_glyphs(glyphs.into_iter());
+    }
+
+    /// Paints everything that was drawn on its area of the picture. Nothing is to be seen before.
+    pub(crate) fn finish(self, picture: &mut Picture) {
+        self.tools.painter.finish(picture);
     }
 }

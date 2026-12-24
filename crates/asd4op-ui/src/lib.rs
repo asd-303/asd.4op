@@ -8,15 +8,24 @@
 //! give back edits of parameters and what to draw again, and fill in the [`View`].
 
 mod canvas;
+mod colour;
 mod controls;
+mod coverage;
 mod envelope;
+mod flatten;
+mod font;
+mod geometry;
 mod glow;
 mod graph;
 mod input;
 mod knob;
+mod known_shapes;
 mod layout;
 mod operator_tabs;
 mod page;
+mod parallel;
+mod path;
+mod picture;
 mod preset_field;
 mod preset_sheet;
 mod presets;
@@ -27,6 +36,7 @@ mod screen;
 mod screen_keyboard;
 mod sheet;
 mod strip;
+mod stroke;
 mod switch;
 mod target_sheet;
 mod text;
@@ -38,6 +48,7 @@ mod view;
 mod wave;
 
 pub use controls::Controls;
+pub use geometry::{Point, Rect, Vec2};
 pub use input::{Button, Edit, Input, Key, Modifiers, Redraw, Response};
 pub use layout::{HEIGHT, KEYBOARD_HEIGHT, Part, WIDTH, area};
 pub use page::{Page, step_bars};
@@ -49,7 +60,6 @@ pub use range::PointedKnob;
 pub use screen::{PixelArea, Screen};
 pub use screen_keyboard::{KeyboardView, Play, Played};
 pub use theme::Accent;
-pub use vello_cpu::kurbo::{Point, Rect, Vec2};
 pub use version_line::DOWNLOADS;
 pub use view::{
     Copying, Display, Knob, PointedBar, Readout, Readouts, Selection, TextField, Typing, View,

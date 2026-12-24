@@ -2,13 +2,13 @@
 //! names.
 
 use crate::canvas::{Align, Canvas};
+use crate::geometry::{Circle, Point, Rect, Size, Vec2};
 use crate::layout::{Part, RIGHT, area};
 use crate::page::Page;
 use crate::text::{Face, Fonts, Style, shortened};
 use crate::theme::{ACCENT_LINE, Accent, BACKGROUND, Colour, LABEL, LINE, TEXT};
 use crate::version_line;
 use crate::view::{Display, View};
-use vello_cpu::kurbo::{Circle, Point, Rect, Size, Vec2};
 
 /// asd.4op's mark: four stones, each resting inside the one before, more solid as they get
 /// smaller.

@@ -8,8 +8,6 @@ publish.workspace = true
 
 [dependencies]
 asd4op-engine = { path = "../asd4op-engine" }
-vello_cpu = { version = "0.5.0", default-features = false, features = ["std", "u8_pipeline", "text"] }
-skrifa = { version = "0.50", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 png = "0.18"

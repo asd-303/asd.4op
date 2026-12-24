@@ -2,8 +2,10 @@
 
 use crate::canvas::{Align, Canvas};
 use crate::envelope::{self, Owner, PLOT_LEFT, PLOT_RIGHT};
+use crate::geometry::{Point, Rect};
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::page::{Content, ON_SWITCH, Press, Slider};
+use crate::path::BezPath;
 use crate::switch::{HEADER_BASELINE, HEADER_LEFT, draw_switches, switch_at};
 use crate::text::{Face, Fonts, Style};
 use crate::theme::{LABEL, LINE, PANEL, TEXT};
@@ -11,7 +13,6 @@ use crate::view::{Knob, View};
 use asd4op_engine::env::{EnvParams, EnvShape};
 use asd4op_engine::params::{FILTER_ON, FILTER_STEEP, FILTER_TYPE};
 use asd4op_engine::{FILTER_HZ_MAX, FILTER_HZ_MIN, FilterPatch, FilterType};
-use vello_cpu::kurbo::{BezPath, Point, Rect};
 
 pub(super) const CONTENT: Content = Content {
     name: "filter",

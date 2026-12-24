@@ -3,8 +3,11 @@
 use super::lfo_steps::{self, draw_steps, step_bars};
 use crate::canvas::{Align, Canvas};
 use crate::envelope::{PLOT_LEFT, PLOT_RIGHT, number_or_zero};
+use crate::geometry::{Point, Rect, Size, Vec2};
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::page::{Content, ON_SWITCH, Press, target_ink, target_text};
+use crate::path::BezPath;
+use crate::stroke::Stroke;
 use crate::switch::{HEADER, HEADER_BASELINE, HEADER_LEFT, draw_switches, lefts, switch_at};
 use crate::text::{Face, Fonts, Style};
 use crate::theme::{Colour, LABEL, LINE, ON_ACCENT, PANEL, TEXT};
@@ -13,7 +16,6 @@ use asd4op_engine::heard::{Heard, Obstacle};
 use asd4op_engine::params::{LFO_ON, LFO_SHAPE, LFO_STEPS_ON, LFO_SYNC, LFO_TARGET};
 use asd4op_engine::reach::Mover;
 use asd4op_engine::{Lfo, LfoRate, LfoShape};
-use vello_cpu::kurbo::{BezPath, Point, Rect, Size, Stroke, Vec2};
 
 pub(super) const CONTENT: Content = Content {
     name: "lfo",

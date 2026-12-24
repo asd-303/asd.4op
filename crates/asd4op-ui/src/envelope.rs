@@ -3,11 +3,13 @@
 //! filter's envelope the same way.
 
 use crate::canvas::{Align, Canvas};
+use crate::geometry::{Circle, Point, Rect, Vec2};
 use crate::graph::OPERATOR_NAMES;
 use crate::knob::draw_typing;
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::operator_tabs;
 use crate::page::Slider;
+use crate::path::BezPath;
 use crate::switch::{
     self, HEADER, HEADER_BASELINE, HEADER_LEFT, draw_row, draw_switches, lefts_from, row_end,
     switch_in_row,
@@ -24,7 +26,6 @@ use asd4op_engine::params::{
     PITCH_RELEASE_CURVE, PITCH_SUSTAIN, ms_to_time, param, time_to_ms,
 };
 use asd4op_engine::{NUM_OPS, OpPatch};
-use vello_cpu::kurbo::{BezPath, Circle, Point, Rect, Vec2};
 
 pub(crate) const PLOT_LEFT: f64 = 308.0;
 pub(crate) const PLOT_RIGHT: f64 = 912.0;
@@ -820,7 +821,7 @@ fn draw_header(canvas: &mut Canvas, view: &View) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vello_cpu::kurbo::Shape;
+    use crate::path::PathEl;
 
     #[test]
     fn axis_labels_do_not_touch() {
@@ -974,9 +975,11 @@ mod tests {
                     looping: Looping::Off,
                     scale: Scale::Semitones,
                 };
-                let bounds = Corners::of(&settings, &|y| y).area().bounding_box();
-                assert!(bounds.x0 >= PLOT_LEFT && bounds.x1 <= PLOT_RIGHT);
-                assert!(bounds.y0 >= BASELINE - HEIGHT && bounds.y1 <= BASELINE);
+                let area = Corners::of(&settings, &|y| y).area();
+                for at in area.elements().iter().filter_map(PathEl::end_point) {
+                    assert!((PLOT_LEFT..=PLOT_RIGHT).contains(&at.x));
+                    assert!((BASELINE - HEIGHT..=BASELINE).contains(&at.y));
+                }
             }
         }
     }

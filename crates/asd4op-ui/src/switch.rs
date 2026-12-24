@@ -2,9 +2,10 @@
 //! own.
 
 use crate::canvas::{Align, Canvas};
+use crate::geometry::{Point, Rect};
+use crate::stroke::Stroke;
 use crate::text::{Face, Fonts, Style};
 use crate::theme::{Colour, LABEL, TEXT};
-use vello_cpu::kurbo::{Point, Rect, Stroke};
 
 /// Text in the header: the switches, and beside the title.
 pub(crate) const HEADER: Style = Style::new(Face::Regular, 14.0);

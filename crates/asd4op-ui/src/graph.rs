@@ -1,7 +1,9 @@
 //! The algorithm as a graph of operators, and the sheet of all algorithms.
 
 use crate::canvas::{Align, Canvas};
+use crate::geometry::{Arc, Circle, Line, Point, Rect, Shape, Size, Vec2};
 use crate::layout::{GRAPH_PANEL, PANEL_RADIUS};
+use crate::path::BezPath;
 use crate::ratio;
 use crate::sheet::{Sheet, TILE_TEXT};
 use crate::text::{Face, Style};
@@ -11,7 +13,6 @@ use asd4op_engine::algorithm::algorithm;
 use asd4op_engine::heard::Heard;
 use asd4op_engine::{Algorithm, NUM_ALGORITHMS, NUM_OPS, OpPatch};
 use std::f64::consts::{FRAC_PI_2, TAU};
-use vello_cpu::kurbo::{Arc, BezPath, Circle, Line, Point, Rect, Shape, Size, Vec2};
 
 pub(crate) const OPERATOR_NAMES: [&str; NUM_OPS] = ["A", "B", "C", "D"];
 
@@ -291,7 +292,7 @@ fn draw_operator(
         if op.on {
             colour
         } else {
-            PANEL.lerp_rect(colour, OFF_OPACITY)
+            PANEL.lerp(colour, OFF_OPACITY)
         }
     };
     let circle = Circle::new(centre, DISC_RADIUS);
@@ -417,15 +418,14 @@ fn draw_maker_tile(canvas: &mut Canvas, tile: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vello_cpu::kurbo::ParamCurveNearest;
 
     #[test]
     fn operators_have_room_in_every_algorithm() {
         for number in 1..=NUM_ALGORITHMS as u8 {
             let centres = operator_centres(number);
             for (i, a) in centres.iter().enumerate() {
-                let reach = Circle::new(*a, OPERATOR_RADIUS);
-                let bounds = reach.bounding_box();
+                let size = Size::new(2.0 * OPERATOR_RADIUS, 2.0 * OPERATOR_RADIUS);
+                let bounds = Rect::from_center_size(*a, size);
                 assert_eq!(bounds.intersect(GRAPH_PANEL), bounds, "algorithm {number}");
                 assert!(bounds.y1 < OUTPUT_Y, "algorithm {number}");
                 // The choice of colours hangs over the top of the panel.
@@ -454,8 +454,7 @@ mod tests {
                 for (from, to) in connections(algorithm(number)) {
                     let below = Vec2::new(0.0, OPERATOR_RADIUS);
                     let wire = Line::new(centres[from] + below, centres[to] - below);
-                    let nearest = ParamCurveNearest::nearest(&wire, middle, 0.1);
-                    let distance = nearest.distance_sq.sqrt();
+                    let distance = wire.distance_squared(middle).sqrt();
                     assert!(distance > reach + THICKEST_WIRE / 2.0, "algorithm {number}");
                 }
             }
@@ -487,8 +486,7 @@ mod tests {
                 let wire = Line::new(centres[from], centres[to]);
                 for (x, centre) in centres.iter().enumerate() {
                     if x != from && x != to {
-                        let nearest = ParamCurveNearest::nearest(&wire, *centre, 0.1);
-                        let distance = nearest.distance_sq.sqrt();
+                        let distance = wire.distance_squared(*centre).sqrt();
                         assert!(distance >= OPERATOR_RADIUS, "algorithm {number}");
                     }
                 }
