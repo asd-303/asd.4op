@@ -1,12 +1,12 @@
 // A host that plays a finished asd.4op.clap and ends with an error as soon as the audio thread does
-// what may make it late: take or give back memory, or call the system, as reading a file and waiting
-// for another thread do. `audio_thread.rs` builds and runs it, on Linux only.
+// what may make it late: take or give back memory, or call the system, as it would to read a file or
+// to wait for another thread. `audio_thread.rs` builds and runs it, on Linux only.
 //
 // Memory: a program's own `malloc` and the like come before those of the C library, also for the
 // libraries it loads. So the plugin calls the ones below, and they know which thread is playing.
-// System calls: Linux can turn those of one thread into a signal, and lets the thread switch that on
-// and off by writing to a variable. Taking a lock that is free is no system call, so a lock is only
-// noticed when the audio thread finds it taken. That is likely while sounds are replaced at any time.
+// System calls: Linux can turn those of one thread into a signal, and the thread switches that on and
+// off by writing to a variable. Taking a lock that is free is no system call, so a lock is noticed
+// only when the audio thread finds it taken, which is likely while sounds are replaced at any time.
 //
 // Usage: audio_thread <asd.4op.clap> <sound>...
 
