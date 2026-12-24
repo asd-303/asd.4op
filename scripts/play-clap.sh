@@ -10,8 +10,7 @@ library=$plugin
 
 folder=$(mktemp -d)
 trap 'rm -rf "$folder"' EXIT
-version=$(sed -n '/^name = "clap-wrapper"$/{n;s/^version = "\(.*\)"$/\1/p;}' "$(dirname "$0")/../Cargo.lock")
-headers=("${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/"clap-wrapper-$version"/external/clap/include)
-clang -std=c11 -Wall -Werror -I "${headers[0]}" -o "$folder/player.exe" \
+headers=$("$(dirname "$0")/clap-headers.sh")
+clang -std=c11 -Wall -Werror -I "$headers" -o "$folder/player.exe" \
   "$(dirname "$0")/../crates/asd4op-clap/tests/player.c"
 "$folder/player.exe" "$library" "$plugin"
