@@ -33,7 +33,7 @@ use asd4op_engine::params::{
 };
 use asd4op_engine::reach::Mover;
 use asd4op_engine::wave::{self, starting_levels};
-use asd4op_engine::{Levels, NUM_ALGORITHMS, NUM_OPS};
+use asd4op_engine::{Levels, NUM_ALGORITHMS, NUM_OPS, Patch, Rules};
 use std::time::{Duration, Instant};
 use vello_cpu::kurbo::{Point, Vec2};
 
@@ -73,6 +73,8 @@ pub struct Controls {
     request: Option<PresetRequest>,
     /// The levels of the operators' drawn waves, as the caller last showed them.
     drawn: [Levels; NUM_OPS],
+    /// The rules of the sound, as the caller last showed them.
+    rules: Rules,
     /// New levels that the input just handled gives an operator.
     new_drawn: Option<(usize, Levels)>,
     /// The input just handled finished a change of drawn levels.
@@ -383,6 +385,7 @@ impl Controls {
             filter_envelope: false,
             request: None,
             drawn: [wave::sine_levels(); NUM_OPS],
+            rules: Rules::default(),
             new_drawn: None,
             drawing_done: false,
             opens_downloads: false,
@@ -525,6 +528,12 @@ impl Controls {
         self.keyboard.set_played(played)
     }
 
+    /// By which rules the sound sounds, which decides how far sources reach. No parameter holds
+    /// them, and the user does not change them.
+    pub fn show_rules(&mut self, rules: Rules) {
+        self.rules = rules;
+    }
+
     /// The presets there are, in the order to show them.
     pub fn list_presets(&mut self, names: Vec<String>) {
         self.presets.list(names);
@@ -565,7 +574,10 @@ impl Controls {
     pub fn view(&self, values: &dyn Fn(usize) -> f64) -> View {
         let value = |id: usize| params::param(id).sanitize(values(id));
         let mut view = View {
-            patch: patch(value),
+            patch: Patch {
+                rules: self.rules,
+                ..patch(value)
+            },
             drawn: self.drawn,
             bar: None,
             step: None,

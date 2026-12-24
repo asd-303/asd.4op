@@ -10,8 +10,8 @@ use asd4op_engine::reach::Mover;
 use asd4op_engine::wave::{sine_levels, starting_levels};
 use asd4op_engine::{
     FilterPatch, FilterType, Global, Lfo, LfoRate, LfoShape, Matrix, MatrixSource, NUM_OPS, OP_A,
-    OP_B, OP_C, OpPatch, Patch, PitchEnvelope, Playing, Route, Series, Shape, Shaper, ShaperCurve,
-    Steps, Target, Unison, VoiceMode, Wave,
+    OP_B, OP_C, OpPatch, Patch, PitchEnvelope, Playing, Route, Rules, Series, Shape, Shaper,
+    ShaperCurve, Steps, Target, Unison, VoiceMode, Wave,
 };
 use asd4op_ui::{
     Accent, Button, Controls, Copying, Deletion, Display, Input, KeyboardView, Knob, Modifiers,
@@ -81,6 +81,7 @@ pub fn envelope() -> View {
             playing: Playing::default(),
             global: Global::default(),
             envelope_time: 1.0,
+            rules: Rules::default(),
         },
         drawn: [sine_levels(); NUM_OPS],
         bar: None,
@@ -104,6 +105,18 @@ pub fn envelope() -> View {
             ..PresetView::default()
         },
     }
+}
+
+/// An operator whose ratio is not a whole one: between its knobs stands what they make together.
+pub fn fine() -> View {
+    let mut view = envelope();
+    let op = &mut view.patch.ops[view.selected];
+    (op.fine, op.ratio) = (1.498, 2.996);
+    view.readouts[Knob::Fine] = Readout {
+        position: 0.498,
+        text: "498".to_string(),
+    };
+    view
 }
 
 /// Operator A, which others modulate, on a fixed frequency, with B switched off.
@@ -929,7 +942,7 @@ pub fn copying() -> View {
     view
 }
 
-pub fn all() -> [(&'static str, View); 51] {
+pub fn all() -> [(&'static str, View); 52] {
     [
         ("envelope", envelope()),
         ("wave", wave()),
@@ -937,6 +950,7 @@ pub fn all() -> [(&'static str, View); 51] {
         ("drawn-typed", drawn_typed()),
         ("sine-off", sine_off()),
         ("shaped", shaped()),
+        ("fine", fine()),
         ("fixed", fixed()),
         ("operator-off", operator_off()),
         ("algorithms", algorithms()),

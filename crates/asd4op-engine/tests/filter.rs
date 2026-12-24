@@ -2,10 +2,14 @@
 
 use asd4op_engine::env::{EnvParams, EnvShape, Looping};
 use asd4op_engine::{
-    Engine, FilterPatch, FilterType, Moment, NUM_ALGORITHMS, NUM_OPS, Patch, Source, Target,
+    Engine, FilterPatch, FilterType, Moment, NUM_ALGORITHMS, NUM_OPS, Patch, Shape, Source, Target,
     key_to_hz,
 };
 use std::f64::consts::{PI, TAU};
+
+mod spectrum;
+
+use spectrum::energy_off_partials;
 
 const SR: f32 = 48_000.0;
 const KEY: u8 = 69;
@@ -208,12 +212,74 @@ fn a_notch_lets_nothing_of_its_own_frequency_through() {
     }
 }
 
-#[test]
-fn drive_bends_the_wave_and_keeps_its_height() {
-    let open = |drive| FilterPatch {
+/// Drive through a filter that is as open as it gets.
+fn open(drive: f32) -> FilterPatch {
+    FilterPatch {
         drive,
         ..filter(FilterType::Low, false, 20_000.0)
+    }
+}
+
+/// Bending makes partials above half the sample rate. They stay out of the sound.
+#[test]
+fn drive_does_not_fold() {
+    for rate in [44_100.0f32, 48_000.0] {
+        let len = ((rate / 3.0) as usize).next_power_of_two();
+        let width = rate / len as f32;
+        // C sharp 4, and one low and one high.
+        for key in [37, 61, 85] {
+            // Odd, so that what folds falls beside the multiples.
+            let bin = (key_to_hz(key) / width).round() as usize | 1;
+            for (drive, highest) in [(0.0, -73.0), (0.1, -73.0), (0.25, -70.0), (1.0, -45.0)] {
+                let mut patch = sine(bin as f32 * width, open(drive));
+                patch.ops[0].wave.shape = Shape::Saw;
+                let mut engine = sounding(rate, &patch);
+                render(&mut engine, len);
+                let off = energy_off_partials(&render(&mut engine, len), bin);
+                assert!(off <= highest, "{key} at {rate}, by {drive}: {off:.1} dB");
+            }
+        }
+    }
+}
+
+/// The way to twice the sample rate and back takes 5 samples. The note runs ahead by as many, so
+/// that a song keeps its time.
+#[test]
+fn drive_does_not_make_a_note_late() {
+    let hz = 200.0;
+    let phase = |sound: &[f32]| {
+        let angle = |n: usize| TAU * f64::from(hz) * n as f64 / f64::from(SR);
+        let part = |of: fn(f64) -> f64| {
+            let samples = sound.iter().enumerate();
+            samples
+                .map(|(n, s)| f64::from(*s) * of(angle(n)))
+                .sum::<f64>()
+        };
+        part(f64::cos).atan2(part(f64::sin))
     };
+    // Ten whole cycles.
+    let samples = 2400;
+    let mut plain = sounding(SR, &sine(hz, open(0.0)));
+    let mut driven = sounding(SR, &sine(hz, open(0.3)));
+    render(&mut plain, samples);
+    render(&mut driven, samples);
+    let late = phase(&render(&mut plain, samples)) - phase(&render(&mut driven, samples));
+    let late = late / (TAU * f64::from(hz)) * f64::from(SR);
+    assert!(late.abs() < 0.01, "{late} samples");
+
+    // Turned down, it lets go of the sound within 60 ms, and nothing of it is left.
+    driven.set_patch(&sine(hz, open(0.0)));
+    let (turning, still) = (render(&mut driven, 4800), render(&mut plain, 4800));
+    // Drive makes the middle of the wave steeper.
+    let steepest = TAU * f64::from(hz) / f64::from(SR) * 2.5;
+    assert!(f64::from(largest_step(&turning)) < steepest);
+    let settled = |sound: &[f32]| sound[2880..].to_vec();
+    let left = largest_difference(&settled(&turning), &settled(&still));
+    assert!(left < 1e-6, "{left}");
+}
+
+#[test]
+fn drive_bends_the_wave_and_keeps_its_height() {
     let third = |drive| measured_harmonic(3, open(drive));
     assert!(third(0.0) < 1e-4, "clean without drive: {}", third(0.0));
     let mut before = third(0.0);

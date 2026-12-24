@@ -7,6 +7,7 @@ use crate::layout::knob_centre;
 use crate::theme::{LABEL, TEXT};
 use crate::value::shown;
 use crate::view::{Knob, View, unit};
+use asd4op_engine::Rules;
 use asd4op_engine::params::{Kind, param};
 use asd4op_engine::reach::{self, Mover};
 use vello_cpu::kurbo::{Arc, Circle, Point, Vec2};
@@ -76,7 +77,7 @@ pub(crate) fn ends(view: &View, knob: Knob) -> Vec<End> {
             ways.push(0.0);
         }
         ends.extend(ways.into_iter().map(|way| {
-            let led = reach::moved(id, value, amount * way);
+            let led = reach::moved(id, value, amount * way, view.patch.rules);
             End {
                 mover,
                 amount,
@@ -202,6 +203,7 @@ pub(crate) struct Pull {
     /// The id of the knob's parameter, and its value.
     id: usize,
     value: f64,
+    rules: Rules,
     centre: Point,
     /// How far the pointer has gone around the knob, in turns of the dial.
     turned: f64,
@@ -215,6 +217,7 @@ impl Pull {
             end,
             id,
             value,
+            rules: view.patch.rules,
             centre: knob_centre(knob, view)?,
             turned: 0.0,
         })
@@ -234,7 +237,7 @@ impl Pull {
             // The amount may lead past the limit that the end is cut at.
             return start;
         }
-        reach::offset_to(self.id, self.value, value(self.id, place)) / self.end.way
+        reach::offset_to(self.id, self.value, value(self.id, place), self.rules) / self.end.way
     }
 }
 

@@ -5,7 +5,7 @@ use asd4op_engine::env::EnvParams;
 use asd4op_engine::params::*;
 use asd4op_engine::{
     Engine, LfoRate, LfoShape, MAX_UNISON, MAX_VOICES, MatrixSource, OP_A, OP_B, OpPatch, Patch,
-    Route, Shape, Target, Unison, VoiceMode,
+    Route, Rules, Shape, Target, Unison, VoiceMode,
 };
 use std::f64::consts::TAU;
 
@@ -15,10 +15,15 @@ const LOW_SR: f32 = 24_000.0;
 
 /// The parameters by id with some of them set.
 fn settings(set: &[(usize, f64)]) -> Patch {
-    patch(|id| {
+    let patch = patch(|id| {
         let own = set.iter().find(|(own, _)| *own == id);
         own.map_or(param(id).default, |(_, value)| *value)
-    })
+    });
+    // As in asd.4op 0.1.0 and before.
+    Patch {
+        rules: Rules::FIRST,
+        ..patch
+    }
 }
 
 /// Appends the next samples to both sides.

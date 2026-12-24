@@ -8,17 +8,22 @@ use asd4op_engine::params::{
     matrix_target, ms_to_time, param, patch,
 };
 use asd4op_engine::{
-    Engine, Lfo, LfoRate, LfoShape, MAX_STEPS, MatrixSource, Patch, Steps, Target, Transport,
+    Engine, Lfo, LfoRate, LfoShape, MAX_STEPS, MatrixSource, Patch, Rules, Steps, Target, Transport,
 };
 
 const SR: f32 = 48_000.0;
 
 /// The parameters by id with some of them set.
 fn settings(set: &[(usize, f64)]) -> Patch {
-    patch(|id| {
+    let patch = patch(|id| {
         let own = set.iter().find(|(own, _)| *own == id);
         own.map_or(param(id).default, |(_, value)| *value)
-    })
+    });
+    // As in asd.4op 0.1.0 and before.
+    Patch {
+        rules: Rules::FIRST,
+        ..patch
+    }
 }
 
 /// Two notes, a wheel that moves, and a song that changes its tempo and jumps.
@@ -142,6 +147,8 @@ const AMOUNT: f32 = 0.4;
 fn on_volume(levels: &[f32], rate: LfoRate) -> Patch {
     let mut patch = Patch {
         gain: 0.5,
+        // So that an amount to the volume is added to it.
+        rules: Rules::FIRST,
         lfo: Lfo {
             steps: steps(levels),
             rate,

@@ -114,14 +114,12 @@ impl DrawnWaves {
     /// fades from.
     pub(crate) fn banks(&self, operator: usize, series: Series) -> [Bank<'_>; 2] {
         let drawn = &self.ops[operator];
-        let len = wave::drawn_series_len();
-        let start = series as usize * len;
         let bank = |set: &AtomicU8| {
             let data: &[AtomicU32] = match drawn.sets.get() {
                 Some(sets) => &sets[usize::from(set.load(Ordering::Relaxed))],
                 None => &SINE,
             };
-            Bank::new(&data[start..start + len])
+            Bank::drawn(data, series)
         };
         [bank(&drawn.played), bank(&drawn.faded_from)]
     }
@@ -148,7 +146,7 @@ mod tests {
 
     fn first_value(waves: &DrawnWaves, which: usize) -> f32 {
         let bank: Bank = waves.banks(0, Series::All)[which];
-        read(bank.table(MAX_PARTIALS), 0.25)
+        read(bank.table(bank.place(MAX_PARTIALS)), 0.25)
     }
 
     #[test]

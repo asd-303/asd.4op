@@ -11,6 +11,7 @@ mod newer_versions;
 mod parameter_gaps;
 mod presets;
 mod rig;
+mod rules;
 mod screen_keyboard;
 mod selection;
 mod settings;

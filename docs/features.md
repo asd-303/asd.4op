@@ -7,7 +7,9 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 ## Operators
 - ✅ Four operators, each heard or modulating another
 - ✅ Eleven routing algorithms, from a full stack to all four in parallel
-- ✅ Ratio tuning, coarse (whole) and fine (fractional)
+- ✅ Ratio tuning, coarse (whole) and fine, which raises the coarse ratio by up to as much again: at
+  498, ×1 is ×1.498 and ×2 is ×2.996. The ratio they make together stands between the two knobs and in
+  the graph
 - ✅ Fixed-frequency mode, frequency × multiplier, 0.1 Hz to 20 kHz
 - 🟡 Output level per operator; ⬜ level by velocity; ⬜ level by key
 - ⬜ Pitch by velocity, optionally in whole ratio steps
@@ -28,7 +30,12 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   leaves out are empty; the pointer shows the bar's exact level. One drawing is one change of the
   project for the host; ⬜ drawing one cycle of the wave by hand; ⬜ extended above the drawn
   partials with a roll-off
-- ✅ Phase modulation and feedback work on every waveform but noise, which has no phase
+- ✅ Phase modulation and feedback work on every waveform but noise, which has no phase. FM of a
+  saw by sines is clean: a note whose partials would go above half the sample rate where its phase
+  goes fastest plays its operators at twice the rate, so what belongs to no partial is at least 70 dB
+  down and the partials keep their levels. Partials without room even there are left out, and come
+  back softly as the modulation fades. A saw, a square or noise as the modulator, or strong feedback,
+  throws the phase from one sample to the next, and that still folds
 
 ## Envelopes
 - ✅ One envelope per operator and one for the filter, drawn with a point for each level and time
@@ -52,7 +59,9 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 - ✅ Low-pass, high-pass, band-pass and notch, for each voice; ⬜ a morph through them
 - ✅ 12 and 24 dB slopes; ⬜ analog-style circuits beside the clean one
 - ✅ Cutoff, resonance, drive; its own envelope, up to 9 octaves both ways, and cutoff by velocity
-  and key through the matrix
+  and key through the matrix. Drive bends at twice the sample rate, so at 25 % what folds back is at
+  least 70 dB down. Notes with drive run ahead by the 5 samples that this takes, so they are heard when
+  they are played; at 0 it does nothing and costs nothing
 - ✅ Shaper after the filter, on the whole sound: soft, hard and fold curves, drive up to +24 dB and
   dry/wet; bent at twice the sample rate, so even full drive on high notes keeps what folds back
   below hearing. On, it puts the sound 23 samples later, dry part too; off, it costs nothing
@@ -110,6 +119,12 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 - ✅ Every voice adds up what moves it and glides there; pitch, levels, feedback, FM depth,
   volume, filter cutoff, resonance, the pitch envelope's amount, the LFO's rate and amount, and the
   detune and width of unison can be moved
+- ✅ The volume moves by a share of itself, so an amount is as many decibels at any setting of the
+  knob: −100 % is silence and +100 % twice the height
+- ✅ A sound plays by the rules it was made with. The clean drive, the clean FM of waves and the volume
+  that moves by a share are for sounds made since 0.1.0. A sound saved by 0.1.0 keeps the ways of 0.1.0
+  and plays as it did there, also after it is edited and saved again. New sounds open in 0.1.0 too, which
+  plays them by its own rules: an amount to the volume does more or less there
 - ✅ Velocity, key, aftertouch (of a key or of the whole keyboard), pitch bend and mod wheel, each
   to two targets with amounts from −100 to +100 %. Bend and mod wheel do nothing without a target
 - 🟡 Targets: operator pitches (fixed frequencies too) and levels, feedback, FM depth, volume,

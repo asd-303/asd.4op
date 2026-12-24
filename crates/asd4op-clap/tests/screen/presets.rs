@@ -104,7 +104,9 @@ pub fn save_as(screen: &mut TestScreen, name: &str) {
 
 /// The name that a project remembers.
 pub fn name_in(project: &[u8]) -> Option<String> {
-    let sound = 12 + 8 * PARAMS.len();
+    // After the sound, whose own parts come first.
+    let mut parts = project[12 + 8 * PARAMS.len()..].windows(4);
+    let sound = 12 + 8 * PARAMS.len() + parts.position(|name| name == b"VIEW").unwrap();
     let view = b"VIEW\x02\0\0\0..".len();
     let part = &project[sound + view..];
     if part.is_empty() {

@@ -544,7 +544,8 @@ fn perform(rig: &mut Rig) -> [Vec<f32>; 2] {
 
 /// Projects saved by earlier versions, with what [`perform`] sounded like in asd.4op 43701ca. Those
 /// with an LFO are from asd.4op 2eb0afc, when its amount went from 0 to 100 % only, and those with a
-/// pitch envelope from asd.4op 95477a0, when it had no stages. Never change them:
+/// pitch envelope from asd.4op 95477a0, when it had no stages. "volume-routes" is from asd.4op 0.1.0: the
+/// LFO, the velocity and the key move the volume, and the velocity the LFO. Never change them:
 /// projects like these are out there. The `.f32` files hold bare little-endian samples.
 #[test]
 fn saved_projects_render_the_same_samples() {
@@ -569,6 +570,7 @@ fn saved_projects_render_the_same_samples() {
         project!("prototype-moved"),
         project!("lfo-saw"),
         project!("lfo-sine"),
+        project!("volume-routes"),
         project!("pitch-fall"),
         project!("pitch-rise"),
     ] {

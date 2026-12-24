@@ -51,7 +51,8 @@ impl Host {
             (extra + 1, 1.0),
             (extra + 2, 1.0),
             (extra + 4, 90.0),
-            (LFO_AMOUNT, 0.4),
+            // Of the gain: 0.4 up and down.
+            (LFO_AMOUNT, 0.8),
             (LFO_TARGET, Target::Volume.number().into()),
         ];
         for (id, value) in tone.iter().chain(settings) {

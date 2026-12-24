@@ -21,6 +21,7 @@ mod replacements;
 mod screen_keyboard;
 mod selection;
 pub mod settings;
+mod sound_rules;
 pub mod system_opener;
 mod transport;
 mod user_files;

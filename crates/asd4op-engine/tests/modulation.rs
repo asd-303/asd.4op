@@ -1,7 +1,9 @@
 //! Sources move targets per voice: they add up, keep to the targets' limits, and make no steps.
 
 use asd4op_engine::env::EnvParams;
-use asd4op_engine::{Engine, Moment, NUM_OPS, Offsets, Patch, Source, Tap, Target, key_to_hz};
+use asd4op_engine::{
+    Engine, Moment, NUM_OPS, Offsets, Patch, Rules, Source, Tap, Target, key_to_hz,
+};
 
 const SR: f32 = 48_000.0;
 
@@ -233,7 +235,8 @@ fn assert_like(source: Source, turned: &Patch, patch: &Patch, tap: Tap) {
 
 #[test]
 fn feedback_and_volume_move_like_their_knobs() {
-    let patch = flat(0.5);
+    let mut patch = flat(0.5);
+    patch.rules = Rules::FIRST;
     let mut turned = patch;
     for op in &mut turned.ops {
         op.feedback = 0.3;
@@ -245,6 +248,27 @@ fn feedback_and_volume_move_like_their_knobs() {
     turned.gain = 0.25;
     let source: Source = |_, offsets| offsets.add(Target::Volume, -0.25);
     assert_like(source, &turned, &patch, Tap::Mix);
+}
+
+#[test]
+fn the_volume_moves_by_the_same_decibels_at_any_gain() {
+    let sources: [(Source, f64); 3] = [
+        (|_, offsets| offsets.add(Target::Volume, -0.08), -0.724),
+        (|_, offsets| offsets.add(Target::Volume, -0.5), -6.021),
+        (|_, offsets| offsets.add(Target::Volume, 1.0), 6.021),
+    ];
+    for gain_db in [-48.0f32, -30.0, -12.0, 0.0] {
+        let mut patch = flat(0.5);
+        patch.gain = 10f32.powf(gain_db / 20.0);
+        let still = peak(&note(&patch, Tap::Mix, None, 4800));
+        for (source, expected) in sources {
+            let moved = peak(&note(&patch, Tap::Mix, Some(source), 4800));
+            let db = 20.0 * f64::from(moved / still).log10();
+            assert!((db - expected).abs() < 0.01, "{db} dB at {gain_db} dB");
+        }
+        let silent: Source = |_, offsets| offsets.add(Target::Volume, -1.0);
+        assert_eq!(peak(&note(&patch, Tap::Mix, Some(silent), 4800)), 0.0);
+    }
 }
 
 #[test]

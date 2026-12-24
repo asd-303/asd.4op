@@ -7,18 +7,22 @@
 
 pub mod algorithm;
 mod drawn;
+mod drive;
 pub mod env;
 mod filter;
 mod global;
+mod half_band;
 pub mod heard;
 mod lfo;
 mod matrix;
 mod modulation;
 pub mod operator;
 pub mod params;
+mod phase_rate;
 mod pitch_envelope;
 mod playing;
 pub mod reach;
+mod rules;
 mod shaper;
 mod sine;
 mod song;
@@ -37,13 +41,14 @@ pub use env::{EnvShape, Looping};
 pub use filter::{FILTER_HZ_MAX, FILTER_HZ_MIN, FilterPatch, FilterType};
 pub use global::{DEFAULT_VOICES, Global, MAX_VOICES};
 pub use lfo::{Lfo, LfoRate, LfoShape};
-use matrix::{Controllers, limited};
+use matrix::{Controllers, Glide, limited};
 pub use matrix::{Matrix, MatrixSource, ROUTES, Route};
 pub use modulation::{Moment, Offsets, Source};
 pub use operator::OpPatch;
 pub use pitch_envelope::PitchEnvelope;
 use playing::HeldKeys;
 pub use playing::{Playing, VoiceMode};
+pub use rules::Rules;
 use shaper::Shaping;
 pub use shaper::{SHAPER_DELAY, Shaper, ShaperCurve};
 use song::Song;
@@ -88,6 +93,8 @@ pub struct Patch {
     pub filter: FilterPatch,
     pub playing: Playing,
     pub global: Global,
+    /// Which way the same values sound. Not a setting: a sound keeps those it was made with.
+    pub rules: Rules,
     /// Multiplies the times of every envelope.
     pub envelope_time: f32,
 }
@@ -121,6 +128,7 @@ impl Default for Patch {
             filter: FilterPatch::default(),
             playing: Playing::default(),
             global: Global::default(),
+            rules: Rules::default(),
             envelope_time: 1.0,
         }
     }
@@ -157,6 +165,8 @@ pub struct Engine {
     /// Samples rendered since creation; free-running operators take their phase from it.
     clock: u64,
     controllers: Controllers,
+    /// The way between the rules for the volume, see [`Block::by_share`].
+    by_share: Glide,
     unison: unison::Settings,
     song: Song,
     source: Option<Source>,
@@ -175,6 +185,15 @@ pub struct Engine {
     drawn: Arc<DrawnWaves>,
     /// Samples left of each operator's fade from its drawn wave before.
     fading: [u32; NUM_OPS],
+}
+
+/// [`Block::by_share`] for rules.
+fn share_of(rules: Rules) -> f32 {
+    if rules.volume_moves_by_a_share() {
+        1.0
+    } else {
+        0.0
+    }
 }
 
 /// Where the random numbers start.
@@ -207,13 +226,14 @@ impl Engine {
             voices: [Voice::default(); SLOTS],
             next_age: 0,
             serial: 0,
-            filter: filter::Shared::new(&patch.filter),
+            filter: filter::Shared::new(&patch.filter, patch.rules),
             unison: unison::Settings::new(&patch.global.unison),
             patch,
             routing,
             target: routing,
             clock: 0,
             controllers: Controllers::default(),
+            by_share: Glide::at(share_of(patch.rules)),
             song: Song::default(),
             source: None,
             held: HeldKeys::default(),
@@ -249,15 +269,17 @@ impl Engine {
         if *patch != self.patch {
             self.patch = *patch;
             self.serial += 1;
-            self.filter = filter::Shared::new(&patch.filter);
+            self.filter = filter::Shared::new(&patch.filter, patch.rules);
             self.target = Routing::of(patch);
             self.controllers.set_matrix(&patch.matrix, self.sample_rate);
+            self.by_share.send(share_of(patch.rules), self.sample_rate);
             self.unison.send(&patch.global.unison, self.sample_rate);
         }
         if self.active_voices() == 0 {
             // Nothing sounding: no morph needed, the next note starts on the new routing.
             self.routing = self.target;
             self.controllers.settle();
+            self.by_share.settle();
             self.unison.settle();
         }
     }
@@ -331,8 +353,10 @@ impl Engine {
             Some(last_key) => f32::from(last_key),
             None => f32::from(key),
         };
-        // A note that starts again with another number of copies gets a voice of its own.
-        let goes_on = same_voice && (legato || v.unison() == copies);
+        // A note that starts again with another number of copies, or by other rules, gets a voice of its
+        // own.
+        let rules = self.patch.rules;
+        let goes_on = same_voice && (legato || v.unison() == copies && v.rules == rules);
         if same_voice && !goes_on {
             v.fade_out(self.sample_rate);
             idx = self.free_index(audible);
@@ -340,6 +364,7 @@ impl Engine {
         let v = &mut self.voices[idx];
         if !goes_on {
             *v = Voice::default();
+            v.rules = rules;
             // Notes that start together have noises of their own, which do not add up.
             let seed = (self.next_age as u32).wrapping_mul(0x9E37_79B9);
             v.noise = std::array::from_fn(|x| seed ^ (x as u32) << 28);
@@ -564,6 +589,7 @@ impl Engine {
     fn settle_if_silent(&mut self) {
         if self.active_voices() == 0 {
             self.controllers.settle();
+            self.by_share.settle();
         }
     }
 
@@ -586,6 +612,7 @@ impl Engine {
         self.sounded = false;
         self.routing = self.target;
         self.controllers.settle();
+        self.by_share.settle();
         self.unison.settle();
     }
 
@@ -643,6 +670,7 @@ impl Engine {
             sample_rate: self.sample_rate,
             clock: self.clock,
             controllers: &self.controllers,
+            by_share: self.by_share,
             song: &self.song,
             source: self.source,
             routing: self.routing,
@@ -669,6 +697,7 @@ impl Engine {
             *fading = fading.saturating_sub(len as u32);
         }
         self.controllers.advance(len as u32);
+        self.by_share.advance(len as u32);
         self.unison.advance(len as u32);
         self.song.advance(len as u64, self.sample_rate);
         self.sounded = self.active_voices() > 0;
@@ -684,6 +713,7 @@ impl Engine {
         } else {
             self.routing = self.target;
             self.controllers.settle();
+            self.by_share.settle();
             self.unison.settle();
         }
     }

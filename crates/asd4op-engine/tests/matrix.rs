@@ -3,7 +3,7 @@
 use asd4op_engine::env::EnvParams;
 use asd4op_engine::{
     Engine, FilterPatch, Lfo, LfoRate, Matrix, MatrixSource, Moment, Offsets, Patch, ROUTES, Route,
-    Tap, Target, Unison,
+    Rules, Tap, Target, Unison,
 };
 use std::cell::Cell;
 use std::f32::consts::TAU;
@@ -18,6 +18,8 @@ fn patch() -> Patch {
         // D, C and B into A.
         algorithm: 4,
         gain: 0.5,
+        // So that an amount to the volume is added to it.
+        rules: Rules::FIRST,
         filter: FilterPatch {
             on: true,
             hz: 3000.0,

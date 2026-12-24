@@ -1,8 +1,8 @@
 //! How far sources move the parameters they are set to: on a parameter's own scale, and by the
-//! rule of the [`Target`] that the engine itself goes by.
+//! [`Rules`] that the engine itself goes by.
 
 use crate::params::{LFO_AMOUNT, engine_value, matrix_amount, param, param_value};
-use crate::{MatrixSource, Patch, ROUTES, Route, Target};
+use crate::{MatrixSource, Patch, ROUTES, Route, Rules, Target};
 
 /// A source with its amount: one that the user can set to a target of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,12 +83,12 @@ pub fn movers(id: usize, patch: &Patch) -> impl Iterator<Item = (Mover, f32)> {
 
 /// Where an offset moves a parameter from `value`, within the target's limits and the parameter's
 /// range. 1 is a source at 100 %. Nothing moves a parameter that is not a target's.
-pub fn moved(id: usize, value: f64, offset: f32) -> f64 {
+pub fn moved(id: usize, value: f64, offset: f32, rules: Rules) -> f64 {
     let def = param(id);
     match Target::of_param(id) {
         // The way to the engine's value and back would round it.
         Some(target) if offset != 0.0 => {
-            let led = target.moved(engine_value(def.kind, value) as f32, offset);
+            let led = rules.moved(target, engine_value(def.kind, value) as f32, offset);
             param_value(def.kind, led.into()).clamp(def.min, def.max)
         }
         _ => value,
@@ -97,10 +97,10 @@ pub fn moved(id: usize, value: f64, offset: f32) -> f64 {
 
 /// The offset that moves a parameter from `value` to another one, however large it is. 0 if
 /// nothing moves the parameter.
-pub fn offset_to(id: usize, value: f64, to: f64) -> f64 {
+pub fn offset_to(id: usize, value: f64, to: f64, rules: Rules) -> f64 {
     let kind = param(id).kind;
     Target::of_param(id).map_or(0.0, |target| {
-        target.offset_between(engine_value(kind, value), engine_value(kind, to))
+        rules.offset_between(target, engine_value(kind, value), engine_value(kind, to))
     })
 }
 
@@ -123,5 +123,6 @@ pub fn whole(id: usize, value: f64, patch: &Patch) -> Option<(f64, f64)> {
         }
         add(amount, mover.extremes(patch));
     }
-    is_moved.then(|| (moved(id, value, down), moved(id, value, up)))
+    let led = |offset| moved(id, value, offset, patch.rules);
+    is_moved.then(|| (led(down), led(up)))
 }

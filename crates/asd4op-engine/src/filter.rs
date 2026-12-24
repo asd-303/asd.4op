@@ -5,10 +5,11 @@
 //! mix of these two with the input. The filter being off is one more such mix, and so another
 //! type, another slope and the switch are all glided to in the same way.
 
-use crate::Target;
+use crate::drive::{Drive, bend_at_once};
 use crate::env::{Env, EnvParams, EnvRates, EnvShape};
 use crate::modulation::Offsets;
 use crate::unison::MAX_UNISON;
+use crate::{Rules, Target};
 use std::f32::consts::{FRAC_1_SQRT_2, LOG2_10, PI};
 
 /// The frequencies it can be set and moved to, in Hz.
@@ -311,12 +312,15 @@ impl TwoPoles {
 pub(crate) struct Shared {
     on: bool,
     target: Position,
+    /// Whether drive bends at twice the sample rate, see [`Rules::drive_is_clean`].
+    is_clean: bool,
 }
 
 impl Shared {
-    pub(crate) fn new(patch: &FilterPatch) -> Self {
+    pub(crate) fn new(patch: &FilterPatch, rules: Rules) -> Self {
         Self {
             on: patch.on,
+            is_clean: rules.drive_is_clean(),
             target: Position::of(patch),
         }
     }
@@ -334,6 +338,7 @@ pub(crate) struct Filter {
     /// Whether the voice has begun to sound, with the filter on or off.
     begun: bool,
     row: [TwoPoles; 2],
+    drive: Drive,
 }
 
 /// The settings through a few samples, on a straight line.
@@ -342,6 +347,10 @@ pub(crate) struct Sweep {
     step: Settings,
     /// Whether the second filter in the row does anything.
     steep: bool,
+    /// Whether there is drive.
+    bends: bool,
+    /// Whether anything goes through [`Filter::drive`].
+    is_driven: bool,
 }
 
 impl Filter {
@@ -365,7 +374,8 @@ impl Filter {
     /// Gets ready for a block of samples. Returns whether the filter does anything in it. If so,
     /// [`Self::sweep`] has to be called for every few samples, and otherwise [`Self::rest`] once.
     pub(crate) fn begin(&mut self, shared: &Shared, offsets: &Offsets, sample_rate: f32) -> bool {
-        if !shared.on && self.now.is_none_or(|(now, _)| now == now.off()) {
+        let is_off = |(now, _): (Position, _)| now == now.off() && self.drive.is_out();
+        if !shared.on && self.now.is_none_or(is_off) {
             self.now = None;
             self.row = Default::default();
         } else if self.now.is_none() {
@@ -376,6 +386,7 @@ impl Filter {
                 self.env.advance(&self.rates, 1);
                 shared.target
             };
+            self.drive = Drive::new(start.drive > 0.0 && shared.is_clean);
             let settings = Settings::of(&start, self.env.level(), offsets, sample_rate);
             self.now = Some((start, settings));
         }
@@ -410,19 +421,43 @@ impl Filter {
             two_poles.settle();
         }
         let per_sample = 1.0 / samples as f32;
+        let bends = position.drive > 0.0 || next.drive > 0.0;
         Some(Sweep {
             now: start,
             step: end.zip(start, |end, start| (end - start) * per_sample),
             steep,
+            bends,
+            is_driven: self.drive.sweep(bends && shared.is_clean, share, samples),
         })
     }
 
     /// The next sample of the first `N` copies.
     #[inline]
     pub(crate) fn next<const N: usize>(&mut self, input: [f32; N], sweep: &mut Sweep) -> [f32; N] {
+        let input = if sweep.is_driven {
+            self.drive.next(input, sweep.now.drive)
+        } else if sweep.bends {
+            bend_at_once(input, sweep.now.drive)
+        } else {
+            input
+        };
         let out = sweep.filter(&mut self.row, input);
         sweep.now = sweep.now.zip(sweep.step, |now, step| now + step);
         out
+    }
+
+    /// How late a note that has just begun comes out of it, in samples.
+    pub(crate) fn delay(&self) -> usize {
+        self.drive.ahead()
+    }
+
+    /// Lets a sample of a new note go into the drive before the first that is heard.
+    pub(crate) fn run_ahead<const N: usize>(&mut self, input: [f32; N]) {
+        if let Some((_, settings)) = &self.now
+            && !self.drive.is_out()
+        {
+            self.drive.next(input, settings.drive);
+        }
     }
 
     /// Lets the second copy of the note go on from where the first one is.
@@ -430,6 +465,7 @@ impl Filter {
         for held in self.row.iter_mut().flat_map(|two_poles| &mut two_poles.0) {
             held[1] = held[0];
         }
+        self.drive.split();
     }
 }
 
@@ -437,14 +473,8 @@ impl Sweep {
     #[inline]
     fn filter<const N: usize>(&self, row: &mut [TwoPoles; 2], input: [f32; N]) -> [f32; N] {
         let now = &self.now;
-        let driven = input.map(|input| {
-            // Bends the loud parts back to where they would be, and leaves a wave of height 1 at
-            // it.
-            let bend = (1.0 + now.drive) / (1.0 + now.drive * input * input);
-            input * bend.sqrt()
-        });
         let [first, second] = row;
-        let mut out = first.next(driven, now.tuning, now.damping, &now.first);
+        let mut out = first.next(input, now.tuning, now.damping, &now.first);
         if self.steep {
             out = second.next(out, now.tuning, SECOND_DAMPING, &now.second);
         }

@@ -4,6 +4,7 @@
 //! It replaces functions of glibc and uses a feature of Linux, so it is for that system only.
 #![cfg(all(target_os = "linux", target_env = "gnu"))]
 
+use asd4op_engine::Rules;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -58,10 +59,34 @@ fn build(part: &str, file: &str) -> PathBuf {
     target.join("debug").join(file)
 }
 
-fn factory_sounds() -> Vec<PathBuf> {
-    let folder = Path::new(CRATE).join("../../presets");
-    let files = std::fs::read_dir(folder).unwrap();
-    let mut sounds: Vec<PathBuf> = files.map(|file| file.unwrap().path()).collect();
+/// The factory sounds, those of asd.4op 0.1.0, which have its rules, and each of these again with the
+/// newest ones, whose drive and waves are played in another way.
+fn sounds() -> Vec<PathBuf> {
+    let sounds_in = |folder: &str| {
+        let files = std::fs::read_dir(Path::new(CRATE).join(folder)).unwrap();
+        let files = files.map(|file| file.unwrap().path());
+        let sounds = files.filter(|file| file.extension().is_some_and(|own| own == "4op"));
+        sounds.collect::<Vec<PathBuf>>()
+    };
+    let number = Rules::NEWEST.number().to_le_bytes();
+    let old = sounds_in("tests/releases/0.1.0");
+    let own = Path::new(FOLDER).join("newest rules");
+    std::fs::create_dir_all(&own).unwrap();
+    let newest: Vec<PathBuf> = old
+        .iter()
+        .map(|old| {
+            let content = [
+                &std::fs::read(old).unwrap(),
+                &b"RULE\x04\0\0\0"[..],
+                &number,
+            ]
+            .concat();
+            let new = own.join(old.file_name().unwrap());
+            std::fs::write(&new, content).unwrap();
+            new
+        })
+        .collect();
+    let mut sounds = [sounds_in("../../presets"), old, newest].concat();
     sounds.sort_unstable();
     sounds
 }
@@ -71,7 +96,7 @@ fn playing_takes_no_memory_and_never_calls_the_system() {
     let mut playing = Command::new(compile("audio_thread.c", "audio_thread", &["-rdynamic"]));
     playing
         .arg(build("--lib", "libasd4op_clap.so"))
-        .args(factory_sounds())
+        .args(sounds())
         .env("XDG_CONFIG_HOME", FOLDER)
         .env_remove("DISPLAY");
     println!("{}", output_of(&mut playing));

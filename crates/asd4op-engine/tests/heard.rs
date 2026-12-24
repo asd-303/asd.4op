@@ -5,7 +5,7 @@ use asd4op_engine::heard::{Heard, Obstacle};
 use asd4op_engine::reach::Mover;
 use asd4op_engine::{
     Engine, LfoRate, MatrixSource, NUM_ALGORITHMS, NUM_OPS, OP_A, OP_B, OP_C, OP_D, Patch, Route,
-    Shape, Target, algorithm,
+    Rules, Shape, Target, algorithm,
 };
 
 const WHEEL: Mover = Mover::Matrix(MatrixSource::ModWheel, 0);
@@ -189,6 +189,31 @@ fn without_an_amount_only_what_is_off_or_silent_is_in_the_way() {
         assert_eq!(heard.obstacle(WHEEL), obstacle, "{target:?}");
         assert!(!heard.moves(WHEEL));
     }
+}
+
+#[test]
+fn the_limits_are_those_of_the_sounds_rules() {
+    let named = |rules, gain, amount| {
+        let mut patch = Patch {
+            gain,
+            rules,
+            ..Patch::default()
+        };
+        route(
+            &mut patch,
+            MatrixSource::ModWheel,
+            0,
+            Target::Volume,
+            amount,
+        );
+        assert_true(&patch, "volume")
+    };
+    let limit = Some(Obstacle::AtLimit);
+    // At full gain an amount that is added leads no further, and a share does.
+    assert_eq!(named(Rules::FIRST, 1.0, 0.5), limit);
+    assert_eq!(named(Rules::NEWEST, 1.0, 0.5), None);
+    assert_eq!(named(Rules::FIRST, 1.0, -0.5), None);
+    assert_eq!(named(Rules::NEWEST, 0.25, 1.0), None);
 }
 
 #[test]

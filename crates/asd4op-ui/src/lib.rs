@@ -21,6 +21,7 @@ mod preset_field;
 mod preset_sheet;
 mod presets;
 mod range;
+mod ratio;
 mod save_panel;
 mod screen;
 mod screen_keyboard;

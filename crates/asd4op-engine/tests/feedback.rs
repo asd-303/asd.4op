@@ -1,7 +1,9 @@
 //! Feedback: every operator can modulate itself, in every algorithm.
 
 use asd4op_engine::env::EnvParams;
-use asd4op_engine::{DEFAULT_VOICES, Engine, NUM_ALGORITHMS, NUM_OPS, Patch, Source, Tap, Target};
+use asd4op_engine::{
+    DEFAULT_VOICES, Engine, NUM_ALGORITHMS, NUM_OPS, Patch, Rules, Source, Tap, Target,
+};
 
 const SR: f32 = 48_000.0;
 
@@ -85,10 +87,15 @@ fn feedback_of_an_operator_that_is_off_is_not_heard() {
 
 /// Two notes in an algorithm, a switch to the next algorithm, and the release.
 fn performance(algorithm: usize, source: Option<Source>) -> Vec<f32> {
-    let mut engine = sounding(&steady(algorithm), [45, 64]);
+    // As in asd.4op 0.1.0 and before.
+    let old = |algorithm| Patch {
+        rules: Rules::FIRST,
+        ..steady(algorithm)
+    };
+    let mut engine = sounding(&old(algorithm), [45, 64]);
     engine.set_source(source);
     let mut sound = render(&mut engine, 512);
-    engine.set_patch(&steady(algorithm % NUM_ALGORITHMS + 1));
+    engine.set_patch(&old(algorithm % NUM_ALGORITHMS + 1));
     sound.extend(render(&mut engine, 512));
     engine.release_all();
     sound.extend(render(&mut engine, 512));

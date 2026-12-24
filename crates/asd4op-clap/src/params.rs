@@ -10,22 +10,25 @@ use crate::preset_name::SharedPresetName;
 use crate::replacements::Replacements;
 use crate::screen_keyboard::SharedKeyboard;
 use crate::selection::SharedSelection;
+use crate::sound_rules;
 pub use asd4op_engine::params::*;
-use asd4op_engine::{DrawnWaves, Patch};
+use asd4op_engine::{DrawnWaves, Patch, Rules};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-/// A saved sound: the values in the order of the table, and the drawn waves.
+/// A saved sound: the values in the order of the table, the drawn waves, and the rules it sounds
+/// by.
 pub(crate) struct Sound {
     pub(crate) values: Vec<f64>,
     pub(crate) drawn: AllLevels,
+    pub(crate) rules: Rules,
 }
 
 impl Sound {
-    /// Whether both are the same, with the precision they are saved in.
+    /// Whether all of it is the same, with the precision it is saved in.
     pub(crate) fn is_same(&self, other: &Sound) -> bool {
         let [own, others] = [self, other].map(|sound| sound.values.iter().map(|v| *v as f32));
-        self.drawn == other.drawn && own.eq(others)
+        self.rules == other.rules && self.drawn == other.drawn && own.eq(others)
     }
 }
 
@@ -42,11 +45,15 @@ pub struct Params {
     /// What is played on the screen. No part of the project.
     pub(crate) keyboard: SharedKeyboard,
     replacements: Replacements,
+    /// The number of the [`Rules`] of the sound. Part of it, but no parameter: hosts neither see
+    /// nor automate it. It is replaced together with the values.
+    rules: AtomicU32,
     /// The levels of the drawn waves, which are part of the sound but no parameters: a host
     /// could not show or automate 256 levels in a useful way.
     drawn: Arc<DrawnWaves>,
-    /// The user has changed drawn levels since the host was last told. Hosts learn of changed
-    /// values from the values, but of drawn levels only when told that the state changed.
+    /// The user has changed drawn levels, or the rules with the whole sound, since the host was last
+    /// told. Hosts learn of changed values from the values, but of these only when told that the state
+    /// changed.
     drawing_unreported: AtomicBool,
 }
 
@@ -70,6 +77,7 @@ impl Params {
             preset: SharedPresetName::default(),
             keyboard: SharedKeyboard::default(),
             replacements: Replacements::default(),
+            rules: AtomicU32::new(Rules::NEWEST.number()),
             drawn: Arc::default(),
             drawing_unreported: AtomicBool::new(false),
         }
@@ -105,9 +113,11 @@ impl Params {
         changed
     }
 
-    /// The user gives the operators the drawn waves of a saved sound.
-    pub(crate) fn take_drawn(&self, sound: &Sound) {
-        if self.set_drawn(&sound.drawn) {
+    /// The user replaces the whole sound with a saved one.
+    pub(crate) fn take(&self, sound: &Sound) {
+        let changes_rules = self.rules() != sound.rules;
+        self.edit_all(&sound.values, sound.rules);
+        if self.set_drawn(&sound.drawn) || changes_rules {
             self.drawing_done();
         }
     }
@@ -152,13 +162,21 @@ impl Params {
 
     /// The engine's patch. Called on the audio thread, so it only reads atomics.
     pub fn patch(&self) -> Patch {
-        patch(|id| self.get(id))
+        Patch {
+            rules: self.rules(),
+            ..patch(|id| self.get(id))
+        }
     }
 
     /// The patch, or `None` while another thread replaces all of the sound. It would be a mixture
     /// of both then. Never waits.
     pub(crate) fn whole_patch(&self) -> Option<Patch> {
         self.replacements.read(|| self.patch())
+    }
+
+    /// The rules that the sound sounds by.
+    pub fn rules(&self) -> Rules {
+        Rules::from_number(self.rules.load(Ordering::Relaxed))
     }
 
     /// Every value of a new asd.4op, in the order of the table.
@@ -171,6 +189,7 @@ impl Params {
         Sound {
             values: self.defaults(),
             drawn: drawn_levels::untouched(),
+            rules: Rules::NEWEST,
         }
     }
 
@@ -179,13 +198,20 @@ impl Params {
         Sound {
             values: self.all().collect(),
             drawn: self.all_drawn(),
+            rules: self.rules(),
         }
     }
 
-    /// Gives every parameter a new value from a list in the order of the table. The audio thread
-    /// hears all of them at once.
-    pub(crate) fn replace_all(&self, values: &[f64], give: impl Fn(&EditableValue, f64)) {
+    /// Gives every parameter a new value from a list in the order of the table, and the sound its
+    /// rules. The audio thread hears all of them at once.
+    pub(crate) fn replace_all(
+        &self,
+        values: &[f64],
+        rules: Rules,
+        give: impl Fn(&EditableValue, f64),
+    ) {
         self.replacements.replace(|| {
+            self.rules.store(rules.number(), Ordering::Relaxed);
             for (slot, value) in self.values.iter().zip(values) {
                 give(slot, *value);
             }
@@ -204,8 +230,8 @@ impl Params {
     // State format: b"OPAL", u32 version, u32 count, then count × (u32 id, f32 value), all LE.
     // Unknown ids are ignored and missing ones take their defaults, so states from older and
     // newer plugins with the same version load. Parts follow after the entries, as
-    // `project_parts.rs` describes: the drawn waves, which are part of the sound, and in a
-    // project what is not. Plugins that do not know a part ignore it.
+    // `project_parts.rs` describes: the drawn waves and the rules, which are part of the sound, and in
+    // a project what is not. Plugins that do not know a part ignore it.
     const MAGIC: &'static [u8; 4] = b"OPAL";
     const VERSION: u32 = 1;
 
@@ -220,6 +246,7 @@ impl Params {
             out.extend_from_slice(&(value as f32).to_le_bytes());
         }
         out.extend(drawn_levels::part(&self.all_drawn()));
+        out.extend(sound_rules::part(self.rules()));
         out
     }
 
@@ -228,7 +255,7 @@ impl Params {
     /// one changes nothing. Returns the parts that follow the sound.
     pub fn load<'a>(&self, data: &'a [u8]) -> Result<&'a [u8], &'static str> {
         let (sound, rest) = self.parse(data)?;
-        self.replace_all(&sound.values, EditableValue::load);
+        self.replace_all(&sound.values, sound.rules, EditableValue::load);
         self.set_drawn(&sound.drawn);
         Ok(rest)
     }
@@ -263,7 +290,13 @@ impl Params {
             }
         }
         let drawn = drawn_levels::load(rest)?;
-        Ok((Sound { values, drawn }, rest))
+        let rules = sound_rules::load(rest)?;
+        let sound = Sound {
+            values,
+            drawn,
+            rules,
+        };
+        Ok((sound, rest))
     }
 }
 
@@ -591,7 +624,8 @@ mod tests {
         let good = Params::default().save();
 
         let mut truncated = good.clone();
-        truncated.truncate(good.len() - 1);
+        // In the last value. A part that is cut off counts as missing.
+        truncated.truncate(12 + 8 * PARAMS.len() - 1);
         let mut huge_count = good.clone();
         huge_count[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
         let mut newer = good.clone();
@@ -608,15 +642,16 @@ mod tests {
         let p = Params::default();
         let sound = |value: fn(&ParamDef) -> f64| PARAMS.iter().map(value).collect::<Vec<_>>();
         let sounds = [sound(|d| d.min), sound(|d| d.max)];
-        let patches = sounds.each_ref().map(|sound| {
-            p.edit_all(sound);
+        let rules = [Rules::FIRST, Rules::NEWEST];
+        let patches = [0, 1].map(|n| {
+            p.edit_all(&sounds[n], rules[n]);
             p.patch()
         });
-        assert!(patches[0] != patches[1]);
+        assert_eq!(patches.map(|patch| patch.rules), rules);
         std::thread::scope(|scope| {
             let window = scope.spawn(|| {
                 for turn in 0..5000 {
-                    p.edit_all(&sounds[turn % 2]);
+                    p.edit_all(&sounds[turn % 2], rules[turn % 2]);
                 }
             });
             while !window.is_finished() {

@@ -167,6 +167,7 @@ impl LiveScreen {
         self.follow_project();
         let params = &self.params;
         self.controls.show_drawn(params.all_drawn());
+        self.controls.show_rules(params.rules());
         let response = self.controls.handle(input, &|id| params.get(id));
         let is_value = |edit: &Edit| matches!(edit, Edit::Set(..));
         let is_edited = response.drawn.is_some() || response.edits.iter().any(is_value);
@@ -282,15 +283,18 @@ impl LiveScreen {
             self.used = true;
         }
         let drawn = self.params.all_drawn();
+        let rules = self.params.rules();
         if let Some(shown) = &picture.shown
             && !self.used
             && self.params.all().eq(shown.values.iter().copied())
             && shown.view.drawn == drawn
+            && shown.view.patch.rules == rules
         {
             return Vec::new();
         }
         self.used = false;
         self.controls.show_drawn(drawn);
+        self.controls.show_rules(rules);
 
         let values: Vec<f64> = self.params.all().collect();
         let table = self.params.table();

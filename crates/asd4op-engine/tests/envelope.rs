@@ -2,7 +2,7 @@
 
 use asd4op_engine::env::{EnvParams, EnvShape, Looping};
 use asd4op_engine::params::*;
-use asd4op_engine::{Engine, OP_A, OP_B, Patch, Tap, Transport};
+use asd4op_engine::{Engine, OP_A, OP_B, Patch, Rules, Tap, Transport};
 
 const SR: f32 = 48_000.0;
 
@@ -15,10 +15,15 @@ fn render(engine: &mut Engine, samples: usize) -> Vec<f32> {
 /// A project from before the envelopes had levels, curves and loops: the values of the knobs
 /// there were then, and nothing else.
 fn old_project(changes: &[(usize, f64)]) -> asd4op_engine::Patch {
-    patch(|id| {
+    let patch = patch(|id| {
         let changed = changes.iter().find(|(own, _)| *own == id);
         changed.map_or(param(id).default, |(_, value)| *value)
-    })
+    });
+    // As in asd.4op 0.1.0 and before.
+    Patch {
+        rules: Rules::FIRST,
+        ..patch
+    }
 }
 
 /// Notes held, pressed again while they sound, let go, and their releases.

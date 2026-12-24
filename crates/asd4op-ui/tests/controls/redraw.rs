@@ -84,7 +84,10 @@ fn drags_redraw_only_what_they_change() {
             vec![Part::Display, Part::Knob(Knob::Release)],
         ),
         (Knob::Coarse, vec![Part::Graph, Part::Knob(Knob::Coarse)]),
-        (Knob::Fine, vec![Part::Graph, Part::Knob(Knob::Fine)]),
+        (
+            Knob::Fine,
+            vec![Part::Graph, Part::Knob(Knob::Fine), Part::Ratio],
+        ),
         (Knob::Feedback, vec![Part::Knob(Knob::Feedback)]),
         (Knob::Phase, vec![Part::Knob(Knob::Phase)]),
     ] {
@@ -285,4 +288,32 @@ fn the_range_of_a_knob_is_drawn_again_with_it() {
         assert!(redraw == frequency || redraw == parts(&[]), "{redraw:?}");
     }
     window.after(User::release);
+}
+
+#[test]
+fn the_ratio_comes_and_goes_with_fine() {
+    let mut window = Window::new();
+    let between = asd4op_ui::area(Part::Ratio, &window.user.view()).unwrap();
+    let marks = |window: &Window| {
+        let whole = window.screen.pixels();
+        let width = usize::from(window.screen.width());
+        let rows = between.y0 as usize..between.y1 as usize;
+        let of_row = |y: usize| {
+            let from = 4 * (y * width + between.x0 as usize);
+            &whole[from..from + 4 * between.width() as usize]
+        };
+        let pixels = rows.flat_map(|y| of_row(y).as_chunks::<4>().0);
+        pixels.filter(|pixel| pixel[0] > 128).count()
+    };
+    assert_eq!(marks(&window), 0);
+    for (name, value, is_shown) in [
+        ("A Fine", 498.0, true),
+        ("A Coarse", 2.0, true),
+        ("A Fine", 0.0, false),
+    ] {
+        let before = window.user.view();
+        window.user.automate(name, value);
+        window.draw(&Redraw::between(&before, &window.user.view()));
+        assert_eq!(marks(&window) > 0, is_shown, "{name} at {value}");
+    }
 }
