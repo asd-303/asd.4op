@@ -113,15 +113,18 @@ impl LiveScreen {
         self.controls.show_drawn(params.all_drawn());
         let response = self.controls.handle(input, &|id| params.get(id));
         let is_value = |edit: &Edit| matches!(edit, Edit::Set(..));
-        params.at_once(|| {
-            for edit in response.edits {
-                match edit {
-                    Edit::Begin(id) => params.begin_edit(id),
-                    Edit::Set(id, value) => params.edit(id, value),
-                    Edit::End(id) => params.end_edit(id),
+        let is_edited = response.drawn.is_some() || response.edits.iter().any(is_value);
+        if !response.edits.is_empty() {
+            params.at_once(|| {
+                for edit in response.edits {
+                    match edit {
+                        Edit::Begin(id) => params.begin_edit(id),
+                        Edit::Set(id, value) => params.edit(id, value),
+                        Edit::End(id) => params.end_edit(id),
+                    }
                 }
-            }
-        });
+            });
+        }
         if let Some(accent) = response.accent {
             self.settings.save_accent(accent);
         }

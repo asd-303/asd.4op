@@ -842,6 +842,52 @@ mod tests {
     }
 
     #[test]
+    fn the_readout_of_every_point_fits_before_the_switches() {
+        let fonts = Fonts::new();
+        let filter = ["envelope", "low", "high", "band", "notch", "24 dB", "on"];
+        for (owner, end) in [
+            (
+                Owner::Operator(0),
+                switch::lefts(&fonts, SWITCHES.map(|(_, name)| name))[0],
+            ),
+            (Owner::Filter, switch::lefts(&fonts, filter)[0]),
+            (Owner::Pitch, switch::lefts(&fonts, ["on"])[0]),
+        ] {
+            let [to_value, to_next] = READOUT_SPACES;
+            let narrow = owner == Owner::Filter;
+            let style = if narrow { NARROW_READOUT } else { HEADER };
+            for (corner, _) in Corners::of(&settings(), &|y| y).all() {
+                for share in [0.0, 0.47, 0.98, 1.0] {
+                    let value = |id| {
+                        let def = param(id);
+                        def.min + share * (def.max - def.min)
+                    };
+                    let widths = owner.readouts_of(corner, value).into_iter();
+                    let widths = widths.map(|(name, text)| {
+                        fonts.width(name, style) + to_value + fonts.width(&text, style)
+                    });
+                    let widths: Vec<f64> = widths.collect();
+                    let width = if narrow {
+                        widths.iter().copied().fold(0.0, f64::max)
+                    } else {
+                        widths.iter().sum::<f64>() + to_next * (widths.len() - 1) as f64
+                    };
+                    let right = readout_left(&fonts, owner) + width;
+                    assert!(
+                        right + 12.0 < end,
+                        "{owner:?} {corner:?} at {share}: {right}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Of an envelope as every new operator has it.
+    fn settings() -> Settings {
+        Settings::new(&EnvParams::default(), &EnvShape::default(), 1.0)
+    }
+
+    #[test]
     fn the_loop_row_fits_beside_the_length() {
         let fonts = Fonts::new();
         let end = row_end(&fonts, Looping::NAMES, loop_lefts(&fonts));

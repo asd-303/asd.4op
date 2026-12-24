@@ -50,9 +50,11 @@ fn a_wire_is_as_wide_as_its_modulator_is_strong() {
     }
 }
 
+type Change = fn(&mut View);
+
 #[test]
 fn a_wire_that_carries_nothing_is_dark_and_thin() {
-    let changes: [(&str, fn(&mut View)); 5] = [
+    let changes: [(&str, Change); 5] = [
         ("C at 0", |view| view.patch.ops[OP_C].level = 0.0),
         ("C off", |view| view.patch.ops[OP_C].on = false),
         ("A at 0", |view| view.patch.ops[OP_A].level = 0.0),

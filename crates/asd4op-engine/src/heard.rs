@@ -4,7 +4,7 @@
 use crate::matrix::limited;
 use crate::modulation::OWN_RATIO;
 use crate::reach::Mover;
-use crate::{Algorithm, LfoRate, NUM_OPS, Patch, Shape, Target, algorithm};
+use crate::{Algorithm, LfoRate, MatrixSource, NUM_OPS, Patch, Shape, Target, algorithm};
 
 /// Why a source moves its target and nothing is heard of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -260,7 +260,7 @@ impl<'a> Heard<'a> {
                     return None;
                 }
                 // The source's other route goes with it, and may lead back.
-                let other = self.amount(mover, target) - amount;
+                let other = self.amount(source, target) - amount;
                 let (lowest, highest) = mover.extremes(self.patch);
                 let ends = [lowest, highest].map(|way| [other * way, (other + amount) * way]);
                 Span::around(ends.as_flattened())
@@ -329,14 +329,10 @@ impl<'a> Heard<'a> {
         }
     }
 
-    /// How far a source at 1 moves a target, with all of its routes together.
-    fn amount(&self, mover: Mover, target: Target) -> f32 {
-        let own = Mover::all().filter(|other| other.has_source_of(mover));
-        let amounts = own.filter_map(|route| match route {
-            Mover::Matrix(source, route) => Some(self.patch.matrix.0[source as usize][route]),
-            Mover::Lfo => None,
-        });
-        amounts
+    /// How far a source of the matrix at 1 moves a target, with all of its routes together.
+    fn amount(&self, source: MatrixSource, target: Target) -> f32 {
+        let routes = self.patch.matrix.0[source as usize].iter();
+        routes
             .filter(|route| route.target == target)
             .map(|route| limited(route.amount, -1.0, 1.0))
             .sum()
@@ -358,12 +354,14 @@ impl<'a> Heard<'a> {
         if counts(Mover::Lfo) && target != Target::None && self.patch.lfo.moved_target() == target {
             span = self.lfo_span();
         }
-        // The first route of each source stands for all of them.
-        let sources = Mover::all().filter(|mover| matches!(mover, Mover::Matrix(_, 0)));
-        for mover in sources.filter(|mover| counts(*mover)) {
-            let amount = self.amount(mover, target);
-            let (lowest, highest) = mover.extremes(self.patch);
-            span = span.plus(Span::around(&[amount * lowest, amount * highest]));
+        for source in MatrixSource::ALL {
+            let amount = self.amount(source, target);
+            // Its first route stands for all of them.
+            let mover = Mover::Matrix(source, 0);
+            if amount != 0.0 && counts(mover) {
+                let (lowest, highest) = mover.extremes(self.patch);
+                span = span.plus(Span::around(&[amount * lowest, amount * highest]));
+            }
         }
         span
     }
