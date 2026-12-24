@@ -303,10 +303,9 @@ impl<'a> Heard<'a> {
             | Target::PitchD
             | Target::FmDepth => vec![1.0],
             Target::LevelA | Target::LevelB | Target::LevelC | Target::LevelD => {
-                operator_of(target)
-                    .map(|x| self.level(x))
-                    .into_iter()
-                    .collect()
+                let ops = operator_of(target).map(|x| &patch.ops[x]);
+                ops.map(|op| op.levels_of_notes().to_vec())
+                    .unwrap_or_default()
             }
             Target::RatioA | Target::RatioB | Target::RatioC | Target::RatioD => {
                 let ops = operator_of(target).map(|x| &patch.ops[x]);

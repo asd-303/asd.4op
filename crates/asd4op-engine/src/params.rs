@@ -9,8 +9,8 @@ use crate::env::EnvParams;
 use crate::filter::{FILTER_HZ_MAX, FILTER_HZ_MIN};
 use crate::wave::{DRAWN_COUNTS, PARTIAL_COUNTS};
 use crate::{
-    FilterType, LfoShape, Looping, OpPatch, Patch, Rules, Series, Shape, ShaperCurve, Target,
-    VoiceMode,
+    FilterType, LfoShape, Looping, MatrixSource, OpPatch, Patch, Rules, Series, Shape, ShaperCurve,
+    Target, VoiceMode,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,6 +127,8 @@ pub struct ParamDef {
     pub module: &'static str,
     pub min: f64,
     pub max: f64,
+    /// The value for a sound that was saved without this parameter, which leaves the sound as it was.
+    /// So it never changes. What a new sound has may be another one: see [`Self::in_new_sound`].
     pub default: f64,
     /// What a value means. Like the range, it never changes: saved projects depend on it.
     pub kind: Kind,
@@ -143,7 +145,43 @@ impl ParamDef {
             self.default
         }
     }
+
+    /// The value in a new sound, and the one that hosts and the screen go back to.
+    pub fn in_new_sound(&self) -> f64 {
+        let mut own = NEW_SOUND.iter();
+        own.find(|(id, _)| *id == self.id)
+            .map_or(self.default, |(_, value)| *value)
+    }
 }
+
+/// How far the bend wheel moves the pitch of a new sound: 2 semitones, as a share of the octave that
+/// 100 % are.
+const BEND_AMOUNT: f64 = 2.0 / 12.0;
+
+/// The parameters that a new sound has another value for than their default, by their ids. A sound
+/// that was saved without them has the default, so a value may be put here at any time and old sounds
+/// stay as they are.
+const NEW_SOUND: &[(usize, f64)] = &[
+    (
+        matrix_target(MatrixSource::Bend, 0),
+        Target::Pitch as u8 as f64,
+    ),
+    (matrix_amount(MatrixSource::Bend, 0), BEND_AMOUNT),
+];
+
+// Checked while compiling: each of them is a parameter and in its range.
+const _: () = {
+    let mut n = 0;
+    while n < NEW_SOUND.len() {
+        let (id, value) = NEW_SOUND[n];
+        let mut place = 0;
+        while TABLE[place].id != id {
+            place += 1;
+        }
+        assert!(TABLE[place].min <= value && value <= TABLE[place].max);
+        n += 1;
+    }
+};
 
 /// What a value means and how it is written goes by the rules of its sound. The functions here with
 /// the same names, but without rules, go by those of a new one.
@@ -313,7 +351,7 @@ pub use filter::{
 };
 pub use global::{
     KEY_PAN, PAN, RANDOM_PAN, SHAPER_CURVE, SHAPER_DRIVE, SHAPER_MIX, SHAPER_ON, SPREAD, TONE,
-    TRANSPOSE, UNISON_DETUNE, UNISON_VOICES, UNISON_WIDTH, VOICES,
+    TRANSPOSE, UNISON_DETUNE, UNISON_VOICES, UNISON_WIDTH, VOICES, VOLUME_BY_VELOCITY,
 };
 pub use lfo::{
     LFO_AMOUNT, LFO_FADE_IN, LFO_ON, LFO_PHASE, LFO_RATE, LFO_SHAPE, LFO_STEP_BASE, LFO_STEP_COUNT,
@@ -323,7 +361,8 @@ pub use matrix::{matrix_amount, matrix_target};
 use note_length::NOTE_LENGTHS;
 pub use note_length::note_beats;
 pub use operators::{
-    ALGORITHM, GAIN, OP_BASE, OP_EXTRA_BASE, OP_EXTRA_PARAMS, OP_FEEDBACK, OP_PARAMS,
+    ALGORITHM, GAIN, OP_BASE, OP_EXTRA_BASE, OP_EXTRA_PARAMS, OP_FEEDBACK, OP_LEVEL_BY_KEY,
+    OP_LEVEL_BY_VELOCITY, OP_PARAMS,
 };
 pub use pitch_envelope::{
     PITCH_AMOUNT, PITCH_ATTACK, PITCH_ATTACK_CURVE, PITCH_DECAY, PITCH_DECAY_CURVE, PITCH_END,
@@ -335,7 +374,7 @@ pub use time::{ms_to_time, time_to_ms};
 pub use wave::{OP_WAVE_BASE, OP_WAVE_PARAMS, harmonics_count, partials_count};
 
 /// The parameters by the part of the sound they belong to. Every part has a file of its own and
-/// a range of ids to grow in: 0 to 57 are the operators and what came with them, and 100 to 119
+/// a range of ids to grow in: 0 to 99 are the operators and what came with them, and 100 to 119
 /// the pitch envelope's, 120 to 149 the LFO's, 150 to 199 the filter's, 200 to 249 the
 /// modulation matrix's, 250 to 269 those of playing, 270 to 299 the operators' waves, 300 to
 /// 399 the envelopes' levels, curves, loops and times, and 400 to 429 those that shape the whole
@@ -403,7 +442,8 @@ pub fn operator_params(x: usize) -> impl Iterator<Item = usize> {
     let further = OP_EXTRA_BASE[x]..OP_EXTRA_BASE[x] + OP_EXTRA_PARAMS;
     let wave = OP_WAVE_BASE[x]..OP_WAVE_BASE[x] + OP_WAVE_PARAMS;
     let envelope = ENV_BASE[x]..ENV_BASE[x] + ENV_PARAMS;
-    let rest = [OP_FEEDBACK[x]].into_iter().chain(wave).chain(envelope);
+    let single = [OP_FEEDBACK[x], OP_LEVEL_BY_VELOCITY[x], OP_LEVEL_BY_KEY[x]];
+    let rest = single.into_iter().chain(wave).chain(envelope);
     first.chain(further).chain(rest)
 }
 
@@ -676,6 +716,8 @@ fn patch_by(rules: Rules, value: impl Fn(usize) -> f64) -> Patch {
             ratio: (coarse_ratio(coarse) * fine) as f32,
             fine: fine as f32,
             level: level as f32,
+            level_by_velocity: value(OP_LEVEL_BY_VELOCITY[x]) as f32,
+            level_by_key: value(OP_LEVEL_BY_KEY[x]) as f32,
             env: envelope(rules, env),
             env_shape: envelope::shape(&value, ENV_BASE[x]),
             fixed: switch(fixed),

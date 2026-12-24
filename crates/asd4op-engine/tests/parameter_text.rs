@@ -691,6 +691,7 @@ fn a_patch_reads_what_shapes_the_whole_sound() {
         UNISON_VOICES => 6.7,
         UNISON_DETUNE => 35.0,
         UNISON_WIDTH => 0.6,
+        VOLUME_BY_VELOCITY => 0.2,
         id => param(id).default,
     })
     .global;
@@ -713,6 +714,7 @@ fn a_patch_reads_what_shapes_the_whole_sound() {
             detune: 35.0,
             width: 0.6,
         },
+        volume_by_velocity: 0.2,
     };
     assert_eq!(global, expected);
 }

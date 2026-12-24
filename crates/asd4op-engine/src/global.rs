@@ -32,6 +32,9 @@ pub struct Global {
     /// 1..=[`MAX_VOICES`].
     pub voices: u8,
     pub unison: Unison,
+    /// 0..=1: how much the velocity decides how loud a note is. At 0 every note is as loud as the
+    /// hardest, at 1 a note's gain is its velocity, and in between it has this share of the decibels.
+    pub volume_by_velocity: f32,
 }
 
 impl Default for Global {
@@ -47,11 +50,22 @@ impl Default for Global {
             shaper: Shaper::default(),
             voices: DEFAULT_VOICES as u8,
             unison: Unison::default(),
+            volume_by_velocity: 1.0,
         }
     }
 }
 
 impl Global {
+    /// The gain of a note for how hard it was played.
+    pub(crate) fn velocity_gain(&self, velocity: f32) -> f32 {
+        // Not a number, too, counts as what it always was, to the last bit.
+        if self.volume_by_velocity < 1.0 {
+            velocity.powf(self.volume_by_velocity.max(0.0))
+        } else {
+            velocity
+        }
+    }
+
     /// How many notes may sound at once.
     pub(crate) fn voice_limit(&self) -> usize {
         usize::from(self.voices).clamp(1, MAX_VOICES)

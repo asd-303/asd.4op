@@ -25,6 +25,7 @@ pub(super) const CONTENT: Content = Content {
                 Knob::GLIDE,
                 Knob::ENVELOPE_TIME,
                 Knob::VOLUME,
+                Knob::VOLUME_BY_VELOCITY,
                 Knob::TONE,
                 Knob::SPREAD,
             ],
@@ -88,6 +89,8 @@ fn summed_wave(patch: &Patch) -> Vec<f32> {
             sustain: 1.0,
             release_s: 0.0,
         };
+        // Of the levels as they are set, not as one velocity has them.
+        (op.level_by_velocity, op.level_by_key) = (0.0, 0.0);
     }
     let mut engine = Engine::new(key_to_hz(KEY) * STEPS_PER_CYCLE as f32);
     engine.set_patch(&patch);

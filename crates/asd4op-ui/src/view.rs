@@ -9,7 +9,8 @@ use crate::screen_keyboard::KeyboardView;
 use crate::theme::Accent;
 use asd4op_engine::algorithm::algorithm;
 use asd4op_engine::params::{
-    self, ENV_BASE, FILTER_ENV, GAIN, OP_BASE, OP_EXTRA_BASE, OP_FEEDBACK, OP_WAVE_BASE,
+    self, ENV_BASE, FILTER_ENV, GAIN, OP_BASE, OP_EXTRA_BASE, OP_FEEDBACK, OP_LEVEL_BY_KEY,
+    OP_LEVEL_BY_VELOCITY, OP_WAVE_BASE,
 };
 use asd4op_engine::{Algorithm, Levels, NUM_OPS, Patch, Shape, Target};
 use std::ops::{Index, IndexMut};
@@ -97,18 +98,25 @@ impl View {
         const ENVELOPE: &[Knob] = &[Attack, Decay, Sustain, Release, ByVelocity, ByKey];
         let op = &self.patch.ops[self.operator()];
         let operator: &[Knob] = if op.fixed {
-            &[Frequency, Multiplier, Level, Feedback, Phase]
+            &[
+                Frequency,
+                Multiplier,
+                Feedback,
+                Level,
+                LevelByVelocity,
+                LevelByKey,
+            ]
         } else {
-            &[Coarse, Fine, Level, Feedback, Phase]
+            &[Coarse, Fine, Feedback, Level, LevelByVelocity, LevelByKey]
         };
         match self.display {
             Display::Page(page) => (page.content().knob_rows)(self),
             Display::Envelope | Display::Algorithms | Display::Presets => [ENVELOPE, operator],
             Display::Wave => {
                 let wave: &[Knob] = match op.wave.shape {
-                    Shape::Saw | Shape::Square | Shape::Triangle => &[Harmonics],
-                    Shape::Drawn => &[Partials, Series],
-                    Shape::Sine | Shape::Noise => &[],
+                    Shape::Saw | Shape::Square | Shape::Triangle => &[Harmonics, Phase],
+                    Shape::Drawn => &[Partials, Series, Phase],
+                    Shape::Sine | Shape::Noise => &[Phase],
                 };
                 [wave, operator]
             }
@@ -190,6 +198,10 @@ pub enum Knob {
     /// Takes the place of `Fine` when the operator's frequency is fixed.
     Multiplier,
     Level,
+    /// How much the velocity lowers the operator's level.
+    LevelByVelocity,
+    /// How much the key raises or lowers the operator's level.
+    LevelByKey,
     Feedback,
     Phase,
     /// How much the velocity makes the envelope's times shorter or longer.
@@ -213,6 +225,11 @@ impl Knob {
     pub const VOLUME: Knob = Knob::OfPage {
         param: GAIN,
         name: "volume",
+    };
+    /// How much the velocity decides how loud a note is.
+    pub const VOLUME_BY_VELOCITY: Knob = Knob::OfPage {
+        param: params::VOLUME_BY_VELOCITY,
+        name: "by velocity",
     };
     /// How long the pitch takes from one note to the next.
     pub const GLIDE: Knob = Knob::OfPage {
@@ -403,6 +420,8 @@ impl Knob {
             Knob::Phase => extra + 4,
             Knob::ByVelocity => ENV_BASE[operator] + 9,
             Knob::ByKey => ENV_BASE[operator] + 10,
+            Knob::LevelByVelocity => OP_LEVEL_BY_VELOCITY[operator],
+            Knob::LevelByKey => OP_LEVEL_BY_KEY[operator],
             Knob::Feedback => OP_FEEDBACK[operator],
             Knob::Harmonics => OP_WAVE_BASE[operator] + 1,
             Knob::Partials => OP_WAVE_BASE[operator] + 2,
@@ -424,8 +443,8 @@ impl Knob {
             Knob::Level => "level",
             Knob::Feedback => "feedback",
             Knob::Phase => "phase",
-            Knob::ByVelocity => "by velocity",
-            Knob::ByKey => "by key",
+            Knob::ByVelocity | Knob::LevelByVelocity => "by velocity",
+            Knob::ByKey | Knob::LevelByKey => "by key",
             Knob::Harmonics => "harmonics",
             Knob::Partials => "partials",
             Knob::Series => "series",

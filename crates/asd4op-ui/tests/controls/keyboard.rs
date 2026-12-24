@@ -1,4 +1,5 @@
 use crate::user::*;
+use crate::wave::{ENVELOPE_TAB, WAVE_TAB};
 use asd4op_engine::params::fixed_hz;
 use asd4op_ui::{Input, Key, Knob, Vec2};
 
@@ -61,8 +62,10 @@ fn typed_values_understand_units() {
     assert_eq!(user.value("A Coarse"), 0.0);
     user.enter(Knob::Fine, "250");
     assert_eq!(user.value("A Fine"), 250.0);
+    user.click(WAVE_TAB);
     user.enter(Knob::Phase, "90°");
     assert_eq!(user.value("A Phase"), 90.0);
+    user.click(ENVELOPE_TAB);
     user.click(FIXED);
     user.enter(Knob::Frequency, "0.44 kHz");
     assert!((fixed_hz(user.value("A Fixed Freq")) - 440.0).abs() < 0.01);

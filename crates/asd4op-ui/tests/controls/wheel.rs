@@ -1,4 +1,5 @@
 use crate::user::*;
+use crate::wave::WAVE_TAB;
 use asd4op_engine::params::param;
 use asd4op_ui::{Edit, Input, Knob, Point, Vec2};
 
@@ -51,8 +52,8 @@ fn everything_else_the_user_does_ends_a_turn() {
     let sustain = |user: &mut User| user.scroll(user.dial(Knob::Sustain), 1.0);
     let mut user = User::new();
     sustain(&mut user);
-    user.scroll(user.dial(Knob::Phase), 1.0);
-    assert_eq!(changed(&user.edits), ["A Sustain", "A Phase"]);
+    user.scroll(user.dial(Knob::Feedback), 1.0);
+    assert_eq!(changed(&user.edits), ["A Sustain", "A Feedback"]);
     assert_one_change(&user.edits, "A Sustain");
 
     // `give` checks that a drag of the same knob does not begin it twice.
@@ -136,7 +137,7 @@ fn the_wheel_does_nothing_where_there_is_no_knob() {
 #[test]
 fn the_wheel_does_nothing_while_something_is_held_or_typed() {
     let mut user = User::new();
-    let (dial, other) = (user.dial(Knob::Sustain), user.dial(Knob::Phase));
+    let (dial, other) = (user.dial(Knob::Sustain), user.dial(Knob::Feedback));
     user.press(dial);
     for place in [dial, other] {
         user.scroll(place, 1.0);
@@ -193,6 +194,9 @@ fn every_knob_can_be_turned_with_the_wheel() {
         (Knob::Feedback, "B Feedback"),
         (Knob::Phase, "B Phase"),
     ] {
+        if knob == Knob::Phase {
+            user.click(WAVE_TAB);
+        }
         user.edits.clear();
         user.automate(name, param(id(name)).min);
         user.scroll(user.dial(knob), 1.0);

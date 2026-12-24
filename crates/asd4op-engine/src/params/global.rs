@@ -27,6 +27,8 @@ pub const UNISON_VOICES: usize = 411;
 pub const UNISON_DETUNE: usize = 412;
 /// How far apart the copies are between left and right.
 pub const UNISON_WIDTH: usize = 413;
+/// How much the velocity of a note decides how loud it is.
+pub const VOLUME_BY_VELOCITY: usize = 414;
 
 /// The most semitones Transpose moves by, either way.
 const FARTHEST_TRANSPOSE: f64 = 48.0;
@@ -80,6 +82,7 @@ pub(super) const PARAMS: &[ParamDef] = &[
         Cents
     ),
     p!(413, "Unison Width", "Global", 0.0, 1.0, 1.0, Percent),
+    p!(414, "Volume by Velocity", "Global", 0.0, 1.0, 1.0, Percent),
 ];
 
 pub(super) fn global(value: impl Fn(usize) -> f64) -> Global {
@@ -103,6 +106,7 @@ pub(super) fn global(value: impl Fn(usize) -> f64) -> Global {
             detune: value(UNISON_DETUNE) as f32,
             width: value(UNISON_WIDTH) as f32,
         },
+        volume_by_velocity: value(VOLUME_BY_VELOCITY) as f32,
     }
 }
 

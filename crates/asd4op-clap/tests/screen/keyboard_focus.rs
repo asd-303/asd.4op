@@ -48,9 +48,9 @@ struct User {
     keyboard: KeyboardFocus<Desktop>,
 }
 
-/// The numbers of A's level and phase.
-const LEVEL: Point = Point::new(610.0, 534.0);
-const PHASE: Point = Point::new(850.0, 534.0);
+/// The numbers of A's level and feedback.
+const LEVEL: Point = Point::new(664.0, 534.0);
+const FEEDBACK: Point = Point::new(556.0, 534.0);
 const EMPTY: Point = Point::new(600.0, 30.0);
 
 impl User {
@@ -164,7 +164,7 @@ fn typing_takes_the_keyboard_and_every_end_of_it_gives_it_back() {
 #[test]
 fn typing_one_number_after_the_other_still_leads_back() {
     let (_host, mut user) = User::new();
-    for number in [LEVEL, PHASE] {
+    for number in [LEVEL, FEEDBACK] {
         user.click(number);
         user.click(number);
         assert_eq!(user.focus(), Window::Synth);

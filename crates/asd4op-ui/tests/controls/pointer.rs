@@ -1,4 +1,5 @@
 use crate::user::*;
+use crate::wave::WAVE_TAB;
 use asd4op_engine::params::{PARAMS, fixed_hz, param};
 use asd4op_engine::{NUM_ALGORITHMS, NUM_OPS};
 use asd4op_ui::{Accent, Button, Display, Edit, Input, Knob, Page, Point, Vec2};
@@ -32,6 +33,9 @@ fn every_knob_of_every_operator_changes_its_own_parameter() {
             // The four operators stand side by side in this algorithm.
             let x = 146.0 + 58.0 * (operator as f64 - 1.5);
             user.click(Point::new(x, 234.0));
+            if knob == Knob::Phase {
+                user.click(WAVE_TAB);
+            }
             let name = format!("{letter} {name}");
             let def = param(id(&name));
             let before = user.value(&name);
@@ -406,7 +410,7 @@ fn a_press_elsewhere_closes_the_colours_and_still_counts() {
 #[test]
 fn a_drag_goes_on_outside_the_window() {
     let mut user = User::new();
-    let dial = user.dial(Knob::Phase);
+    let dial = user.dial(Knob::Feedback);
     user.press(dial);
     for x in [10.0, 200.0, 5000.0] {
         user.move_to(dial + Vec2::new(x, x));
@@ -415,7 +419,7 @@ fn a_drag_goes_on_outside_the_window() {
     assert!(!user.all_ended());
     user.move_to(dial + Vec2::new(100.0, 0.0));
     user.release();
-    assert_one_change(&user.edits, "A Phase");
+    assert_one_change(&user.edits, "A Feedback");
     // Nothing is held any more.
     user.edits.clear();
     user.move_to(dial);
@@ -435,7 +439,7 @@ fn a_second_button_does_not_disturb_a_drag() {
     user.press(dial);
     user.move_to(dial + Vec2::new(0.0, 20.0));
     let now = std::time::Instant::now();
-    assert!(!user.give(other(user.dial(Knob::Phase), now)).used);
+    assert!(!user.give(other(user.dial(Knob::Feedback), now)).used);
     user.move_to(dial + Vec2::new(0.0, 30.0));
     user.give(Input::Release {
         button: Button::Other,
@@ -474,7 +478,7 @@ fn a_press_after_a_lost_release_ends_the_first_drag() {
     let dial = user.dial(Knob::Sustain);
     user.press(dial);
     user.move_to(dial + Vec2::new(0.0, 20.0));
-    user.press(user.dial(Knob::Phase));
+    user.press(user.dial(Knob::Feedback));
     assert!(user.all_ended());
     assert_one_change(&user.edits, "A Sustain");
 }
@@ -563,6 +567,9 @@ fn a_double_click_on_a_dial_is_one_change_back_to_the_default() {
 fn a_double_click_on_a_knob_at_its_default_sends_nothing() {
     let mut user = User::new();
     for (knob, _) in OPERATOR_KNOBS {
+        if knob == Knob::Phase {
+            user.click(WAVE_TAB);
+        }
         user.double_click(user.dial(knob));
     }
     assert_eq!(user.edits, []);

@@ -128,7 +128,7 @@ fn every_parameter_in_the_table_can_be_changed() {
 fn a_double_click_puts_all_that_can_be_turned_back_to_its_default() {
     let is_default = |user: &User, id: usize| {
         let def = param(id);
-        user.value(def.name) == f64::from(def.default as f32)
+        user.value(def.name) == f64::from(def.in_new_sound() as f32)
     };
     let (mut turned, mut back) = (BTreeSet::new(), BTreeSet::new());
     for Control { clicks, at, .. } in CONTROLS.iter() {

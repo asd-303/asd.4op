@@ -53,7 +53,7 @@ fn state_of_defaults() -> Vec<u8> {
     state.extend((PARAMS.len() as u32).to_le_bytes());
     for def in PARAMS {
         state.extend((def.id as u32).to_le_bytes());
-        state.extend((def.default as f32).to_le_bytes());
+        state.extend((def.in_new_sound() as f32).to_le_bytes());
     }
     state
 }
@@ -157,7 +157,7 @@ fn a_loaded_project_moves_the_open_window() {
 fn a_number_typed_for_one_operator_does_not_reach_another() {
     let (mut host, params) = playing();
     let mut screen = open(&params);
-    let level = Point::new(610.0, 534.0);
+    let level = Point::new(664.0, 534.0);
     screen.click(level);
     screen.click(level);
     assert!(screen.key(Key::Text("25 %".to_string())));
