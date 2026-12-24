@@ -37,10 +37,18 @@ fn host() -> PathBuf {
     host
 }
 
-/// Cargo builds the plugin together with the library that the tests use, and puts both beside them.
+/// Builds the plugin the way the tests are built. Cargo has it from them already, but only in a place
+/// that changes with its version.
 fn plugin() -> PathBuf {
-    let test = std::env::current_exe().unwrap();
-    test.with_file_name("libasd4op_clap.so")
+    let target = Path::new(FOLDER).parent().unwrap();
+    let mut cargo = Command::new(env!("CARGO"));
+    cargo
+        .args(["build", "--locked", "--package=asd4op-clap", "--lib"])
+        .arg("--target-dir")
+        .arg(target)
+        .current_dir(CRATE);
+    output_of(&mut cargo);
+    target.join("debug/libasd4op_clap.so")
 }
 
 fn factory_sounds() -> Vec<PathBuf> {
