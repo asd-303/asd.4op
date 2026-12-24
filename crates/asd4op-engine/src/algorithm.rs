@@ -20,14 +20,14 @@ const fn alg(mods: [u8; NUM_OPS], carriers: u8) -> Algorithm {
     Algorithm { mods, carriers }
 }
 
-pub const NUM_ALGORITHMS: usize = 11;
+pub const NUM_ALGORITHMS: usize = 12;
 
 /// Algorithm numbers are 1-based. 4 is "D, C and B into A": with C and D at level 0 it is
 /// the prototype's "B modulates A", so old projects sound the same.
 pub const DEFAULT_ALGORITHM: u8 = 4;
 
-/// asd.4op's algorithm set, from most stacked to most parallel. The number is saved in
-/// projects, so the order is frozen: never reorder or change a row; append new ones.
+/// asd.4op's algorithm set, the first eleven from most stacked to most parallel. The number is
+/// saved in projects, so the order is frozen: never reorder or change a row; append new ones.
 /// Edges only run from a later letter to an earlier one, so D, C, B, A is a valid order.
 pub static ALGORITHMS: [Algorithm; NUM_ALGORITHMS] = [
     alg([B, C, D, 0], A),             // 1: D>C>B>A, one stack of four
@@ -41,6 +41,7 @@ pub static ALGORITHMS: [Algorithm; NUM_ALGORITHMS] = [
     alg([D, D, D, 0], A | B | C),     // 9: D into A, B and C
     alg([0, 0, D, 0], A | B | C),     // 10: D>C, and A, B
     alg([0, 0, 0, 0], A | B | C | D), // 11: all parallel
+    alg([B | C, D, D, 0], A),         // 12: D into B and C, both into A
 ];
 
 /// The algorithm with the given 1-based number. Out-of-range numbers are clamped into the

@@ -6,7 +6,8 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 
 ## Operators
 - ✅ Four operators, each heard or modulating another
-- ✅ Eleven routing algorithms, from a full stack to all four in parallel
+- ✅ Twelve routing algorithms, from a full stack to all four in parallel; the twelfth is D into B and C,
+  and both into A
 - ✅ Ratio tuning, coarse (whole) and fine, which raises the coarse ratio by up to as much again: at
   498, ×1 is ×1.498 and ×2 is ×2.996. The ratio they make together stands between the two knobs and in
   the graph

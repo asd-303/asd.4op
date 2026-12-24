@@ -19,7 +19,7 @@ const FLAT: EnvParams = EnvParams {
 };
 
 /// asd.4op's algorithm set as specified: (edges, carriers). `DC` means D modulates C.
-const SPEC: [(&str, &str); 11] = [
+const SPEC: [(&str, &str); 12] = [
     ("DC CB BA", "A"),
     ("DB CB BA", "A"),
     ("DC CA BA", "A"),
@@ -31,6 +31,7 @@ const SPEC: [(&str, &str); 11] = [
     ("DC DB DA", "ABC"),
     ("DC", "ABC"),
     ("", "ABCD"),
+    ("DC DB CA BA", "A"),
 ];
 
 fn op(letter: char) -> usize {
@@ -93,7 +94,7 @@ fn max_step(x: &[f32]) -> f32 {
 #[test]
 fn algorithms_table_is_well_formed() {
     assert_eq!(ALGORITHMS.len(), NUM_ALGORITHMS);
-    assert_eq!(NUM_ALGORITHMS, 11);
+    assert_eq!(NUM_ALGORITHMS, 12);
     assert_eq!(DEFAULT_ALGORITHM, 4);
     for (i, a) in ALGORITHMS.iter().enumerate() {
         for b in &ALGORITHMS[..i] {
@@ -290,10 +291,10 @@ fn on_off_toggle_has_no_discontinuity() {
 fn algorithm_index_is_clamped() {
     assert_eq!(algorithm(0), &ALGORITHMS[0]);
     assert_eq!(algorithm(1), &ALGORITHMS[0]);
-    assert_eq!(algorithm(11), &ALGORITHMS[10]);
-    assert_eq!(algorithm(12), &ALGORITHMS[10]);
-    assert_eq!(algorithm(u8::MAX), &ALGORITHMS[10]);
-    for (wild, tame) in [(0u8, 1u8), (12, 11), (u8::MAX, 11)] {
+    assert_eq!(algorithm(12), &ALGORITHMS[11]);
+    assert_eq!(algorithm(13), &ALGORITHMS[11]);
+    assert_eq!(algorithm(u8::MAX), &ALGORITHMS[11]);
+    for (wild, tame) in [(0u8, 1u8), (13, 12), (u8::MAX, 12)] {
         let mut p = base(wild as usize);
         p.algorithm = wild;
         let a = play(&p, 60, 2400, Tap::Mix);

@@ -48,7 +48,7 @@ pub(super) const PARAMS: &[ParamDef] = &[
     p!(14, "B Release", "Operator B", 0.0, 1.0, 0.35, Time),
     p!(15, "B Feedback", "Operator B", 0.0, 1.0, 0.0, Percent),
     // Algorithm 4 contains the prototype's "B modulates A", so old projects sound the same.
-    p!(16, "Algorithm", "", 1.0, 11.0, 4.0, Algorithm),
+    p!(16, "Algorithm", "", 1.0, 12.0, 4.0, Algorithm),
     // Operators C and D start at level 0, so they are silent until turned up.
     p!(17, "C Coarse", "Operator C", 0.0, 16.0, 1.0, Coarse),
     p!(18, "C Fine", "Operator C", 0.0, 1000.0, 0.0, Fine),

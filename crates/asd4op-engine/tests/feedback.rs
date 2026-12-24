@@ -7,6 +7,9 @@ use asd4op_engine::{
 
 const SR: f32 = 48_000.0;
 
+/// How many algorithms there were when `fixtures/without-feedback.f32` was made.
+const ALGORITHMS_THEN: usize = 11;
+
 /// All operators on, without feedback, at steady levels.
 fn steady(algorithm: usize) -> Patch {
     let mut patch = Patch {
@@ -95,7 +98,7 @@ fn performance(algorithm: usize, source: Option<Source>) -> Vec<f32> {
     let mut engine = sounding(&old(algorithm), [45, 64]);
     engine.set_source(source);
     let mut sound = render(&mut engine, 512);
-    engine.set_patch(&old(algorithm % NUM_ALGORITHMS + 1));
+    engine.set_patch(&old(algorithm % ALGORITHMS_THEN + 1));
     sound.extend(render(&mut engine, 512));
     engine.release_all();
     sound.extend(render(&mut engine, 512));
@@ -124,7 +127,7 @@ fn sounds_without_feedback_render_the_same_samples() {
         }
     };
     let mut sound = Vec::new();
-    for algorithm in 1..=NUM_ALGORITHMS {
+    for algorithm in 1..=ALGORITHMS_THEN {
         for source in [None, Some(moving)] {
             sound.extend(performance(algorithm, source));
         }
