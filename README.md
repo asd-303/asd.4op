@@ -15,6 +15,7 @@ CLAP, VST3 and AU. Written in Rust. Open source.
 
 You build a sound by letting the operators shape each other (FM), by drawing their harmonics, or both.
 The screen always shows you how they are connected and what is sounding.
+It comes with 63 presets, from basses and leads to drums and keys.
 
 > This is a beta. It makes music already, but you may find bugs. Please
 > [tell us](https://github.com/asd-303/asd.4op/issues) when you do.
@@ -63,8 +64,8 @@ No special graphics card is needed, and nothing else has to be installed. asd.4o
 
 ### Presets
 
-Each preset is one file that ends in `.4op`. To share a sound, send its file. To add one, put it in
-the presets folder and open the preset page again.
+63 presets are built in. Each preset of your own is one file that ends in `.4op`. To share a sound,
+send its file. To add one, put it in the presets folder and open the preset page again.
 
 | System | Presets folder |
 |---|---|
