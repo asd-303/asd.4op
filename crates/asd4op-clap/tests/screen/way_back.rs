@@ -100,16 +100,17 @@ fn it_restores_every_value_the_drawn_waves_the_name_and_the_mark() {
         screen.update();
         assert_same_picture(&screen.pixels, &picture);
 
-        // The host hears each value that changes once, all at the same time.
-        let expected: Vec<Sent> = PARAMS
+        // The host hears each value that changes once, all at the same time and as one group.
+        let changed: Vec<usize> = PARAMS
             .iter()
             .zip(replaced)
             .filter(|(def, replaced)| params.get(def.id) != *replaced)
-            .flat_map(|(def, _)| {
-                let value = Sent::Value(def.id, params.get(def.id));
-                [Sent::Begin(def.id), value, Sent::End(def.id)]
-            })
+            .map(|(def, _)| def.id)
             .collect();
+        let begins = changed.iter().map(|id| Sent::Begin(*id));
+        let values = changed.iter().map(|id| Sent::Value(*id, params.get(*id)));
+        let ends = changed.iter().map(|id| Sent::End(*id));
+        let expected: Vec<Sent> = begins.chain(values).chain(ends).collect();
         assert_eq!(host.block(&EventBuffer::new()).1, expected);
 
         // It has gone back, so there is nothing more to go back to.
