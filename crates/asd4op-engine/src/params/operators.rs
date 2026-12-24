@@ -21,9 +21,9 @@ pub const OP_FEEDBACK: [usize; NUM_OPS] = [55, 15, 56, 57];
 const FIXED_FREQ_100_HZ: f64 = 2.0 / 3.0;
 
 pub(super) const PARAMS: &[ParamDef] = &[
-    p!(0, "Gain", "", -48.0, 0.0, -12.0, Db),
+    p!(0, "Gain", "", -48.0, 6.0, -12.0, Db),
     // Operator A: a carrier in every algorithm.
-    p!(1, "A Coarse", "Operator A", 0.0, 16.0, 1.0, Coarse),
+    p!(1, "A Coarse", "Operator A", 0.0, 48.0, 1.0, Coarse),
     p!(2, "A Fine", "Operator A", 0.0, 1000.0, 0.0, Fine),
     p!(3, "A Level", "Operator A", 0.0, 1.0, 1.0, Percent as Level),
     p!(4, "A Attack", "Operator A", 0.0, 1.0, 0.1, Time), // 2 ms
@@ -31,7 +31,7 @@ pub(super) const PARAMS: &[ParamDef] = &[
     p!(6, "A Sustain", "Operator A", 0.0, 1.0, 0.6, Percent),
     p!(7, "A Release", "Operator A", 0.0, 1.0, 0.35, Time), // 300 ms
     // Operator B: modulates A in the default algorithm.
-    p!(8, "B Coarse", "Operator B", 0.0, 16.0, 2.0, Coarse),
+    p!(8, "B Coarse", "Operator B", 0.0, 48.0, 2.0, Coarse),
     p!(9, "B Fine", "Operator B", 0.0, 1000.0, 0.0, Fine),
     p!(
         10,
@@ -50,14 +50,14 @@ pub(super) const PARAMS: &[ParamDef] = &[
     // Algorithm 4 contains the prototype's "B modulates A", so old projects sound the same.
     p!(16, "Algorithm", "", 1.0, 12.0, 4.0, Algorithm),
     // Operators C and D start at level 0, so they are silent until turned up.
-    p!(17, "C Coarse", "Operator C", 0.0, 16.0, 1.0, Coarse),
+    p!(17, "C Coarse", "Operator C", 0.0, 48.0, 1.0, Coarse),
     p!(18, "C Fine", "Operator C", 0.0, 1000.0, 0.0, Fine),
     p!(19, "C Level", "Operator C", 0.0, 1.0, 0.0, Percent as Level),
     p!(20, "C Attack", "Operator C", 0.0, 1.0, 0.1, Time),
     p!(21, "C Decay", "Operator C", 0.0, 1.0, 0.416, Time),
     p!(22, "C Sustain", "Operator C", 0.0, 1.0, 0.6, Percent),
     p!(23, "C Release", "Operator C", 0.0, 1.0, 0.35, Time),
-    p!(24, "D Coarse", "Operator D", 0.0, 16.0, 1.0, Coarse),
+    p!(24, "D Coarse", "Operator D", 0.0, 48.0, 1.0, Coarse),
     p!(25, "D Fine", "Operator D", 0.0, 1000.0, 0.0, Fine),
     p!(26, "D Level", "Operator D", 0.0, 1.0, 0.0, Percent as Level),
     p!(27, "D Attack", "Operator D", 0.0, 1.0, 0.1, Time),

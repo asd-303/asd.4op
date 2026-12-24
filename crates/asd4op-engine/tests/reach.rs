@@ -117,11 +117,21 @@ fn by_all_rules<T: Clone>(all: Vec<T>) -> impl Iterator<Item = (Rules, T)> {
     rules.flat_map(move |rules| all.clone().into_iter().map(move |one| (rules, one)))
 }
 
+/// The end of a parameter's range in the version that had these rules.
+fn highest(id: usize, rules: Rules) -> f64 {
+    let def = param(id);
+    match def.kind {
+        Kind::Coarse if rules == Rules::FIRST => 16.0,
+        Kind::Db if rules == Rules::FIRST => 0.0,
+        _ => def.max,
+    }
+}
+
 /// Near both ends of the parameter and in between, where it can stand.
-fn three_values(id: usize) -> [f64; 3] {
+fn three_values(id: usize, rules: Rules) -> [f64; 3] {
     let def = param(id);
     [0.1, 0.45, 0.9].map(|share| {
-        let value = def.min + share * (def.max - def.min);
+        let value = def.min + share * (highest(id, rules) - def.min);
         if def.kind.is_stepped() {
             value.round()
         } else {
@@ -173,7 +183,7 @@ fn tolerance(target: Target, end: f64) -> f32 {
 #[test]
 fn a_source_at_full_leads_to_the_end_of_its_reach() {
     for (rules, (target, ids)) in by_all_rules(on_knobs()) {
-        for value in three_values(ids[0]) {
+        for value in three_values(ids[0], rules) {
             for amount in [0.15, 1.0, -0.15, -1.0] {
                 let at_rest = Sound::for_knob(ids[0], rules).with(&ids, value);
                 let wheel = at_rest.with_wheel(target, amount);
@@ -212,7 +222,7 @@ fn the_lfo_reaches_to_both_sides() {
         if own.contains(&target) {
             continue;
         }
-        for value in three_values(ids[0]) {
+        for value in three_values(ids[0], rules) {
             let mut lfo = Sound::for_knob(ids[0], rules).with(&ids, value);
             let mut still = lfo.clone();
             still.set(LFO_ON, 0.0);
@@ -231,6 +241,30 @@ fn the_lfo_reaches_to_both_sides() {
                     "{target:?} at {value} to {end}: {off}"
                 );
             }
+        }
+    }
+}
+
+/// A sound with the first rules whose knob is set where asd.4op 0.1.0 had none: sources lead down
+/// from there, and up no further.
+#[test]
+fn above_the_old_limit_an_old_sound_is_only_led_down() {
+    for (id, target, value) in [
+        (OP_BASE[0], Target::RatioA, 24.0),
+        (GAIN, Target::Volume, 3.0),
+    ] {
+        let at_rest = Sound::for_knob(id, Rules::FIRST).with(&[id], value);
+        for amount in [0.1, 1.0, -0.1] {
+            let wheel = at_rest.with_wheel(target, amount);
+            let (low, high) = reach::whole(id, value, &wheel.patch()).unwrap();
+            assert!(
+                (high - value).abs() < 1e-5,
+                "{target:?} by {amount}: {high}"
+            );
+            assert_eq!(low < value - 0.1, amount < 0.0, "{target:?} by {amount}");
+            let set = at_rest.with(&[id], if amount < 0.0 { low } else { value });
+            let off = difference(&wheel.plays(1.0), &set.plays(0.0));
+            assert!(off < 1e-3, "{target:?} by {amount}: {off}");
         }
     }
 }
@@ -278,7 +312,7 @@ fn sources_add_up_and_can_cancel_out() {
 #[test]
 fn an_amount_can_be_read_back_from_where_it_leads() {
     for (rules, (target, ids)) in by_all_rules(on_knobs()) {
-        for value in three_values(ids[0]) {
+        for value in three_values(ids[0], rules) {
             for offset in [-0.05f32, 0.0, 0.03, 0.05] {
                 let to = reach::moved(ids[0], value, offset, rules);
                 let back = reach::offset_to(ids[0], value, to, rules);

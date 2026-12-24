@@ -58,7 +58,7 @@ struct Row {
     target: Target,
     name: &'static str,
     full_scale: FullScale,
-    /// The lowest and the highest value modulation can lead to.
+    /// The lowest and the highest value modulation can lead to, by the first rules.
     limits: (f32, f32),
     /// Whether the engine has what the target moves. The user is offered no others.
     works: bool,
@@ -98,7 +98,9 @@ const ANY_PITCH: (f32, f32) = (0.0, f32::INFINITY);
 const SHARE: (f32, f32) = (0.0, 1.0);
 /// As far as Coarse goes, without its half ratio: an operator that stands there stays there when
 /// it is moved down.
-const RATIOS: (f32, f32) = (1.0, 16.0);
+const RATIOS: (f32, f32) = (1.0, 48.0);
+/// As far as it went in asd.4op 0.1.0, by the first rules: `Rules::moved` has the others.
+const FIRST_RATIOS: (f32, f32) = (1.0, 16.0);
 
 /// In the order of the numbers.
 static ROWS: [Row; Target::COUNT] = [
@@ -172,10 +174,10 @@ static ROWS: [Row; Target::COUNT] = [
         true,
     )
     .of(&[UNISON_WIDTH]),
-    row(Target::RatioA, "A ratio", Whole(16.0), RATIOS, true).of(&[OP_BASE[OP_A]]),
-    row(Target::RatioB, "B ratio", Whole(16.0), RATIOS, true).of(&[OP_BASE[OP_B]]),
-    row(Target::RatioC, "C ratio", Whole(16.0), RATIOS, true).of(&[OP_BASE[OP_C]]),
-    row(Target::RatioD, "D ratio", Whole(16.0), RATIOS, true).of(&[OP_BASE[OP_D]]),
+    row(Target::RatioA, "A ratio", Whole(16.0), FIRST_RATIOS, true).of(&[OP_BASE[OP_A]]),
+    row(Target::RatioB, "B ratio", Whole(16.0), FIRST_RATIOS, true).of(&[OP_BASE[OP_B]]),
+    row(Target::RatioC, "C ratio", Whole(16.0), FIRST_RATIOS, true).of(&[OP_BASE[OP_C]]),
+    row(Target::RatioD, "D ratio", Whole(16.0), FIRST_RATIOS, true).of(&[OP_BASE[OP_D]]),
 ];
 
 impl Target {
@@ -214,33 +216,42 @@ impl Target {
         self.row().name
     }
 
-    /// Where an offset moves the target's value `base`, within the target's limits. An offset of
-    /// 1 is a source at 100 %. Without an offset the value stays exactly as it is.
+    /// Where an offset moves the target's value `base`, within the target's limits by the first
+    /// rules, or up to `base` if that is set beyond them. An offset of 1 is a source at 100 %. Without
+    /// an offset the value stays exactly as it is.
     #[inline]
     pub fn moved(self, base: f32, offset: f32) -> f32 {
         // On its own, because operators ask this with every sample.
         if offset == 0.0 {
             base
         } else {
-            self.led(base, offset)
+            self.led(base, offset, self.row().limits)
         }
     }
 
-    fn led(self, base: f32, offset: f32) -> f32 {
-        let Row {
-            full_scale,
-            limits: (lowest, highest),
-            ..
-        } = *self.row();
-        let moved = match full_scale {
-            Octaves(octaves) => base * (offset * octaves).exp2(),
-            Amount(amount) => base + offset * amount,
+    /// The same for a ratio that goes as far as Coarse does now, see [`Rules::moved`].
+    ///
+    /// [`Rules::moved`]: crate::Rules::moved
+    pub(crate) fn moved_ratio(self, base: f32, offset: f32) -> f32 {
+        if offset == 0.0 {
+            base
+        } else {
+            self.led(base, offset, RATIOS)
+        }
+    }
+
+    fn led(self, base: f32, offset: f32, (lowest, highest): (f32, f32)) -> f32 {
+        // The knobs of the volume and of the ratios go further than their first limits, and what is set
+        // there is not pulled back.
+        match self.row().full_scale {
+            Octaves(octaves) => (base * (offset * octaves).exp2()).clamp(lowest, highest),
+            Amount(amount) => (base + offset * amount).clamp(lowest, highest.max(base)),
             Whole(amount) => {
-                let to = whole(base) + (offset * amount).round();
-                return to.clamp(lowest.min(base), highest);
+                let step = whole(base);
+                let to = step + (offset * amount).round();
+                to.clamp(lowest.min(base), highest.max(step))
             }
-        };
-        moved.clamp(lowest, highest)
+        }
     }
 
     /// The offset that moves the value `base` to another one, the other way of [`Self::moved`].

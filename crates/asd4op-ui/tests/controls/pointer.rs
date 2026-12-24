@@ -119,8 +119,8 @@ fn volume_is_on_the_main_section() {
     assert_eq!(user.view().display, Display::Page(Page::Main));
     user.drag(user.dial(Knob::VOLUME), (0.0, -15.0));
     assert_one_change(&user.edits, "Gain");
-    assert_near(user.value("Gain"), -8.0, 1e-5);
-    assert_eq!(user.text(Knob::VOLUME), "−8.0 dB");
+    assert_near(user.value("Gain"), -7.5, 1e-5);
+    assert_eq!(user.text(Knob::VOLUME), "−7.5 dB");
     // An operator leads back.
     user.click(OPERATORS[2]);
     assert_eq!(user.view().display, Display::Envelope);

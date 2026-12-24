@@ -262,7 +262,7 @@ fn the_wheel_does_what_coarse_does_and_leaves_fine_alone() {
         for coarse in [0.0, 1.0, 11.0, 14.0] {
             let at = |coarse: f64| [(OP_BASE[0], coarse), (OP_BASE[0] + 1, fine)];
             let moved = wheel_on_a(&at(coarse), 1.0);
-            let set = wheel_on_a(&at((coarse + 4.0).min(16.0)), 0.0);
+            let set = wheel_on_a(&at((coarse + 4.0).min(48.0)), 0.0);
             for (a, b) in moved.iter().zip(&set) {
                 assert!((a - b).abs() < 2e-3, "{coarse} {fine}: {a}, not {b}");
             }

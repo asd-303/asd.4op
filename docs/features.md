@@ -8,7 +8,7 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 - ✅ Four operators, each heard or modulating another
 - ✅ Twelve routing algorithms, from a full stack to all four in parallel; the twelfth is D into B and C,
   and both into A
-- ✅ Ratio tuning, coarse (whole) and fine, which raises the coarse ratio by up to as much again: at
+- ✅ Ratio tuning, coarse (×0.5, then whole up to ×48) and fine, which raises the coarse ratio by up to as much again: at
   498, ×1 is ×1.498 and ×2 is ×2.996. The ratio they make together stands between the two knobs and in
   the graph
 - ✅ Fixed-frequency mode, frequency × multiplier, 0.1 Hz to 20 kHz
@@ -113,7 +113,7 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   note's envelopes, LFO and voice, and have their own phases, feedback and filter. A new number is for
   the notes after it; detune and width move while a note sounds, by any source
 - ✅ Tone: tilts the whole sound around 1 kHz, up to 6 dB less lows and more highs or the other way
-- ✅ Pan, pan by key (from middle C) and random pan for each note · ✅ volume · ✅ Time
+- ✅ Pan, pan by key (from middle C) and random pan for each note · ✅ volume, up to +6 dB · ✅ Time
 - ⬜ Anti-aliasing and interpolation quality switches
 
 ## Modulation
@@ -122,10 +122,11 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   detune and width of unison can be moved
 - ✅ The volume moves by a share of itself, so an amount is as many decibels at any setting of the
   knob: −100 % is silence and +100 % twice the height
-- ✅ A sound plays by the rules it was made with. The clean drive, the clean FM of waves and the volume
-  that moves by a share are for sounds made since 0.1.0. A sound saved by 0.1.0 keeps the ways of 0.1.0
-  and plays as it did there, also after it is edited and saved again. New sounds open in 0.1.0 too, which
-  plays them by its own rules: an amount to the volume does more or less there
+- ✅ A sound plays by the rules it was made with. The clean drive, the clean FM of waves, the volume
+  that moves by a share, and ratios that are moved past ×16 are for sounds made since 0.1.0. A sound
+  saved by 0.1.0 keeps the ways of 0.1.0 and plays as it did there, also after it is edited and saved
+  again. New sounds open in 0.1.0 too, which plays them by its own rules: an amount to the volume does
+  more or less there, and what is set beyond its limits stops at them
 - ✅ Velocity, key, aftertouch (of a key or of the whole keyboard), pitch bend and mod wheel, each
   to two targets with amounts from −100 to +100 %. Bend and mod wheel do nothing without a target
 - 🟡 Targets: operator pitches (fixed frequencies too) and levels, feedback, FM depth, volume,

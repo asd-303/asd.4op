@@ -17,7 +17,7 @@ use crate::{
 pub enum Kind {
     /// Decibels, mapped to linear gain.
     Db,
-    /// Coarse ratio, stepped 0..=16; 0 means 0.5.
+    /// Coarse ratio, stepped 0..=48; 0 means 0.5.
     Coarse,
     /// By how many thousandths of itself the coarse ratio is raised: 498 makes x1 to x1.498, and x2
     /// to x2.996.

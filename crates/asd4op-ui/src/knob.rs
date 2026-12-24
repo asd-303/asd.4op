@@ -10,7 +10,7 @@ use crate::text::{Face, Style};
 use crate::text_field;
 use crate::theme::{Colour, KNOB, LABEL, PANEL, TEXT};
 use crate::view::{Knob, Typing, View, unit};
-use asd4op_engine::params;
+use asd4op_engine::params::{self, Kind};
 use std::f64::consts::PI;
 
 /// The dial turns from bottom left, over the top, to bottom right.
@@ -24,10 +24,11 @@ pub(crate) fn on_dial(centre: Point, radius: f64, position: f64) -> Point {
     centre + Vec2::from_angle(START + TURN * position) * radius
 }
 
-/// Where the arc of a knob starts: at the left end or, if its values go both ways, at 0.
+/// Where the arc of a knob starts: at the left end or, if its values go both ways, at 0. The volume's
+/// do not: 0 dB is only one height of many.
 fn zero(param: usize) -> f64 {
     let def = params::param(param);
-    if def.min < 0.0 && def.max > 0.0 {
+    if def.min < 0.0 && def.max > 0.0 && def.kind != Kind::Db {
         -def.min / (def.max - def.min)
     } else {
         0.0
@@ -116,7 +117,13 @@ mod tests {
     use super::*;
     use crate::text::Fonts;
     use crate::value::shown;
-    use asd4op_engine::params::Kind;
+    use asd4op_engine::params::{GAIN, TONE};
+
+    #[test]
+    fn the_arc_of_the_volume_starts_at_the_left_although_it_goes_above_0_db() {
+        assert_eq!(zero(GAIN), 0.0);
+        assert_eq!(zero(TONE), 0.5);
+    }
 
     #[test]
     fn the_longest_level_texts_fit_under_the_knob() {

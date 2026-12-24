@@ -1313,8 +1313,8 @@ impl Settings {
         Self {
             increment: std::array::from_fn(|x| {
                 let pitch = every_pitch * offsets.moved(OWN_PITCH[x], 1.0);
-                let hz = ops[x].moved_hz(key_hz, OWN_RATIO[x], offsets) * f64::from(pitch);
-                hz / f64::from(b.sample_rate)
+                let hz = ops[x].moved_hz(key_hz, OWN_RATIO[x], offsets, b.patch.rules);
+                hz * f64::from(pitch) / f64::from(b.sample_rate)
             }),
             level: std::array::from_fn(|x| offsets.moved(LEVEL[x], ops[x].level.clamp(0.0, 1.0))),
             feedback: offsets.of(Target::Feedback),

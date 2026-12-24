@@ -51,9 +51,16 @@ impl Rules {
 
     /// Whether sources move the volume by a share of the gain, from silence to twice as loud.
     ///
-    /// Before 1 they are added to the linear gain, which stays between 0 and 1. The same amount is
-    /// more at a low gain than at a high one there.
+    /// Before 1 they are added to the linear gain, which they lead no further than 1, or than the knob
+    /// if it is set above that. The same amount is more at a low gain than at a high one there.
     pub(crate) fn volume_moves_by_a_share(self) -> bool {
+        self.0 >= 1
+    }
+
+    /// Whether sources lead a ratio as far as Coarse goes, which is 48.
+    ///
+    /// Before 1 they lead it no further than 16, or than Coarse if that is set above.
+    pub(crate) fn ratios_move_past_16(self) -> bool {
         self.0 >= 1
     }
 
@@ -79,6 +86,8 @@ impl Rules {
         if target == Target::Volume && self.volume_moves_by_a_share() {
             // Unmoved it stays exactly as it is.
             base * (1.0 + offset).clamp(0.0, 2.0)
+        } else if target.is_ratio() && self.ratios_move_past_16() {
+            target.moved_ratio(base, offset)
         } else {
             target.moved(base, offset)
         }

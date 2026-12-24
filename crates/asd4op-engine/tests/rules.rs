@@ -91,6 +91,69 @@ fn the_volume_is_added_to_or_a_factor() {
     }
 }
 
+/// The knob goes past the old limit in a sound with the first rules too. What is set there is never
+/// pulled back to that limit.
+#[test]
+fn an_old_sound_keeps_its_limits_but_not_below_what_is_set() {
+    for (target, base, offset, first, newest) in [
+        (Target::RatioA, 14.0, 0.25, 16.0, 18.0),
+        (Target::RatioB, 16.0, 1.0, 16.0, 32.0),
+        (Target::RatioC, 20.0, 0.1, 20.0, 22.0),
+        (Target::RatioD, 20.0, 0.01, 20.0, 20.0),
+        (Target::RatioA, 40.0, 1.0, 40.0, 48.0),
+        (Target::RatioB, 48.0, 1.0, 48.0, 48.0),
+        (Target::RatioC, 20.0, -0.125, 18.0, 18.0),
+        (Target::RatioD, 20.0, -0.5, 12.0, 12.0),
+        (Target::RatioA, 3.0, -1.0, 1.0, 1.0),
+        (Target::RatioB, 0.5, -1.0, 0.5, 0.5),
+        (Target::Volume, 1.5, 0.1, 1.5, 1.65),
+        (Target::Volume, 1.5, -0.1, 1.4, 1.35),
+        (Target::Volume, 1.5, -1.0, 0.5, 0.0),
+        (Target::Volume, 0.9, 0.5, 1.0, 1.35),
+    ] {
+        for (rules, expected) in [(Rules::FIRST, first), (Rules::NEWEST, newest)] {
+            let moved = rules.moved(target, base, offset);
+            assert!(
+                (moved - expected).abs() < 1e-6,
+                "{rules:?}, {target:?} {base} by {offset}: {moved}"
+            );
+        }
+    }
+}
+
+/// What the rules say of a moved ratio is what sounds.
+#[test]
+fn a_moved_ratio_sounds_by_the_rules_of_its_sound() {
+    let play = |rules, ratio, amount| {
+        let mut patch = Patch {
+            rules,
+            ..Patch::default()
+        };
+        patch.ops[1].level = 0.0;
+        patch.ops[0].ratio = ratio;
+        patch.matrix.0[MatrixSource::ModWheel as usize][0] = Route {
+            target: Target::RatioA,
+            amount,
+        };
+        let mut engine = Engine::new(SR);
+        engine.set_patch(&patch);
+        engine.mod_wheel(1.0);
+        engine.note_on(36, 1.0);
+        render(&mut engine, 4800)
+    };
+    for (rules, ratio, led) in [
+        (Rules::FIRST, 14.0, 16.0),
+        (Rules::FIRST, 20.0, 20.0),
+        (Rules::NEWEST, 14.0, 18.0),
+        (Rules::NEWEST, 46.0, 48.0),
+    ] {
+        let (moved, set) = (play(rules, ratio, 0.25), play(rules, led, 0.0));
+        let steps = moved.iter().zip(&set).map(|(a, b)| (a - b).abs());
+        let furthest = steps.fold(0.0, f32::max);
+        assert!(furthest < 1e-3, "{rules:?} {ratio}: {furthest}");
+    }
+}
+
 #[test]
 fn a_number_from_a_newer_version_plays_by_the_newest_rules() {
     let play = |rules| render(&mut sounding(&sound(rules)), 9600);

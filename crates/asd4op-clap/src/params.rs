@@ -311,15 +311,15 @@ mod tests {
     fn prototype_params_are_frozen() {
         use Kind::*;
         let prototype: [(&str, &str, f64, f64, f64, Kind); 16] = [
-            ("Gain", "", -48.0, 0.0, -12.0, Db),
-            ("A Coarse", "Operator A", 0.0, 16.0, 1.0, Coarse),
+            ("Gain", "", -48.0, 6.0, -12.0, Db),
+            ("A Coarse", "Operator A", 0.0, 48.0, 1.0, Coarse),
             ("A Fine", "Operator A", 0.0, 1000.0, 0.0, Fine),
             ("A Level", "Operator A", 0.0, 1.0, 1.0, Percent),
             ("A Attack", "Operator A", 0.0, 1.0, 0.1, Time),
             ("A Decay", "Operator A", 0.0, 1.0, 0.416, Time),
             ("A Sustain", "Operator A", 0.0, 1.0, 0.6, Percent),
             ("A Release", "Operator A", 0.0, 1.0, 0.35, Time),
-            ("B Coarse", "Operator B", 0.0, 16.0, 2.0, Coarse),
+            ("B Coarse", "Operator B", 0.0, 48.0, 2.0, Coarse),
             ("B Fine", "Operator B", 0.0, 1000.0, 0.0, Fine),
             ("B Level", "Operator B", 0.0, 1.0, 0.35, Percent),
             ("B Attack", "Operator B", 0.0, 1.0, 0.1, Time),
@@ -541,7 +541,7 @@ mod tests {
     fn set_clamps_and_ignores_unknown() {
         let p = Params::default();
         p.set(GAIN, 99.0);
-        assert_eq!(p.get(GAIN), 0.0);
+        assert_eq!(p.get(GAIN), 6.0);
         p.set(GAIN, f64::NAN);
         assert_eq!(p.get(GAIN), -12.0);
         p.set(9999, 1.0);
