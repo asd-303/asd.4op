@@ -2,12 +2,12 @@
 //! coarse and not added to it, so it cannot be read off the two numbers.
 
 use crate::canvas::{Align, Canvas};
+use crate::geometry::{Rect, Size};
 use crate::layout::knob_centre;
 use crate::text::{Face, Style};
 use crate::theme::TEXT;
 use crate::view::{Knob, View};
 use asd4op_engine::OpPatch;
-use vello_cpu::kurbo::{Rect, Size};
 
 const NUMBER: Style = Style::new(Face::Regular, 12.0);
 /// From the middle of the dials to the baseline.

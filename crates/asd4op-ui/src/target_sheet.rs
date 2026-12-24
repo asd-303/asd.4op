@@ -1,11 +1,11 @@
 //! The sheet of targets to pick from, for whatever modulates.
 
 use crate::canvas::{Align, Canvas};
+use crate::geometry::Point;
 use crate::page::Page;
 use crate::sheet::{Sheet, TILE_TEXT};
 use crate::view::{Display, View};
 use asd4op_engine::Target;
-use vello_cpu::kurbo::Point;
 
 /// With five, the pitches of all operators and of each stand in one row, their levels in the
 /// next, and their ratios in the one after it.

@@ -3,15 +3,16 @@
 
 use crate::canvas::{Align, Canvas};
 use crate::envelope::{PLOT_LEFT, PLOT_RIGHT};
+use crate::geometry::Point;
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::page::{Content, Press};
+use crate::path::BezPath;
 use crate::switch::{HEADER_BASELINE, HEADER_LEFT, draw_switches, switch_at};
 use crate::text::{Face, Fonts, Style};
 use crate::theme::{LABEL, LINE, PANEL, TEXT};
 use crate::view::{Knob, View};
 use asd4op_engine::params::{SHAPER_CURVE, SHAPER_ON};
 use asd4op_engine::{Shaper, ShaperCurve};
-use vello_cpu::kurbo::{BezPath, Point};
 
 pub(super) const CONTENT: Content = Content {
     name: "global",

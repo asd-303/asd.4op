@@ -80,10 +80,9 @@ and no nih-plug.
 
 - **The sound engine** is our own and depends on no other library.
 - **The screen** is our own too. Every knob and curve is drawn by our code into a plain picture,
-  without a web view and without the graphics card. The libraries below it open the window
-  ([baseview](https://github.com/RustAudio/baseview)), put the picture in it
-  ([softbuffer](https://github.com/rust-windowing/softbuffer)) and fill shapes and letters
-  ([vello_cpu](https://github.com/linebender/vello)).
+  without a web view and without the graphics card. Two libraries below it open the window
+  ([baseview](https://github.com/RustAudio/baseview)) and put the picture in it
+  ([softbuffer](https://github.com/rust-windowing/softbuffer)). Lines, curves and letters are ours.
 - **The plugin** is a CLAP, made with [clack](https://github.com/prokopyl/clack).
 - **VST3 and AU** are the same CLAP inside
   [clap-wrapper](https://github.com/free-audio/clap-wrapper). That part, with the VST3 SDK, is C++,

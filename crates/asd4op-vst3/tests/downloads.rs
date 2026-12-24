@@ -95,13 +95,15 @@ fn every_dependency_comes_with_its_licence() {
         let has_text = |name: &str| text.contains(&format!("\nFor: {name}\n"));
         for target in targets {
             let names = dependencies(&package, target);
-            assert!(names.len() > 40, "{system} {format}: only {names:?}");
+            assert!(names.len() > 15, "{system} {format}: only {names:?}");
             for name in names {
                 assert!(has_text(&name), "{system} {format}: {name}");
             }
         }
         // What cargo does not know of, and whether it is in this plugin.
         for (name, inside) in [
+            ("vello, which the filling of shapes follows", true),
+            ("kurbo, which the outlines of lines follow", true),
             ("DM Sans, a font", true),
             ("Fira Sans, a font", true),
             ("CLAP headers", format != "CLAP"),

@@ -2,6 +2,7 @@
 //! and above them a search.
 
 use crate::canvas::{Align, Canvas};
+use crate::geometry::{Point, Rect};
 use crate::layout::display_panel;
 use crate::preset_field;
 use crate::presets::PresetSheet;
@@ -10,7 +11,6 @@ use crate::switch::{HEADER, HEADER_LEFT, HEADER_RIGHT};
 use crate::text::{Face, Style, shortened};
 use crate::theme::{LABEL, TEXT};
 use crate::view::View;
-use vello_cpu::kurbo::{Point, Rect};
 
 const COLUMNS: usize = 4;
 const ROWS: usize = 3;

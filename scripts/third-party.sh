@@ -137,6 +137,8 @@ elif [ "$crate" != asd4op-clap ]; then
   fail "clap-wrapper is not among the dependencies of $crate."
 fi
 
+part "vello, which the filling of shapes follows" MIT licences/vello.txt
+part "kurbo, which the outlines of lines follow" MIT licences/kurbo.txt
 part "DM Sans, a font" OFL-1.1 crates/asd4op-ui/fonts/DMSans-OFL.txt
 part "Fira Sans, a font" OFL-1.1 crates/asd4op-ui/fonts/FiraSans-OFL.txt
 

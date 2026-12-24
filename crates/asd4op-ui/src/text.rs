@@ -1,11 +1,8 @@
 //! The embedded fonts, and laying a line of text out as glyphs.
 
-use skrifa::instance::{LocationRef, Size};
-use skrifa::{FontRef, MetadataProvider};
+use crate::font::{Font, Glyph};
+use crate::path::BezPath;
 use std::borrow::Cow;
-use std::sync::Arc;
-use vello_cpu::Glyph;
-use vello_cpu::peniko::{Blob, FontData};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Face {
@@ -37,18 +34,12 @@ impl Style {
     }
 }
 
-struct Font {
-    data: FontData,
-    outlines: FontRef<'static>,
-}
-
-impl Font {
-    fn new(bytes: &'static [u8]) -> Self {
-        Self {
-            data: FontData::new(Blob::new(Arc::new(bytes)), 0),
-            outlines: FontRef::new(bytes).expect("the embedded font files are valid"),
-        }
-    }
+/// A glyph in a line of text.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PlacedGlyph {
+    pub(crate) glyph: Glyph,
+    /// Where it starts, from the start of the line.
+    pub(crate) x: f32,
 }
 
 pub(crate) struct Fonts {
@@ -60,11 +51,12 @@ pub(crate) struct Fonts {
 
 impl Fonts {
     pub(crate) fn new() -> Self {
+        let font = |file| Font::new(file).expect("the embedded font files are valid");
         Self {
-            regular: Font::new(include_bytes!("../fonts/DMSans-Regular.ttf")),
-            medium: Font::new(include_bytes!("../fonts/DMSans-Medium.ttf")),
-            bold: Font::new(include_bytes!("../fonts/DMSans-Bold.ttf")),
-            maker: Font::new(include_bytes!("../fonts/FiraSans-Bold.ttf")),
+            regular: font(include_bytes!("../fonts/DMSans-Regular.ttf")),
+            medium: font(include_bytes!("../fonts/DMSans-Medium.ttf")),
+            bold: font(include_bytes!("../fonts/DMSans-Bold.ttf")),
+            maker: font(include_bytes!("../fonts/FiraSans-Bold.ttf")),
         }
     }
 
@@ -77,27 +69,34 @@ impl Fonts {
         }
     }
 
-    pub(crate) fn data(&self, face: Face) -> &FontData {
-        &self.font(face).data
+    /// Fills `path` with the outline of a glyph, where up is positive, and returns by how much
+    /// to scale it for a font of `size`.
+    pub(crate) fn outline(&self, face: Face, glyph: Glyph, size: f32, path: &mut BezPath) -> f64 {
+        let font = self.font(face);
+        path.clear();
+        if font.outline(glyph, path).is_none() {
+            // A test goes through every glyph, so this does not happen. A missing letter would
+            // be no reason to stop drawing the screen.
+            path.clear();
+        }
+        f64::from(size / f32::from(font.units_per_size))
     }
 
-    /// The glyphs of `text` on a baseline starting at 0, and the line's width.
-    pub(crate) fn line(&self, text: &str, style: Style) -> (Vec<Glyph>, f64) {
-        let font = &self.font(style.face).outlines;
-        let metrics = font.glyph_metrics(Size::new(style.size), LocationRef::default());
-        let charmap = font.charmap();
+    /// The glyphs of `text` on a line starting at 0, and the line's width.
+    pub(crate) fn line(&self, text: &str, style: Style) -> (Vec<PlacedGlyph>, f64) {
+        let font = self.font(style.face);
+        // Widths are whole 64ths of a 65536th of a pixel, as in most programs that show text.
+        let units = u64::from(font.units_per_size);
+        let scale = (((style.size * 64.0) as u64) << 16).saturating_add(units / 2) / units;
         let mut pen = 0.0;
         let glyphs = text
             .chars()
             .map(|letter| {
-                let id = charmap.map(letter).unwrap_or_default();
-                let glyph = Glyph {
-                    id: id.to_u32(),
-                    x: pen,
-                    y: 0.0,
-                };
-                pen += metrics.advance_width(id).unwrap_or(0.0) + style.letter_spacing();
-                glyph
+                let glyph = font.glyph(letter);
+                let placed = PlacedGlyph { glyph, x: pen };
+                let width = (scale * u64::from(font.width(glyph)) + 32) / 64;
+                pen += width as f32 / 65536.0 + style.letter_spacing();
+                placed
             })
             .collect();
         (glyphs, f64::from(pen))
@@ -131,10 +130,10 @@ mod tests {
         let text = "abcdefghijklmnopqrstuvwxyz ABCDT Hz / 0123456789 .,+-−×%°‹›∞…?";
         for face in [Face::Regular, Face::Medium, Face::Bold] {
             let (glyphs, _) = fonts.line(text, Style::new(face, 14.0));
-            assert!(glyphs.iter().all(|g| g.id != 0), "{face:?}");
+            assert!(glyphs.iter().all(|g| g.glyph != Glyph::MISSING), "{face:?}");
         }
         let (glyphs, _) = fonts.line("ASD.303", Style::new(Face::Maker, 17.0));
-        assert!(glyphs.iter().all(|g| g.id != 0));
+        assert!(glyphs.iter().all(|g| g.glyph != Glyph::MISSING));
     }
 
     #[test]

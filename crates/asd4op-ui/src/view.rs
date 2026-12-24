@@ -1,6 +1,7 @@
 //! What the screen shows, as plain values.
 
 use crate::envelope::{self, Owner};
+use crate::geometry::Point;
 use crate::page::{Page, Slider};
 use crate::presets::PresetView;
 use crate::range::PointedKnob;
@@ -12,7 +13,6 @@ use asd4op_engine::params::{
 };
 use asd4op_engine::{Algorithm, Levels, NUM_OPS, Patch, Shape, Target};
 use std::ops::{Index, IndexMut};
-use vello_cpu::kurbo::Point;
 
 /// Everything the screen needs to know to draw itself.
 #[derive(Clone, Debug, PartialEq)]

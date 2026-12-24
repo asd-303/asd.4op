@@ -1,10 +1,10 @@
 //! A line of text that the user types: what the keys do to it, and how it looks.
 
 use crate::canvas::{Align, Canvas};
+use crate::geometry::Rect;
 use crate::input::{Key, Modifiers};
 use crate::text::Style;
 use crate::theme::{Colour, ON_ACCENT, TEXT};
-use vello_cpu::kurbo::Rect;
 
 const LONGEST_TEXT: usize = 24;
 

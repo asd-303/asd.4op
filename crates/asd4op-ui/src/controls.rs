@@ -3,6 +3,7 @@
 use crate::envelope::{
     Corner, EnvelopeKnobs, Owner, Switch, corner_at, loop_at, loop_param, owner_shown, switch_at,
 };
+use crate::geometry::{Point, Vec2};
 use crate::graph::{Stepper, algorithm_at, operator_at, stepper_at};
 use crate::input::{Button, Edit, Input, Key, Modifiers, Redraw, Response};
 use crate::knob::number_area;
@@ -35,7 +36,6 @@ use asd4op_engine::reach::Mover;
 use asd4op_engine::wave::{self, starting_levels};
 use asd4op_engine::{Levels, NUM_ALGORITHMS, NUM_OPS, Patch, Rules};
 use std::time::{Duration, Instant};
-use vello_cpu::kurbo::{Point, Vec2};
 
 /// How far the pointer may move during a click. Beyond it, it drags.
 const CLICK_REACH: f64 = 3.0;

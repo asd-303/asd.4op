@@ -1,15 +1,17 @@
 //! One knob: name, dial and value.
 
 use crate::canvas::{Align, Canvas};
+use crate::geometry::{Arc, Circle, Line, Point, Rect, Size, Vec2};
 use crate::layout::knob_centre;
+use crate::path::BezPath;
 use crate::range::{draw_range, pointed_source};
+use crate::stroke::{Cap, Stroke};
 use crate::text::{Face, Style};
 use crate::text_field;
 use crate::theme::{Colour, KNOB, LABEL, PANEL, TEXT};
 use crate::view::{Knob, Typing, View, unit};
 use asd4op_engine::params;
 use std::f64::consts::PI;
-use vello_cpu::kurbo::{Arc, BezPath, Cap, Circle, Line, Point, Rect, Size, Stroke, Vec2};
 
 /// The dial turns from bottom left, over the top, to bottom right.
 pub(crate) const START: f64 = 0.75 * PI;

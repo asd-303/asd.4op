@@ -2,6 +2,7 @@
 //! it. The user can show and hide it.
 
 use crate::canvas::{Align, Canvas};
+use crate::geometry::{Circle, Point, Rect};
 use crate::layout::{DISPLAY_LEFT, GRAPH_PANEL, HEIGHT, KEYBOARD_HEIGHT, RIGHT, WIDTH};
 use crate::text::{Face, Style};
 use crate::theme::{BACKGROUND, Colour, KNOB, LABEL, LINE, ON_ACCENT, PANEL, TEXT};
@@ -9,7 +10,6 @@ use crate::view::View;
 use asd4op_engine::heard::Heard;
 use asd4op_engine::reach::Mover;
 use asd4op_engine::{MatrixSource, ROUTES};
-use vello_cpu::kurbo::{Circle, Point, Rect};
 
 const TOP: f64 = HEIGHT - 2.0;
 const BOTTOM: f64 = HEIGHT + KEYBOARD_HEIGHT - 16.0;

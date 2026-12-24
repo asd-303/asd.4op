@@ -2,12 +2,12 @@
 //! its wave, of which the one shown is underlined. A press on the other shows that one.
 
 use crate::canvas::{Align, Canvas};
+use crate::geometry::{Point, Rect};
 use crate::graph::OPERATOR_NAMES;
 use crate::switch::{HEADER, HEADER_BASELINE, HEADER_LEFT};
 use crate::text::{Face, Fonts, Style};
 use crate::theme::{ACCENT_LINE, LABEL, TEXT};
 use crate::view::{Display, View};
-use vello_cpu::kurbo::{Point, Rect};
 
 const TITLE: Style = Style::new(Face::Medium, 14.0);
 /// From the operator's letter to the first tab, and between the tabs.

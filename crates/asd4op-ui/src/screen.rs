@@ -1,9 +1,11 @@
 //! The picture of the screen, and drawing all of it or one part.
 
-use crate::canvas::Canvas;
+use crate::canvas::{Canvas, Tools};
+use crate::geometry::{Rect, Vec2};
 use crate::layout::{
     DIVIDER_Y, HEIGHT, KEYBOARD_HEIGHT, Part, WIDTH, area, display_panel, has_upper_row, parts,
 };
+use crate::picture::Picture;
 use crate::text::Fonts;
 use crate::theme::{BACKGROUND, LINE};
 use crate::view::{Display, View};
@@ -11,15 +13,13 @@ use crate::{
     envelope, graph, knob, preset_sheet, ratio, save_panel, screen_keyboard, strip, target_sheet,
     wave,
 };
-use vello_cpu::kurbo::{Rect, Vec2};
-use vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
 
 /// Scales outside this range are clamped into it. The upper end keeps a picture under
 /// 160 MB; both are far from any size that is of use.
 const SCALES: std::ops::RangeInclusive<f64> = 0.25..=8.0;
 
 /// A rectangle of the picture, in its pixels.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PixelArea {
     pub x: u16,
     pub y: u16,
@@ -50,10 +50,8 @@ pub struct Screen {
     /// In logical pixels.
     height: f64,
     fonts: Fonts,
-    resources: Resources,
-    picture: Pixmap,
-    /// One per size of area drawn so far, because making one costs more than drawing a knob.
-    contexts: Vec<RenderContext>,
+    tools: Tools,
+    picture: Picture,
 }
 
 impl Screen {
@@ -74,24 +72,23 @@ impl Screen {
             scale,
             height,
             fonts: Fonts::new(),
-            resources: Resources::new(),
-            picture: Pixmap::new(length(WIDTH, scale), length(height, scale)),
-            contexts: Vec::new(),
+            tools: Tools::default(),
+            picture: Picture::new(length(WIDTH, scale), length(height, scale)),
         }
     }
 
     pub fn width(&self) -> u16 {
-        self.picture.width()
+        self.picture.width
     }
 
     pub fn height(&self) -> u16 {
-        self.picture.height()
+        self.picture.height
     }
 
     /// The picture: rows from the top, four bytes per pixel (red, green, blue, and an alpha
     /// that is always 255 once [`Self::draw`] has run).
     pub fn pixels(&self) -> &[u8] {
-        self.picture.data_as_u8_slice()
+        &self.picture.pixels
     }
 
     /// Draws everything.
@@ -112,20 +109,8 @@ impl Screen {
 
     fn draw_area(&mut self, view: &View, area: Rect) -> PixelArea {
         let pixels = PixelArea::around(area, self.scale, self.height);
-        let size = (pixels.width, pixels.height);
-        let known = self
-            .contexts
-            .iter()
-            .position(|c| (c.width(), c.height()) == size);
-        let index = known.unwrap_or_else(|| {
-            self.contexts.push(RenderContext::new(size.0, size.1));
-            self.contexts.len() - 1
-        });
-        let context = &mut self.contexts[index];
-
         let origin = Vec2::new(f64::from(pixels.x), f64::from(pixels.y));
-        let resources = &mut self.resources;
-        let mut canvas = Canvas::new(context, resources, &self.fonts, self.scale, origin);
+        let mut canvas = Canvas::new(pixels, &mut self.tools, &self.fonts, self.scale, origin);
         canvas.fill_rect(Rect::new(0.0, 0.0, WIDTH, self.height), BACKGROUND);
         if has_upper_row(view) {
             let panel = display_panel(view);
@@ -139,14 +124,7 @@ impl Screen {
             }
         }
 
-        context.flush();
-        let settings = RasterizerSettings {
-            // Leaves the pixels outside this area as they are.
-            target_init: TargetInit::SrcOver,
-            offset: (i32::from(pixels.x), i32::from(pixels.y)),
-            ..RasterizerSettings::default()
-        };
-        context.render_with(&mut self.picture, &mut self.resources, settings);
+        canvas.finish(&mut self.picture);
         pixels
     }
 }
@@ -464,21 +442,24 @@ mod tests {
         let allowed = PixelArea::around(area(part, view).unwrap(), scale, height_of(view));
         let width = length(WIDTH, scale) + 2 * ROOM;
         let height = length(height_of(view), scale) + 2 * ROOM;
-        let mut context = RenderContext::new(width, height);
-        let mut resources = Resources::new();
-        let mut picture = Pixmap::new(width, height);
-        let fonts = Fonts::new();
+        let mut picture = Picture::new(width, height);
+        let whole = PixelArea {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        };
         let origin = Vec2::new(-f64::from(ROOM), -f64::from(ROOM));
-        let mut canvas = Canvas::new(&mut context, &mut resources, &fonts, scale, origin);
+        let (mut tools, fonts) = (Tools::default(), Fonts::new());
+        let mut canvas = Canvas::new(whole, &mut tools, &fonts, scale, origin);
         draw_part(&mut canvas, view, part);
-        context.flush();
-        context.render(&mut picture, &mut resources);
+        canvas.finish(&mut picture);
 
         let across = allowed.x + ROOM..allowed.x + ROOM + allowed.width;
         let down = allowed.y + ROOM..allowed.y + ROOM + allowed.height;
         let mut marks = 0;
-        for (i, pixel) in picture.data().iter().enumerate() {
-            if pixel.a > 0 {
+        for (i, pixel) in picture.pixels.as_chunks::<4>().0.iter().enumerate() {
+            if pixel[3] > 0 {
                 let x = (i % usize::from(width)) as u16;
                 let y = (i / usize::from(width)) as u16;
                 marks += 1;
