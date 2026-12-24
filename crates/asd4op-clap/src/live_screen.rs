@@ -6,18 +6,23 @@ use crate::params::{Params, position};
 use crate::preset_browser::PresetBrowser;
 use crate::preset_library::PresetLibrary;
 use crate::selection::Remembered;
-use crate::settings::SettingsFile;
+use crate::settings::{Settings, SettingsFile};
 use crate::system_opener::{Opening, Progress, SystemOpener};
 use asd4op_ui::{
-    Controls, DOWNLOADS, Edit, HEIGHT, Input, PixelArea, Point, Redraw, Screen, View, WIDTH,
+    Controls, DOWNLOADS, Edit, HEIGHT, Input, KEYBOARD_HEIGHT, PixelArea, Point, Redraw, Screen,
+    View, WIDTH,
 };
 use std::ffi::OsStr;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Around the picture, in a window of another shape. The top byte is opacity: on X11 baseview
 /// opens windows with an alpha channel, and at zero the host's window would show through.
 const BACKGROUND: u32 = 0xFF19_1816;
+
+/// How long the window may take to get its new size when the keyboard is shown or hidden. Without a
+/// new size by then, the screen makes do with the old one.
+const PATIENCE: Duration = Duration::from_millis(200);
 
 pub struct LiveScreen {
     params: Arc<Params>,
@@ -35,6 +40,10 @@ pub struct LiveScreen {
     /// The user did something, or a project was loaded, since the picture was last brought up
     /// to date.
     used: bool,
+    /// The keyboard is about to be shown or hidden, with the time this was first noticed. Until the
+    /// window has its new size, the screen stays as it is: it would only be there for a moment in
+    /// the wrong one.
+    changing: Option<(bool, Option<Instant>)>,
 }
 
 struct Picture {
@@ -54,9 +63,14 @@ struct Shown {
 impl Picture {
     /// The largest that fits into the window, in its middle. The host decides how large the
     /// window is, and may choose a size that asd.4op did not offer.
-    fn filling((width, height): (u16, u16)) -> Self {
-        let scale = (f64::from(width) / WIDTH).min(f64::from(height) / HEIGHT);
-        let screen = Screen::new(scale);
+    fn filling((width, height): (u16, u16), keyboard: bool) -> Self {
+        let screen_height = HEIGHT + if keyboard { KEYBOARD_HEIGHT } else { 0.0 };
+        let scale = (f64::from(width) / WIDTH).min(f64::from(height) / screen_height);
+        let screen = if keyboard {
+            Screen::with_keyboard(scale)
+        } else {
+            Screen::new(scale)
+        };
         let corner = (
             width.saturating_sub(screen.width()) / 2,
             height.saturating_sub(screen.height()) / 2,
@@ -77,7 +91,14 @@ impl LiveScreen {
         settings: SettingsFile,
         presets: impl Into<PresetLibrary>,
     ) -> Self {
-        let mut controls = Controls::new(settings.load().accent);
+        let Settings {
+            accent, keyboard, ..
+        } = settings.load();
+        let mut controls = Controls::new(accent);
+        controls.show_keyboard(keyboard);
+        if keyboard {
+            params.keyboard.open();
+        }
         let remembered = params.selection.get();
         controls.select(remembered.selection);
         let presets = PresetBrowser::new(Arc::clone(&params), presets.into(), &mut controls);
@@ -92,6 +113,7 @@ impl LiveScreen {
             window: (0, 0),
             picture: None,
             used: false,
+            changing: None,
         }
     }
 
@@ -104,8 +126,28 @@ impl LiveScreen {
     pub fn resize(&mut self, width: u16, height: u16) {
         if self.window != (width, height) {
             self.window = (width, height);
-            self.picture = (width > 0 && height > 0).then(|| Picture::filling((width, height)));
+            match self.changing.take() {
+                Some((shown, _)) => self.show_keyboard(shown),
+                None => self.fill_window(),
+            }
         }
+    }
+
+    fn fill_window(&mut self) {
+        let (width, height) = self.window;
+        let keyboard = self.controls.shows_keyboard();
+        self.picture =
+            (width > 0 && height > 0).then(|| Picture::filling((width, height), keyboard));
+    }
+
+    fn show_keyboard(&mut self, shown: bool) {
+        self.controls.show_keyboard(shown);
+        if shown {
+            self.params.keyboard.open();
+        } else {
+            self.params.keyboard.close();
+        }
+        self.fill_window();
     }
 
     /// The place on the screen, in its logical pixels, that a pixel of the window shows.
@@ -138,6 +180,14 @@ impl LiveScreen {
                     }
                 }
             });
+        }
+        for play in response.played {
+            params.keyboard.play(play);
+        }
+        if let Some(shown) = response.keyboard {
+            self.settings.save_keyboard(shown);
+            params.keyboard.ask_for_room(shown);
+            self.changing = Some((shown, None));
         }
         if let Some(accent) = response.accent {
             self.settings.save_accent(accent);
@@ -204,9 +254,16 @@ impl LiveScreen {
         self.controls.is_typing(&|id| self.params.get(id))
     }
 
-    /// To be called often: ends a turn of the wheel once it is over, and sees whether the browser
-    /// has opened.
+    /// To be called often: ends a turn of the wheel once it is over, and the wait for a window of
+    /// another size, and sees whether the browser has opened.
     pub fn pass_time(&mut self, now: Instant) {
+        if let Some((shown, since)) = &mut self.changing {
+            let (shown, since) = (*shown, *since.get_or_insert(now));
+            if now.saturating_duration_since(since) >= PATIENCE {
+                self.changing = None;
+                self.show_keyboard(shown);
+            }
+        }
         self.follow_opening(now);
         if self.controls.wheel_turns() {
             self.handle(Input::TimePassed { now });
@@ -220,6 +277,10 @@ impl LiveScreen {
         let Some(picture) = &mut self.picture else {
             return Vec::new();
         };
+        if self.controls.shows_keyboard() && self.controls.show_played(self.params.keyboard.look())
+        {
+            self.used = true;
+        }
         let drawn = self.params.all_drawn();
         if let Some(shown) = &picture.shown
             && !self.used

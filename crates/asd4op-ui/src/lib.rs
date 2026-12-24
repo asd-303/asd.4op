@@ -23,6 +23,7 @@ mod presets;
 mod range;
 mod save_panel;
 mod screen;
+mod screen_keyboard;
 mod sheet;
 mod strip;
 mod switch;
@@ -37,7 +38,7 @@ mod wave;
 
 pub use controls::Controls;
 pub use input::{Button, Edit, Input, Key, Modifiers, Redraw, Response};
-pub use layout::{HEIGHT, Part, WIDTH, area};
+pub use layout::{HEIGHT, KEYBOARD_HEIGHT, Part, WIDTH, area};
 pub use page::{Page, step_bars};
 pub use presets::{
     Deletion, PresetField, PresetProblem, PresetRequest, PresetSheet, PresetView, SavePanel,
@@ -45,6 +46,7 @@ pub use presets::{
 };
 pub use range::PointedKnob;
 pub use screen::{PixelArea, Screen};
+pub use screen_keyboard::{KeyboardView, Play, Played};
 pub use theme::Accent;
 pub use vello_cpu::kurbo::{Point, Rect, Vec2};
 pub use version_line::DOWNLOADS;

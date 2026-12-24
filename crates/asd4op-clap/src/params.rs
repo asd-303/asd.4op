@@ -8,6 +8,7 @@ use crate::drawn_levels::{self, AllLevels};
 use crate::edits::EditableValue;
 use crate::preset_name::SharedPresetName;
 use crate::replacements::Replacements;
+use crate::screen_keyboard::SharedKeyboard;
 use crate::selection::SharedSelection;
 pub use asd4op_engine::params::*;
 use asd4op_engine::{DrawnWaves, Patch};
@@ -38,6 +39,8 @@ pub struct Params {
     pub(crate) selection: SharedSelection,
     /// Shared like the selection, and no parameter either.
     pub(crate) preset: SharedPresetName,
+    /// What is played on the screen. No part of the project.
+    pub(crate) keyboard: SharedKeyboard,
     replacements: Replacements,
     /// The levels of the drawn waves, which are part of the sound but no parameters: a host
     /// could not show or automate 256 levels in a useful way.
@@ -65,6 +68,7 @@ impl Params {
                 .collect(),
             selection: SharedSelection::default(),
             preset: SharedPresetName::default(),
+            keyboard: SharedKeyboard::default(),
             replacements: Replacements::default(),
             drawn: Arc::default(),
             drawing_unreported: AtomicBool::new(false),

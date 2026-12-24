@@ -18,6 +18,7 @@ pub mod preset_library;
 mod preset_name;
 mod project_parts;
 mod replacements;
+mod screen_keyboard;
 mod selection;
 pub mod settings;
 pub mod system_opener;
@@ -44,6 +45,7 @@ use gui::Gui;
 use params::{Params, format_value, parse_value};
 use preset_folder::PresetFolder;
 use preset_library::PresetLibrary;
+use screen_keyboard::Players;
 use settings::SettingsFile;
 use std::ffi::CStr;
 use std::fmt::Write as _;
@@ -141,6 +143,7 @@ impl<'a> PluginMainThread<'a, SynthShared> for SynthMain<'a> {}
 
 pub struct SynthAudio<'a> {
     engine: Engine,
+    players: Players,
     shared: &'a SynthShared,
 }
 
@@ -152,6 +155,7 @@ impl<'a> PluginAudioProcessor<'a, SynthShared, SynthMain<'a>> for SynthAudio<'a>
         audio_config: PluginAudioConfiguration,
     ) -> Result<Self, PluginError> {
         Ok(Self {
+            players: Players::new(&shared.params.keyboard),
             engine: Engine::with_drawn_waves(
                 audio_config.sample_rate as f32,
                 Arc::clone(shared.params.drawn_waves()),
@@ -178,6 +182,7 @@ impl<'a> PluginAudioProcessor<'a, SynthShared, SynthMain<'a>> for SynthAudio<'a>
         // between blocks starts on the new patch, not the previous one.
         self.follow_params();
         self.engine.set_transport(&transport(process.transport));
+        (self.players).play_screen(&self.shared.params.keyboard, &mut self.engine);
         {
             let (mut first, mut rest) = channels.split_at_mut(1);
             let left = first
@@ -212,15 +217,22 @@ impl<'a> PluginAudioProcessor<'a, SynthShared, SynthMain<'a>> for SynthAudio<'a>
         let last_frame = audio.frames_count().saturating_sub(1);
         self.shared.params.report_edits(last_frame, events.output);
 
-        Ok(if self.engine.active_voices() > 0 {
+        // A key on the screen may be pressed at any time, and has to sound at once.
+        let may_play = self.shared.params.keyboard.is_open();
+        Ok(if may_play || self.engine.active_voices() > 0 {
             ProcessStatus::Continue
         } else {
             ProcessStatus::Sleep
         })
     }
 
+    fn start_processing(&mut self) -> Result<(), PluginError> {
+        self.players.begin(&self.shared.params.keyboard);
+        Ok(())
+    }
+
     fn stop_processing(&mut self) {
-        self.engine.reset();
+        (self.players).silence(&self.shared.params.keyboard, &mut self.engine);
     }
 }
 
@@ -233,21 +245,23 @@ impl SynthAudio<'_> {
     }
 
     fn handle_event(&mut self, event: &UnknownEvent) {
+        let (engine, players) = (&mut self.engine, &mut self.players);
+        let keyboard = &self.shared.params.keyboard;
         match event.as_core_event() {
             Some(CoreEventSpace::NoteOn(e)) => {
                 if let Match::Specific(key) = e.key() {
-                    self.engine.note_on(key as u8, e.velocity() as f32);
+                    players.press(key as u8, e.velocity() as f32, keyboard, engine);
                 }
             }
             Some(CoreEventSpace::NoteOff(e)) => match e.key() {
-                Match::Specific(key) => self.engine.note_off(key as u8),
-                Match::All => self.engine.release_all(),
+                Match::Specific(key) => players.release(key as u8, keyboard, engine),
+                Match::All => players.release_all(keyboard, engine),
             },
-            Some(CoreEventSpace::NoteChoke(_)) => self.engine.reset(),
+            Some(CoreEventSpace::NoteChoke(_)) => players.silence(keyboard, engine),
             Some(CoreEventSpace::NoteExpression(e)) => self.handle_expression(e),
             Some(CoreEventSpace::Midi(e)) => self.handle_midi(e.data()),
             Some(CoreEventSpace::Transport(e)) => {
-                self.engine.set_transport(&transport(Some(e)));
+                engine.set_transport(&transport(Some(e)));
             }
             Some(CoreEventSpace::ParamValue(e)) => {
                 if let Some(id) = e.param_id() {
@@ -271,18 +285,20 @@ impl SynthAudio<'_> {
     }
 
     fn handle_midi(&mut self, [status, d1, d2]: [u8; 3]) {
+        let (engine, players) = (&mut self.engine, &mut self.players);
+        let keyboard = &self.shared.params.keyboard;
         let share = |value: u8| f32::from(value) / 127.0;
         match (status & 0xF0, d1, d2) {
-            (0x90, key, vel) if vel > 0 => self.engine.note_on(key, vel as f32 / 127.0),
-            (0x80, key, _) | (0x90, key, 0) => self.engine.note_off(key),
-            (0xA0, key, pressure) => self.engine.key_aftertouch(key, share(pressure)),
-            (0xD0, pressure, _) => self.engine.aftertouch(share(pressure)),
-            (0xE0, low, high) => self.engine.bend(bend(low, high)),
-            (0xB0, 1, position) => self.engine.mod_wheel(share(position)),
+            (0x90, key, vel) if vel > 0 => players.press(key, share(vel), keyboard, engine),
+            (0x80, key, _) | (0x90, key, 0) => players.release(key, keyboard, engine),
+            (0xA0, key, pressure) => engine.key_aftertouch(key, share(pressure)),
+            (0xD0, pressure, _) => engine.aftertouch(share(pressure)),
+            (0xE0, low, high) => players.bend(bend(low, high), keyboard, engine),
+            (0xB0, 1, position) => players.mod_wheel(share(position), keyboard, engine),
             // All sound off / all notes off.
-            (0xB0, 120, _) => self.engine.reset(),
-            (0xB0, 123, _) => self.engine.release_all(),
-            (0xB0, 121, _) => self.engine.reset_controllers(),
+            (0xB0, 120, _) => players.silence(keyboard, engine),
+            (0xB0, 123, _) => players.release_all(keyboard, engine),
+            (0xB0, 121, _) => players.reset_wheels(keyboard, engine),
             _ => {}
         }
     }

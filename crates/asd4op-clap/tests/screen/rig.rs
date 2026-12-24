@@ -135,6 +135,22 @@ impl Host {
         (left, outbox.0)
     }
 
+    /// The host stops playing for a while.
+    pub fn pause(&mut self) {
+        self.processor.ensure_processing_stopped();
+    }
+
+    pub fn resume(&mut self) {
+        self.processor.ensure_processing_started().unwrap();
+    }
+
+    /// The host closes the window, also one whose screen is a test's own.
+    pub fn close_window(&mut self) {
+        let handle = self.plugin.plugin_handle();
+        let gui: PluginGui = handle.get_extension().unwrap();
+        gui.destroy(&handle);
+    }
+
     pub fn handle(&mut self) -> PluginMainThreadHandle<'_> {
         self.plugin.plugin_handle()
     }

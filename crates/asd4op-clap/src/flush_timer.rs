@@ -1,7 +1,8 @@
 //! While the host processes audio, `process` reports edits by itself. When it does not, the
 //! plugin has to ask for a flush, and the window's thread cannot call the host. So while the
 //! window exists the host runs a timer, and its callback on the main thread asks. It also tells
-//! the host when the user has changed drawn levels, which are no parameters.
+//! the host when the user has changed drawn levels, which are no parameters, and gives the window the
+//! size that the keyboard needs.
 
 use crate::SynthMain;
 use clack_extensions::params::HostParams;
@@ -66,5 +67,6 @@ impl PluginTimerImpl for SynthMain<'_> {
     fn on_timer(&self, _timer_id: TimerId) {
         self.request_flush_of_edits();
         self.report_drawing();
+        self.follow_keyboard();
     }
 }

@@ -25,3 +25,8 @@ x11rb = { version = "0.13.2", default-features = false }
 [dev-dependencies]
 clack-host = { version = "0.2.0", features = ["clack-plugin"] }
 clack-extensions = { version = "0.2.0", features = ["audio-ports", "gui", "note-ports", "params", "state", "timer", "clack-plugin", "clack-host"] }
+
+# For the test of the audio thread, which watches a program.
+[[example]]
+name = "played_on_screen"
+path = "tests/support/played_on_screen.rs"

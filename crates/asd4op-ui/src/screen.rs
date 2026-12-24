@@ -1,16 +1,20 @@
 //! The picture of the screen, and drawing all of it or one part.
 
 use crate::canvas::Canvas;
-use crate::layout::{DIVIDER_Y, HEIGHT, Part, WIDTH, area, display_panel, has_upper_row, parts};
+use crate::layout::{
+    DIVIDER_Y, HEIGHT, KEYBOARD_HEIGHT, Part, WIDTH, area, display_panel, has_upper_row, parts,
+};
 use crate::text::Fonts;
 use crate::theme::{BACKGROUND, LINE};
 use crate::view::{Display, View};
-use crate::{envelope, graph, knob, preset_sheet, save_panel, strip, target_sheet, wave};
+use crate::{
+    envelope, graph, knob, preset_sheet, save_panel, screen_keyboard, strip, target_sheet, wave,
+};
 use vello_cpu::kurbo::{Rect, Vec2};
 use vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
 
 /// Scales outside this range are clamped into it. The upper end keeps a picture under
-/// 140 MB; both are far from any size that is of use.
+/// 160 MB; both are far from any size that is of use.
 const SCALES: std::ops::RangeInclusive<f64> = 0.25..=8.0;
 
 /// A rectangle of the picture, in its pixels.
@@ -23,15 +27,15 @@ pub struct PixelArea {
 }
 
 impl PixelArea {
-    /// The pixels that `area` touches, at `scale`.
-    fn around(area: Rect, scale: f64) -> Self {
+    /// The pixels that `area` touches, at `scale`, on a screen of a logical `height`.
+    fn around(area: Rect, scale: f64, height: f64) -> Self {
         let pixels = area.scale_from_origin(scale).expand();
         let (x, y) = (pixels.x0 as u16, pixels.y0 as u16);
         Self {
             x,
             y,
             width: (pixels.x1 as u16).min(length(WIDTH, scale)) - x,
-            height: (pixels.y1 as u16).min(length(HEIGHT, scale)) - y,
+            height: (pixels.y1 as u16).min(length(height, scale)) - y,
         }
     }
 }
@@ -42,6 +46,8 @@ fn length(logical: f64, scale: f64) -> u16 {
 
 pub struct Screen {
     scale: f64,
+    /// In logical pixels.
+    height: f64,
     fonts: Fonts,
     resources: Resources,
     picture: Pixmap,
@@ -50,15 +56,25 @@ pub struct Screen {
 }
 
 impl Screen {
-    /// A blank screen. `scale` 1.0 is 960 by 560 pixels.
+    /// A blank screen without the keyboard. `scale` 1.0 is 960 by 560 pixels.
     pub fn new(scale: f64) -> Self {
+        Self::of_height(scale, HEIGHT)
+    }
+
+    /// A blank screen with room for the keyboard: 960 by 640 pixels at `scale` 1.0.
+    pub fn with_keyboard(scale: f64) -> Self {
+        Self::of_height(scale, HEIGHT + KEYBOARD_HEIGHT)
+    }
+
+    fn of_height(scale: f64, height: f64) -> Self {
         let scale = if scale.is_nan() { 1.0 } else { scale };
         let scale = scale.clamp(*SCALES.start(), *SCALES.end());
         Self {
             scale,
+            height,
             fonts: Fonts::new(),
             resources: Resources::new(),
-            picture: Pixmap::new(length(WIDTH, scale), length(HEIGHT, scale)),
+            picture: Pixmap::new(length(WIDTH, scale), length(height, scale)),
             contexts: Vec::new(),
         }
     }
@@ -79,7 +95,7 @@ impl Screen {
 
     /// Draws everything.
     pub fn draw(&mut self, view: &View) {
-        self.draw_area(view, Rect::new(0.0, 0.0, WIDTH, HEIGHT));
+        self.draw_area(view, Rect::new(0.0, 0.0, WIDTH, self.height));
     }
 
     /// Draws one part again and leaves the rest of the picture as it is. Returns the pixels
@@ -94,7 +110,7 @@ impl Screen {
     }
 
     fn draw_area(&mut self, view: &View, area: Rect) -> PixelArea {
-        let pixels = PixelArea::around(area, self.scale);
+        let pixels = PixelArea::around(area, self.scale, self.height);
         let size = (pixels.width, pixels.height);
         let known = self
             .contexts
@@ -109,7 +125,7 @@ impl Screen {
         let origin = Vec2::new(f64::from(pixels.x), f64::from(pixels.y));
         let resources = &mut self.resources;
         let mut canvas = Canvas::new(context, resources, &self.fonts, self.scale, origin);
-        canvas.fill_rect(Rect::new(0.0, 0.0, WIDTH, HEIGHT), BACKGROUND);
+        canvas.fill_rect(Rect::new(0.0, 0.0, WIDTH, self.height), BACKGROUND);
         if has_upper_row(view) {
             let panel = display_panel(view);
             canvas.horizontal(panel.x0, panel.x1, DIVIDER_Y, 1.0, LINE);
@@ -152,6 +168,7 @@ fn draw_part(canvas: &mut Canvas, view: &View, part: Part) {
                 save_panel::draw_save_panel(canvas, view, panel);
             }
         }
+        Part::Keyboard => screen_keyboard::draw(canvas, view),
         Part::Strip => strip::draw_strip(canvas, view),
     }
 }
@@ -161,6 +178,7 @@ mod tests {
     use super::*;
     use crate::Page;
     use crate::range::PointedKnob;
+    use crate::screen_keyboard::{KeyboardView, Played};
     use crate::view::{Copying, Knob, Readout, Readouts, Typing};
     use crate::{Accent, Deletion, PresetField, PresetSheet, PresetView, Rect, SavePanel};
     use asd4op_engine::params::matrix_amount;
@@ -223,6 +241,7 @@ mod tests {
             readouts: Readouts::default(),
             presets: PresetView::default(),
             filter_envelope: false,
+            keyboard: None,
         };
         for knob in all_knobs() {
             view.readouts[knob] = Readout {
@@ -414,15 +433,35 @@ mod tests {
             ..pitch.patch.pitch_envelope
         };
         views.extend([looping, filter, pitch]);
+        // The keyboard with every key down, and the wheels at both ends.
+        for (lowest, end) in [(0, -1.0), (36, 0.0), (72, 1.0)] {
+            let mut playing = view(Display::Envelope, 1, false);
+            playing.keyboard = Some(KeyboardView {
+                lowest,
+                played: Played {
+                    keys: u128::MAX,
+                    bend: end,
+                    mod_wheel: end.max(0.0),
+                },
+            });
+            views.push(playing);
+        }
         views
+    }
+
+    fn height_of(view: &View) -> f64 {
+        match view.keyboard {
+            Some(_) => HEIGHT + KEYBOARD_HEIGHT,
+            None => HEIGHT,
+        }
     }
 
     /// Draws one part alone, with room around the screen, and checks where it left marks.
     fn assert_stays_inside(view: &View, part: Part, scale: f64) {
         const ROOM: u16 = 50;
-        let allowed = PixelArea::around(area(part, view).unwrap(), scale);
+        let allowed = PixelArea::around(area(part, view).unwrap(), scale, height_of(view));
         let width = length(WIDTH, scale) + 2 * ROOM;
-        let height = length(HEIGHT, scale) + 2 * ROOM;
+        let height = length(height_of(view), scale) + 2 * ROOM;
         let mut context = RenderContext::new(width, height);
         let mut resources = Resources::new();
         let mut picture = Pixmap::new(width, height);
@@ -490,12 +529,13 @@ mod tests {
             for scale in [0.25, 0.5, 1.0, 1.25, 1.37, 1.5, 2.0, 3.0, 8.0] {
                 let areas: Vec<(Part, Rect)> = parts(&view)
                     .map(|part| {
-                        let pixels = PixelArea::around(area(part, &view).unwrap(), scale);
+                        let part_area = area(part, &view).unwrap();
+                        let pixels = PixelArea::around(part_area, scale, height_of(&view));
                         let (x, y) = (f64::from(pixels.x), f64::from(pixels.y));
                         let (right, bottom) =
                             (x + f64::from(pixels.width), y + f64::from(pixels.height));
                         assert!(right <= f64::from(length(WIDTH, scale)));
-                        assert!(bottom <= f64::from(length(HEIGHT, scale)));
+                        assert!(bottom <= f64::from(length(height_of(&view), scale)));
                         (part, Rect::new(x, y, right, bottom))
                     })
                     .collect();

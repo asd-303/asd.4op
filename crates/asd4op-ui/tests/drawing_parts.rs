@@ -9,7 +9,10 @@ use asd4op_ui::{Accent, Display, Knob, Page, Part, PixelArea, Screen, View};
 const SCALES: [f64; 4] = [1.0, 1.37, 1.5, 2.0];
 
 fn drawn(view: &View, scale: f64) -> Screen {
-    let mut screen = Screen::new(scale);
+    let mut screen = match view.keyboard {
+        Some(_) => Screen::with_keyboard(scale),
+        None => Screen::new(scale),
+    };
     screen.draw(view);
     screen
 }
@@ -68,6 +71,18 @@ fn a_volume_drag_needs_only_its_knob() {
     let mut after = before.clone();
     after.readouts[Knob::VOLUME].position = 0.1;
     assert_parts_are_enough(&before, &after, &[Part::Knob(Knob::VOLUME)]);
+}
+
+#[test]
+fn what_is_played_needs_only_the_keyboard() {
+    let (before, after) = (views::keyboard(), views::keyboard_played());
+    let played = |view: &View| View {
+        keyboard: view.keyboard,
+        ..after.clone()
+    };
+    for (from, to) in [(&before, &after), (&after, &before)] {
+        assert_parts_are_enough(&played(from), &played(to), &[Part::Keyboard]);
+    }
 }
 
 #[test]
@@ -153,6 +168,7 @@ fn drawing_every_part_again_changes_nothing() {
                 Part::Sections,
                 Part::Display,
                 Part::SavePanel,
+                Part::Keyboard,
                 Part::Strip,
             ];
             for part in parts.into_iter().chain(knobs.map(Part::Knob)) {

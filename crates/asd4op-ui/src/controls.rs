@@ -13,7 +13,10 @@ use crate::preset_sheet;
 use crate::presets::{PresetProblem, PresetRequest, Presets, SavedSound};
 use crate::range::{End, PointedKnob, Pull, end_at, ends};
 use crate::save_panel;
-use crate::strip::{COLOURS, LOGO, PresetButton, colour_at, page_at, preset_button_at};
+use crate::screen_keyboard::{KeyboardPart, Play, Played, ScreenKeyboard, Wheel};
+use crate::strip::{
+    COLOURS, KEYBOARD_BUTTON, LOGO, PresetButton, colour_at, page_at, preset_button_at,
+};
 use crate::switch;
 use crate::target_sheet::target_at;
 use crate::text::Fonts;
@@ -89,6 +92,11 @@ pub struct Controls {
     /// The last press on a bar, to tell a double-click.
     bar_pressed: Option<BarPress>,
     bar_typing: Option<BarTyping>,
+    keyboard: ScreenKeyboard,
+    /// What the input just handled plays.
+    plays: Vec<Play>,
+    /// The input just handled asks for the keyboard, or for the room it takes.
+    wants_keyboard: Option<bool>,
 }
 
 /// Something that a double-click has a meaning for, apart from the bars of a drawn wave. An operator
@@ -103,6 +111,8 @@ enum Spot {
     End(Knob, Mover),
     /// The bar of one of the LFO's steps.
     Step(usize),
+    /// The modulation wheel beside the keyboard.
+    ModWheel,
     /// The link to the downloads.
     Downloads,
 }
@@ -386,6 +396,9 @@ impl Controls {
             step_drawing: None,
             bar_pressed: None,
             bar_typing: None,
+            keyboard: ScreenKeyboard::default(),
+            plays: Vec::new(),
+            wants_keyboard: None,
         }
     }
 
@@ -496,6 +509,22 @@ impl Controls {
         self.drawn = drawn;
     }
 
+    /// Shows the keyboard along the bottom, or hides it. Whatever is held there is let go of: the
+    /// caller does the same with what it passed on.
+    pub fn show_keyboard(&mut self, shown: bool) {
+        self.keyboard.show(shown);
+    }
+
+    pub fn shows_keyboard(&self) -> bool {
+        self.keyboard.is_shown()
+    }
+
+    /// What is played now, by the screen and by the host. Returns whether the screen looks
+    /// different with it.
+    pub fn show_played(&mut self, played: Played) -> bool {
+        self.keyboard.set_played(played)
+    }
+
     /// The presets there are, in the order to show them.
     pub fn list_presets(&mut self, names: Vec<String>) {
         self.presets.list(names);
@@ -553,6 +582,7 @@ impl Controls {
             readouts: Readouts::default(),
             presets: self.presets.view(self.shows_presets(), values, &self.drawn),
             filter_envelope: self.filter_envelope,
+            keyboard: self.keyboard.view(),
         };
         view.bar = self.pointed_bar(&view);
         view.step = self.pointed_step(&view);
@@ -895,7 +925,15 @@ impl Controls {
                 true
             }
             Input::Move { at, modifiers } if at.is_finite() => {
-                self.pointer = Some(at);
+                let play = self.keyboard.move_to(at, modifiers.shift);
+                self.plays.extend(play);
+                let is_away = |press: SpotPress| at.distance(press.at) > CLICK_REACH;
+                if self.keyboard.is_held() && self.pressed.is_some_and(is_away) {
+                    // A drag is not the first click of two.
+                    self.pressed = None;
+                }
+                // While it plays, it points at nothing else.
+                self.pointer = (!self.keyboard.is_held()).then_some(at);
                 if let Some(drag) = &mut self.drag {
                     drag.move_to(at, modifiers.shift, &mut edits);
                 }
@@ -904,7 +942,10 @@ impl Controls {
                 if let Some(press) = &mut self.alt_press {
                     press.move_to(at);
                 }
-                self.drag.is_some() || self.draws() || self.alt_press.is_some()
+                self.drag.is_some()
+                    || self.draws()
+                    || self.alt_press.is_some()
+                    || self.keyboard.is_held()
             }
             Input::Release {
                 button: Button::Left,
@@ -929,11 +970,17 @@ impl Controls {
                 time,
             } if at.is_finite() && steps.is_finite() => {
                 self.end_rested_turn(time, &mut edits);
+                if !self.presets.is_saving()
+                    && self.keyboard.part_at(at) == Some(KeyboardPart::Wheel(Wheel::Mod))
+                {
+                    let play = self.keyboard.scroll(steps, modifiers.shift);
+                    self.plays.extend(play);
+                }
                 let param = self.under_wheel(at, &before);
                 if let Some(param) = param {
                     self.scroll(param, steps, modifiers.shift, time, values, &mut edits);
                 }
-                param.is_some()
+                param.is_some() || !self.plays.is_empty()
             }
             Input::Press { .. }
             | Input::Move { .. }
@@ -954,6 +1001,7 @@ impl Controls {
             }
             Input::PointerLeft => {
                 self.pointer = None;
+                self.plays.extend(self.keyboard.leave());
                 false
             }
         };
@@ -971,6 +1019,8 @@ impl Controls {
             preset: self.request.take(),
             drawn: self.new_drawn.take(),
             drawing_done: std::mem::take(&mut self.drawing_done),
+            played: std::mem::take(&mut self.plays),
+            keyboard: self.wants_keyboard.take(),
             opens_downloads: std::mem::take(&mut self.opens_downloads),
             redraw: Redraw::between(&before, &after),
             used,
@@ -979,6 +1029,10 @@ impl Controls {
 
     /// Lets go of what is held. Returns whether something was.
     fn release(&mut self, edits: &mut Vec<Edit>) -> bool {
+        if self.keyboard.is_held() {
+            self.plays.extend(self.keyboard.release());
+            return true;
+        }
         // Where the pointer let go of it is not known, so nothing is copied or switched.
         if self.alt_press.take().is_some() {
             return true;
@@ -1171,7 +1225,11 @@ impl Controls {
             return;
         }
 
-        if let Some(button) = preset_button_at(at, view, &self.fonts) {
+        if let Some(part) = self.keyboard.part_at(at) {
+            self.press_keyboard(press, part);
+        } else if KEYBOARD_BUTTON.contains(at) {
+            self.wants_keyboard = Some(!self.keyboard.is_shown());
+        } else if let Some(button) = preset_button_at(at, view, &self.fonts) {
             self.press_preset_button(button);
         } else if let Some(knob) = knob
             && let Some(end) = end_at(at, view, knob)
@@ -1240,6 +1298,16 @@ impl Controls {
         } else {
             self.press_display(press, was_searching, view, values, edits);
         }
+    }
+
+    fn press_keyboard(&mut self, press: Press, part: KeyboardPart) {
+        let is_wheel = part == KeyboardPart::Wheel(Wheel::Mod);
+        let play = if is_wheel && self.is_double_click(press, Spot::ModWheel) {
+            Some(self.keyboard.reset_mod_wheel())
+        } else {
+            self.keyboard.press(part, press.at)
+        };
+        self.plays.extend(play);
     }
 
     /// A press on the end of what a source does to a knob: takes hold of it, or as the second of
