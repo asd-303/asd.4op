@@ -47,6 +47,21 @@ fn the_constants_name_the_parameters_they_say() {
 }
 
 #[test]
+fn the_parameters_of_an_operator_are_all_there_and_in_the_same_order() {
+    let setting = |id: usize| param(id).name.split_once(' ').unwrap().1;
+    let first: Vec<&str> = operator_params(0).map(setting).collect();
+    for (x, letter) in ["A", "B", "C", "D"].into_iter().enumerate() {
+        let settings: Vec<&str> = operator_params(x).map(setting).collect();
+        assert_eq!(settings, first);
+        let mut ids: Vec<usize> = operator_params(x).collect();
+        ids.sort_unstable();
+        let module = format!("Operator {letter}");
+        let own = PARAMS.iter().filter(|def| def.module == module);
+        assert_eq!(ids, own.map(|def| def.id).collect::<Vec<_>>());
+    }
+}
+
+#[test]
 fn the_pitch_envelope_keeps_its_parameters() {
     let expected = [
         (100, "Pitch On", (0.0, 1.0, 1.0), Kind::Switch),

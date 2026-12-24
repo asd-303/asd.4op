@@ -10,6 +10,7 @@ mod drawn;
 pub mod env;
 mod filter;
 mod global;
+pub mod heard;
 mod lfo;
 mod matrix;
 mod modulation;
