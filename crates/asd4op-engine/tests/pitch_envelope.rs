@@ -3,7 +3,7 @@
 use asd4op_engine::env::EnvParams;
 use asd4op_engine::params::*;
 use asd4op_engine::{
-    Engine, MatrixSource, NUM_OPS, Patch, PitchEnvelope, Source, Tap, Target, key_to_hz,
+    Engine, MatrixSource, NUM_OPS, Patch, PitchEnvelope, Rules, Source, Tap, Target, key_to_hz,
 };
 use std::f64::consts::TAU;
 
@@ -312,10 +312,15 @@ fn stays_finite_at_the_ends_of_every_setting() {
 /// Notes in blocks of odd sizes: held, let go in the fall, pressed again, and their ends.
 fn performance(changes: &[(usize, f64)]) -> Vec<f32> {
     let mut engine = Engine::new(SR);
-    engine.set_patch(&patch(|id| {
+    let old = patch(|id| {
         let changed = changes.iter().find(|(own, _)| *own == id);
         changed.map_or(param(id).default, |(_, value)| *value)
-    }));
+    });
+    // As in asd.4op 0.1.0 and before.
+    engine.set_patch(&Patch {
+        rules: Rules::FIRST,
+        ..old
+    });
     let mut sound = Vec::new();
     let mut play = |engine: &mut Engine, samples: usize| {
         for start in (0..samples).step_by(333) {

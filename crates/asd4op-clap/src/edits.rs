@@ -5,6 +5,7 @@
 //! heard yet, so nothing here calls the host from the window's thread.
 
 use crate::params::Params;
+use asd4op_engine::Rules;
 use clack_plugin::events::event_types::{
     ParamGestureBeginEvent, ParamGestureEndEvent, ParamValueEvent,
 };
@@ -179,8 +180,8 @@ impl Params {
     /// The user replaces the whole sound: every value that this changes is an edit, of which the
     /// host hears a begin, the value and an end. `values` are in the order of the table and
     /// within the parameters' ranges.
-    pub(crate) fn edit_all(&self, values: &[f64]) {
-        self.replace_all(values, |slot, value| {
+    pub(crate) fn edit_all(&self, values: &[f64], rules: Rules) {
+        self.replace_all(values, rules, |slot, value| {
             slot.update(|state| {
                 if state as u32 == (value as f32).to_bits() {
                     state

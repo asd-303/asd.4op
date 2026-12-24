@@ -9,7 +9,8 @@ use crate::env::EnvParams;
 use crate::filter::{FILTER_HZ_MAX, FILTER_HZ_MIN};
 use crate::wave::{DRAWN_COUNTS, PARTIAL_COUNTS};
 use crate::{
-    FilterType, LfoShape, Looping, OpPatch, Patch, Series, Shape, ShaperCurve, Target, VoiceMode,
+    FilterType, LfoShape, Looping, OpPatch, Patch, Rules, Series, Shape, ShaperCurve, Target,
+    VoiceMode,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,7 +19,8 @@ pub enum Kind {
     Db,
     /// Coarse ratio, stepped 0..=16; 0 means 0.5.
     Coarse,
-    /// Fine ratio in 1/1000ths, added on top of coarse.
+    /// By how many thousandths of itself the coarse ratio is raised: 498 makes x1 to x1.498, and x2
+    /// to x2.996.
     Fine,
     /// 0..=1 shown as a percentage.
     Percent,
@@ -199,7 +201,7 @@ pub fn hz_to_cutoff(hz: f64) -> f64 {
 const CUTOFF_RANGE: (f64, f64) = (FILTER_HZ_MIN as f64, FILTER_HZ_MAX as f64);
 
 /// Decibels to the linear gain.
-fn db_to_gain(db: f64) -> f64 {
+pub fn db_to_gain(db: f64) -> f64 {
     10f64.powf(db / 20.0)
 }
 
@@ -639,7 +641,8 @@ pub fn parse_value(kind: Kind, text: &str) -> Option<f64> {
 }
 
 /// The engine's patch for a set of parameter values, looked up by id. Does not allocate or
-/// lock, so the audio thread may call it.
+/// lock, so the audio thread may call it. It has the rules of a new sound: they are no parameter, so
+/// whoever has another sound sets them.
 pub fn patch(value: impl Fn(usize) -> f64) -> Patch {
     let op = |x: usize| {
         let [coarse, fine, level, env @ ..]: [f64; OP_PARAMS] =
@@ -676,6 +679,7 @@ pub fn patch(value: impl Fn(usize) -> f64) -> Patch {
         playing: playing::playing(&value),
         global: global::global(&value),
         envelope_time: time_factor(value(ENVELOPE_TIME)) as f32,
+        rules: Rules::default(),
     }
 }
 

@@ -3,7 +3,7 @@
 use crate::user::*;
 use asd4op_engine::params::{cutoff_hz, matrix_amount, matrix_target, param};
 use asd4op_engine::reach::{Mover, moved};
-use asd4op_engine::{MatrixSource, ROUTES, Target};
+use asd4op_engine::{MatrixSource, ROUTES, Rules, Target};
 use asd4op_ui::{Edit, Input, Knob, Part, Point, Redraw, Response, Vec2};
 use std::f64::consts::PI;
 
@@ -37,7 +37,7 @@ fn on_arc(user: &User, knob: Knob, position: f64) -> Point {
 
 /// Where an offset leads the filter's frequency, on its dial.
 fn led(offset: f32) -> f64 {
-    moved(id("Filter Frequency"), 0.4, offset)
+    moved(id("Filter Frequency"), 0.4, offset, Rules::NEWEST)
 }
 
 /// Takes hold of what is at one place on the arc and drags it around the knob to another one.
@@ -164,7 +164,7 @@ fn an_end_at_the_limit_keeps_its_amount_until_it_is_pulled_back() {
     let mut user = on_filter();
     user.automate("Filter Frequency", 0.6);
     set(&mut user, WHEEL, Target::FilterFrequency, 1.0);
-    let led = |offset| moved(id("Filter Frequency"), 0.6, offset);
+    let led = |offset| moved(id("Filter Frequency"), 0.6, offset, Rules::NEWEST);
     assert_eq!(led(1.0), 1.0);
     // Down, out of the dial's end.
     pull(&mut user, Knob::FILTER_FREQUENCY, 1.0, 1.15);
@@ -302,4 +302,40 @@ fn the_end_of_steps_is_where_the_highest_one_leads() {
     user.automate("LFO Step 3", 0.0);
     pull(&mut user, Knob::Coarse, coarse(2.0), coarse(8.0));
     assert_eq!(user.value("LFO Amount"), 0.75);
+}
+
+/// The wheel at -50 % halves the height of a new sound, wherever the knob stands, and takes half of
+/// the whole height away from one of asd.4op 0.1.0.
+#[test]
+fn the_volume_reaches_as_far_as_the_rules_of_the_sound_say() {
+    let mut user = User::new();
+    user.automate("Gain", -3.0);
+    set(&mut user, WHEEL, Target::Volume, -0.5);
+    user.click(MAIN);
+    let half = 10f64.powf(-3.0 / 20.0) - 0.5;
+    for (rules, to_db) in [
+        (Rules::NEWEST, -3.0 + 20.0 * 0.5f64.log10()),
+        (Rules::FIRST, 20.0 * half.log10()),
+        (Rules::NEWEST, -3.0 + 20.0 * 0.5f64.log10()),
+    ] {
+        user.automate("Mod Wheel Amount 1", -0.5);
+        let before = user.view();
+        user.controls.show_rules(rules);
+        if before.patch.rules != rules {
+            let redraw = Redraw::between(&before, &user.view());
+            assert_eq!(redraw, Redraw::Parts(vec![Part::Knob(Knob::VOLUME)]));
+        }
+        let place = |db: f64| (db + 48.0) / 48.0;
+        user.move_to(on_arc(&user, Knob::VOLUME, place(to_db)));
+        assert_eq!(pointed(&user), Some(WHEEL), "{rules:?}");
+
+        // Dragged to -12 dB, the end stays under the pointer.
+        pull(&mut user, Knob::VOLUME, place(to_db), place(-12.0));
+        let amount = user.value("Mod Wheel Amount 1") as f32;
+        let led = moved(id("Gain"), -3.0, amount, rules);
+        assert!(
+            (led + 12.0).abs() < 48.0 * (BEGINNING + 2e-3),
+            "{rules:?}: {led}"
+        );
+    }
 }

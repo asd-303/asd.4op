@@ -4,12 +4,12 @@
 use asd4op_engine::env::EnvParams;
 use asd4op_engine::operator::FIXED_HZ_MAX;
 use asd4op_engine::wave::{MAX_PARTIALS, sine_levels, starting_levels};
-use asd4op_engine::{Engine, Levels, OP_A, OP_B, Patch, Series, Shape, Tap, Target, Wave};
+use asd4op_engine::{Engine, Levels, OP_A, OP_B, Patch, Rules, Series, Shape, Tap, Target, Wave};
 use std::f64::consts::PI;
 
 mod spectrum;
 
-use spectrum::spectrum;
+use spectrum::{energy_off_partials, is_off_partials, spectrum, windowed_spectrum};
 
 const HELD: EnvParams = EnvParams {
     attack_s: 0.0,
@@ -180,26 +180,12 @@ fn noise_is_even_across_the_spectrum() {
 /// the first partial. The frequency is not quite in the middle of the bin, since operators take
 /// it as an `f32`, so the sound is windowed and the bins next to each partial are left out.
 fn strongest_outside_partials(sound: &[f32], bin: usize) -> f64 {
-    // Four-term Blackman-Harris: its side lobes are 92 dB down, four bins out.
-    const REACH: usize = 4;
-    let len = sound.len() as f64;
-    let windowed: Vec<f32> = sound
+    let bins = windowed_spectrum(sound);
+    let first = bins[bin];
+    let outside = bins
         .iter()
         .enumerate()
-        .map(|(n, s)| {
-            let x = 2.0 * PI * n as f64 / len;
-            let w =
-                0.35875 - 0.48829 * x.cos() + 0.14128 * (2.0 * x).cos() - 0.01168 * (3.0 * x).cos();
-            (f64::from(*s) * w) as f32
-        })
-        .collect();
-    let bins = spectrum(&windowed);
-    let first = bins[bin];
-    let off_partials = |k: usize| {
-        let from_partial = (k % bin).min(bin - k % bin);
-        from_partial > REACH
-    };
-    let outside = bins.iter().enumerate().filter(|(k, _)| off_partials(*k));
+        .filter(|(k, _)| is_off_partials(*k, bin));
     let strongest = outside.fold(0.0f64, |m, (_, a)| m.max(*a));
     db(strongest / first)
 }
@@ -268,6 +254,147 @@ fn no_partial_reaches_half_the_sample_rate_when_the_pitch_is_moved() {
             }
         }
     }
+}
+
+/// Operator A plays a wave at twice the frequency of `bin`, and B, a sine at `ratio` times that of
+/// `bin`, moves its phase.
+fn moved_by_a_sine(shape: Shape, bin_hz: f64, ratio: f64, level: f32) -> Patch {
+    let mut patch = alone(wave(shape), 2.0 * bin_hz);
+    let b = &mut patch.ops[OP_B];
+    b.fixed = true;
+    b.fixed_hz = (ratio * bin_hz) as f32;
+    b.env = HELD;
+    b.level = level;
+    patch
+}
+
+/// Each partial goes up to as many times faster than the phase as its number says, so a wave
+/// whose phase is moved can have fewer of them than one that only has its pitch.
+#[test]
+fn a_wave_whose_phase_is_moved_does_not_fold() {
+    for rate in [44_100.0, 48_000.0] {
+        let len = len_at(rate);
+        let mut engine = Engine::new(rate);
+        let saw = starting_levels(Shape::Saw);
+        engine.drawn_waves().set_levels(OP_A, &saw);
+        // G sharp 2 at any depth, and a high note that does not fold as a sine.
+        for (key, levels) in [(44, &[0.02, 0.1, 0.35, 1.0][..]), (72, &[0.02, 0.1])] {
+            let bin = odd_bin(key, rate, len);
+            let hz = bin as f64 * f64::from(rate) / len as f64;
+            for shape in [Shape::Saw, Shape::Square, Shape::Triangle, Shape::Drawn] {
+                for level in levels {
+                    for ratio in [1.0, 2.0, 7.0] {
+                        engine.reset();
+                        let patch = moved_by_a_sine(shape, hz, ratio, *level);
+                        let sound = played(&mut engine, &patch, len);
+                        let off = energy_off_partials(&sound, bin);
+                        let name = shape.name();
+                        assert!(
+                            off <= -70.0,
+                            "{name} at {key}, {rate}, by {level} at x{ratio}: {off:.1} dB"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Nothing is taken from the wave that belongs to it: its partials are as loud as at four times the
+/// sample rate, where all of them have room at any time.
+#[test]
+fn a_wave_whose_phase_is_moved_keeps_its_tone() {
+    let len = 16_384;
+    for (bin, harmonics) in [(41, 57), (171, 16), (343, 8)] {
+        for (level, ratio) in [(0.05, 1.0), (0.2, 1.0), (0.1, 3.0)] {
+            let hz = bin as f64 * f64::from(RATE) / len as f64;
+            let mut patch = moved_by_a_sine(Shape::Saw, hz, ratio, level);
+            patch.ops[OP_A].wave.harmonics = harmonics;
+            let heard = |times: usize| {
+                let mut engine = Engine::new(RATE * times as f32);
+                let sound = played(&mut engine, &patch, len * times);
+                let mut bins = windowed_spectrum(&sound);
+                bins.truncate(len / 2);
+                bins
+            };
+            let (at_the_rate, at_four_times) = (heard(1), heard(4));
+            let loudest = at_four_times.iter().copied().fold(0.0, f64::max);
+            // Up to 18 kHz.
+            for partial in (bin..len * 3 / 8).step_by(bin) {
+                let wanted = at_four_times[partial];
+                if wanted > 0.01 * loudest {
+                    let off = db(at_the_rate[partial] / wanted);
+                    assert!(
+                        off.abs() < 0.5,
+                        "{level} at x{ratio}, {harmonics} partials: bin {partial} off by {off:.2} dB"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Whatever the blocks, what an operator plays from is chosen at the same samples.
+#[test]
+fn blocks_of_any_size_give_the_same_fm_of_a_saw() {
+    let mut patch = moved_by_a_sine(Shape::Saw, 500.0, 2.0, 0.6);
+    patch.ops[OP_B].env = EnvParams {
+        attack_s: 0.005,
+        decay_s: 0.05,
+        sustain: 0.1,
+        release_s: 0.05,
+    };
+    patch.filter.on = true;
+    patch.filter.drive = 0.4;
+    let in_blocks = |size: usize| {
+        let mut engine = Engine::new(RATE);
+        engine.set_patch(&patch);
+        engine.note_on(60, 1.0);
+        let mut sound = vec![0.0; 9600];
+        for block in sound.chunks_mut(size) {
+            engine.render(block);
+        }
+        sound
+    };
+    let whole = in_blocks(9600);
+    assert!(whole.iter().any(|s| s.abs() > 0.1));
+    for size in [16, 64, 512] {
+        assert_eq!(in_blocks(size), whole, "{size}");
+    }
+}
+
+/// As the depth of the modulation falls, one table after another takes over, each with more
+/// partials.
+#[test]
+fn the_partials_that_come_back_do_not_click() {
+    let len = 1024;
+    let bin = 45;
+    let hz = bin as f64 * f64::from(RATE) / len as f64;
+    let mut patch = moved_by_a_sine(Shape::Saw, hz, 1.0, 0.5);
+    patch.ops[OP_B].env = EnvParams {
+        attack_s: 0.01,
+        decay_s: 4.0,
+        sustain: 0.0,
+        release_s: 0.05,
+    };
+    let mut engine = Engine::new(RATE);
+    let sound = played(&mut engine, &patch, 240_000);
+    let loudest = sound
+        .chunks_exact(len)
+        .skip(4)
+        .map(|part| energy_off_partials(part, bin))
+        .fold(f64::NEG_INFINITY, f64::max);
+    // If one took over from another at once it would be -38 dB.
+    assert!(loudest <= -50.0, "{loudest:.1} dB");
+    // At the end it has all the partials of its pitch again.
+    let plain = played(
+        &mut Engine::new(RATE),
+        &alone(wave(Shape::Saw), 2.0 * hz),
+        240_000,
+    );
+    let last = |sound: &[f32]| windowed_spectrum(&sound[sound.len() - len..])[5 * 2 * bin];
+    let apart = db(last(&sound) / last(&plain));
+    assert!(apart.abs() < 0.1, "{apart} dB");
 }
 
 fn only(partial: usize) -> Levels {
@@ -432,8 +559,9 @@ fn new_levels_while_nothing_sounds_are_there_at_once() {
 
 #[test]
 fn phase_modulation_moves_every_shape() {
-    let modulated = |shape: Shape| {
+    let modulated = |shape: Shape, rules: Rules| {
         let mut patch = alone(wave(shape), 220.0);
+        patch.rules = rules;
         let b = &mut patch.ops[OP_B];
         b.level = 0.3;
         b.ratio = 2.0;
@@ -442,19 +570,22 @@ fn phase_modulation_moves_every_shape() {
     };
     for shape in [Shape::Saw, Shape::Square, Shape::Triangle, Shape::Drawn] {
         let plain = render(&alone(wave(shape), 220.0), RATE, 4096);
-        let moved = modulated(shape);
+        let moved = modulated(shape, Rules::NEWEST);
         let change = plain
             .iter()
             .zip(&moved)
             .fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
         assert!(change > 0.1, "{}: {change}", shape.name());
     }
-    // A drawn sine is moved as an operator's sine is.
-    let difference = modulated(Shape::Drawn)
-        .iter()
-        .zip(&modulated(Shape::Sine))
-        .fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
-    assert!(difference < 1e-3, "{difference}");
+    // A drawn sine is moved as an operator's sine is. By the newest rules it is worked out at twice
+    // the sample rate, whose way back moves the very highest partials a little.
+    for (rules, most) in [(Rules::FIRST, 1e-3), (Rules::NEWEST, 3e-3)] {
+        let difference = modulated(Shape::Drawn, rules)
+            .iter()
+            .zip(&modulated(Shape::Sine, rules))
+            .fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+        assert!(difference < most, "{rules:?}: {difference}");
+    }
 }
 
 /// 17 cycles in [`LEN`]: every partial falls on a bin, and the tables are read between their

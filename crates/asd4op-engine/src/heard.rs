@@ -270,9 +270,10 @@ impl<'a> Heard<'a> {
             return None;
         }
         let Span { low, high } = own.plus(others);
+        let led = |value: f32, by: f32| self.patch.rules.moved(target, value, by);
         let stays = |from: f32, to: f32| {
             let mut values = self.values(target).into_iter();
-            values.all(|value| target.moved(value, from) == target.moved(value, to))
+            values.all(|value| led(value, from) == led(value, to))
         };
         if !stays(low, high) {
             return None;

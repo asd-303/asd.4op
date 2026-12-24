@@ -200,36 +200,47 @@ static OFFSETS: LazyLock<[usize; PARTIAL_COUNTS.len() + 1]> = LazyLock::new(|| {
     offsets
 });
 
-/// The length of all tables of one series of a drawn wave.
-pub(crate) fn drawn_series_len() -> usize {
-    OFFSETS[DRAWN_TABLES]
-}
-
-/// Tables for counts of partials, from the first of [`PARTIAL_COUNTS`] on. A table is one cycle,
-/// held as the bits of `f32` so that another thread may write those of a drawn wave.
+/// Tables for counts of partials, from the first of [`PARTIAL_COUNTS`] on, and after them how much
+/// each changes in a cycle where it is steepest. A table is one cycle, held as the bits of `f32`
+/// so that another thread may write those of a drawn wave.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Bank<'a> {
-    data: &'a [AtomicU32],
+    samples: &'a [AtomicU32],
+    slopes: &'a [AtomicU32],
 }
 
 impl<'a> Bank<'a> {
-    pub(crate) fn new(data: &'a [AtomicU32]) -> Self {
-        Self { data }
+    fn new(data: &'a [AtomicU32], tables: usize) -> Self {
+        let (samples, slopes) = data.split_at(OFFSETS[tables]);
+        Self { samples, slopes }
     }
 
-    /// The table with the most partials, up to `most`. The first has one.
-    pub(crate) fn table(&self, most: usize) -> &'a [AtomicU32] {
-        let tables = (OFFSETS.len() - 1).min(self.tables());
-        let counts = &PARTIAL_COUNTS[..tables];
-        let place = counts
+    /// Of one series of a drawn wave, from [`drawn_tables`].
+    pub(crate) fn drawn(data: &'a [AtomicU32], series: Series) -> Self {
+        let len = OFFSETS[DRAWN_TABLES] + DRAWN_TABLES;
+        let start = series as usize * len;
+        Self::new(&data[start..start + len], DRAWN_TABLES)
+    }
+
+    /// The place of the table with the most partials, up to `most`. The first has one.
+    pub(crate) fn place(&self, most: usize) -> usize {
+        let counts = &PARTIAL_COUNTS[..self.slopes.len()];
+        counts
             .partition_point(|count| usize::from(*count) <= most)
             .max(1)
-            - 1;
-        &self.data[OFFSETS[place]..OFFSETS[place + 1]]
+            - 1
     }
 
-    fn tables(&self) -> usize {
-        OFFSETS.partition_point(|offset| *offset < self.data.len())
+    /// The table at a place. The last one is also at every place after it.
+    #[inline]
+    pub(crate) fn table(&self, place: usize) -> &'a [AtomicU32] {
+        let place = place.min(self.slopes.len() - 1);
+        &self.samples[OFFSETS[place]..OFFSETS[place + 1]]
+    }
+
+    /// How much the table at a place changes in a cycle where it is steepest: 2π for a sine.
+    pub(crate) fn slope(&self, place: usize) -> f32 {
+        f32::from_bits(self.slopes[place].load(Ordering::Relaxed))
     }
 }
 
@@ -262,13 +273,15 @@ pub(crate) fn read(table: &[AtomicU32], cycles: f64) -> f32 {
 }
 
 /// Builds the tables of [`PARTIAL_COUNTS`], up to so many, from the amplitude of each partial.
-/// Each table holds the partials up to its count, in sine phase.
-pub(crate) fn build(tables: usize, amplitude: impl Fn(usize) -> f64) -> Vec<f32> {
+/// Each table holds the partials up to its count, in sine phase. The steepest change of each
+/// follows after the last, as [`Bank`] has it.
+fn build(tables: usize, amplitude: impl Fn(usize) -> f64) -> Vec<f32> {
     const SINE_LEN: usize = 4096;
     let sine: Vec<f64> = (0..SINE_LEN)
         .map(|n| (2.0 * PI * n as f64 / SINE_LEN as f64).sin())
         .collect();
-    let mut out = Vec::with_capacity(OFFSETS[tables]);
+    let mut out = Vec::with_capacity(OFFSETS[tables] + tables);
+    let mut slopes = Vec::with_capacity(tables);
     let mut sum: Vec<f64> = Vec::new();
     let mut added = 0;
     for count in PARTIAL_COUNTS.into_iter().take(tables) {
@@ -293,7 +306,12 @@ pub(crate) fn build(tables: usize, amplitude: impl Fn(usize) -> f64) -> Vec<f32>
         }
         added = usize::from(count);
         out.extend(sum.iter().map(|value| *value as f32));
+        let next = sum.iter().cycle().skip(1);
+        let steps = sum.iter().zip(next).map(|(value, next)| next - value);
+        let steepest = steps.fold(0.0, |steepest: f64, step| steepest.max(step.abs()));
+        slopes.push((steepest * len as f64) as f32);
     }
+    out.extend(slopes);
     out
 }
 
@@ -331,7 +349,7 @@ pub(crate) fn classic(shape: Shape) -> Option<Bank<'static>> {
         Shape::Triangle => 2,
         Shape::Sine | Shape::Noise | Shape::Drawn => return None,
     };
-    Some(Bank::new(&CLASSIC[place]))
+    Some(Bank::new(&CLASSIC[place], PARTIAL_COUNTS.len()))
 }
 
 /// Makes the tables that are made once, so that the audio thread does not have to.
@@ -343,7 +361,7 @@ pub(crate) fn prepare() {
 /// partial, as 1 is that of a sine: what the user sets is what sounds, so nothing is turned down
 /// when the partials together peak above 1.
 pub(crate) fn drawn_tables(levels: &Levels) -> Vec<f32> {
-    let mut all = Vec::with_capacity(Series::ALL.len() * drawn_series_len());
+    let mut all = Vec::with_capacity(Series::ALL.len() * (OFFSETS[DRAWN_TABLES] + DRAWN_TABLES));
     for series in Series::ALL {
         let amplitude = |partial: usize| {
             let level = levels.get(partial - 1).copied().unwrap_or(0.0);
@@ -438,11 +456,11 @@ mod tests {
 
     #[test]
     fn a_bank_gives_the_table_with_the_most_partials_up_to_a_count() {
-        let data: Vec<AtomicU32> = (0..OFFSETS[DRAWN_TABLES])
+        let data: Vec<AtomicU32> = (0..OFFSETS[DRAWN_TABLES] + DRAWN_TABLES)
             .map(|_| AtomicU32::new(0))
             .collect();
-        let bank = Bank::new(&data);
-        let start = |most| bank.table(most).as_ptr();
+        let bank = Bank::new(&data, DRAWN_TABLES);
+        let start = |most| bank.table(bank.place(most)).as_ptr();
         assert_eq!(start(0), data[OFFSETS[0]..].as_ptr());
         assert_eq!(start(1), data[OFFSETS[0]..].as_ptr());
         assert_eq!(start(17), data[OFFSETS[15]..].as_ptr());
@@ -452,7 +470,28 @@ mod tests {
             start(usize::MAX),
             data[OFFSETS[DRAWN_TABLES - 1]..].as_ptr()
         );
+        assert_eq!(bank.table(bank.place(usize::MAX)).len(), table_len(64));
         assert_eq!(bank.table(usize::MAX).len(), table_len(64));
+    }
+
+    #[test]
+    fn a_bank_knows_how_steep_each_of_its_tables_is() {
+        for shape in [Shape::Saw, Shape::Square] {
+            let bank = classic(shape).unwrap();
+            for (place, count) in PARTIAL_COUNTS.into_iter().enumerate() {
+                // At its jump the slopes of all partials add up.
+                let slopes = (1..=usize::from(count))
+                    .map(|n| 2.0 * PI * n as f64 * classic_amplitude(shape, n));
+                let share = f64::from(bank.slope(place)) / slopes.sum::<f64>();
+                assert!((0.95..1.05).contains(&share), "{shape:?} {place}: {share}");
+            }
+        }
+        // It goes up by 2 in half a cycle, with a ripple.
+        let triangle = classic(Shape::Triangle).unwrap();
+        for place in 0..PARTIAL_COUNTS.len() {
+            let slope = triangle.slope(place);
+            assert!((4.0..5.4).contains(&slope), "{place}: {slope}");
+        }
     }
 
     #[test]

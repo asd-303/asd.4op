@@ -1,4 +1,4 @@
-//! The spectrum of a sound.
+//! The spectrum of a sound, and what of it belongs to no partial of its note.
 
 use std::f64::consts::PI;
 
@@ -38,4 +38,44 @@ pub fn spectrum(sound: &[f32]) -> Vec<f64> {
     (0..=n / 2)
         .map(|k| 2.0 * re[k].hypot(im[k]) / n as f64)
         .collect()
+}
+
+/// How many bins on each side of a partial belong to it in a [`windowed_spectrum`].
+pub const REACH: usize = 4;
+
+/// The spectrum through a four-term Blackman-Harris window, whose side lobes are 92 dB down,
+/// [`REACH`] bins out: for a sound whose partials are not quite in the middle of their bins.
+pub fn windowed_spectrum(sound: &[f32]) -> Vec<f64> {
+    let len = sound.len() as f64;
+    let windowed: Vec<f32> = sound
+        .iter()
+        .enumerate()
+        .map(|(n, s)| {
+            let x = 2.0 * PI * n as f64 / len;
+            let w =
+                0.35875 - 0.48829 * x.cos() + 0.14128 * (2.0 * x).cos() - 0.01168 * (3.0 * x).cos();
+            (f64::from(*s) * w) as f32
+        })
+        .collect();
+    spectrum(&windowed)
+}
+
+/// Whether a bin is away from every multiple of `bin`.
+pub fn is_off_partials(k: usize, bin: usize) -> bool {
+    (k % bin).min(bin - k % bin) > REACH
+}
+
+/// The energy of a sound that is away from every multiple of `bin`, in decibels below all of it.
+pub fn energy_off_partials(sound: &[f32], bin: usize) -> f64 {
+    let bins = windowed_spectrum(sound);
+    let energy =
+        |bins: &mut dyn Iterator<Item = (usize, &f64)>| bins.map(|(_, a)| a * a).sum::<f64>();
+    let all = energy(&mut bins.iter().enumerate());
+    let off = energy(
+        &mut bins
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| is_off_partials(*k, bin)),
+    );
+    10.0 * (off / all).log10()
 }

@@ -92,6 +92,16 @@ pub(crate) struct Glide {
 }
 
 impl Glide {
+    /// Resting at a value.
+    pub(crate) fn at(value: f32) -> Self {
+        Self {
+            from: value,
+            to: value,
+            length: 0,
+            left: 0,
+        }
+    }
+
     pub(crate) fn send(&mut self, to: f32, sample_rate: f32) {
         if to != self.to {
             let length = (GLIDE_S * sample_rate) as u32;

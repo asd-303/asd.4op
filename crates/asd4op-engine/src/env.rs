@@ -479,6 +479,12 @@ impl EnvRates {
         let levels = [shape.initial, shape.peak, p.sustain, shape.end].map(level);
         Self::between(levels, p, shape, sample_rate, times, 1.0)
     }
+
+    /// The highest level of a whole note.
+    pub(crate) fn highest(&self) -> f32 {
+        let levels = [self.initial, self.peak, self.sustain, self.end];
+        levels.into_iter().fold(0.0, f32::max)
+    }
 }
 
 impl<L: Level> EnvRates<L> {
@@ -908,6 +914,21 @@ impl<L: Level> Env<L> {
                     }
                 }
             }
+        }
+    }
+}
+
+impl Env {
+    /// The highest level of the next few samples.
+    pub(crate) fn highest_within(&self, r: &EnvRates, samples: usize) -> f32 {
+        let mut later = *self;
+        later.advance(r, samples);
+        let highest = self.level.max(later.level);
+        // An attack may have arrived in between and be on its way down again.
+        if self.stage == Stage::Attack && later.stage != Stage::Attack {
+            highest.max(r.peak)
+        } else {
+            highest
         }
     }
 }

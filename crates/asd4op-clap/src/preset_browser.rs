@@ -211,8 +211,7 @@ impl PresetBrowser {
     }
 
     fn play(&self, sound: &Sound) {
-        self.params.edit_all(&sound.values);
-        self.params.take_drawn(sound);
+        self.params.take(sound);
     }
 
     /// Returns `false` if a project was loaded meanwhile, which then stays as it is.

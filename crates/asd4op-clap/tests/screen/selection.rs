@@ -3,6 +3,7 @@
 use crate::rig::*;
 use asd4op_clap::params::{OP_BASE, PARAMS, Params, param};
 use asd4op_clap::settings::SettingsFile;
+use asd4op_engine::Rules;
 use asd4op_ui::{Key, Point};
 use clack_host::prelude::*;
 use std::sync::Arc;
@@ -57,9 +58,10 @@ fn state_of_defaults() -> Vec<u8> {
     state
 }
 
-/// The sound of a new asd.4op with these bytes behind it.
+/// The sound of a new asd.4op, which has the newest rules, with these bytes behind it.
 fn state_with(rest: &[u8]) -> Vec<u8> {
-    [&state_of_defaults(), rest].concat()
+    let number = Rules::NEWEST.number().to_le_bytes();
+    [&state_of_defaults(), &b"RULE\x04\0\0\0"[..], &number, rest].concat()
 }
 
 /// How asd.4op read a state before it remembered the selection.
@@ -148,7 +150,7 @@ fn a_loaded_project_moves_the_open_window() {
     }
     // The window goes on from there.
     screen.click(OPERATOR_B);
-    assert_eq!(host.save()[state_of_defaults().len() + 8..], [1, 0]);
+    assert_eq!(host.save()[state_with(b"").len() + 8..], [1, 0]);
 }
 
 #[test]
@@ -175,7 +177,7 @@ fn selecting_tells_the_host_nothing() {
         assert!(host.block(&EventBuffer::new()).1.is_empty());
     }
     assert_eq!(params.save(), sound, "the sound alone does not carry it");
-    assert_eq!(sound, state_of_defaults());
+    assert_eq!(sound, state_with(b""));
 }
 
 #[test]

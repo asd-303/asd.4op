@@ -7,19 +7,24 @@ use asd4op_engine::params::{
     matrix_amount, matrix_target, param, patch,
 };
 use asd4op_engine::reach::{self, Mover};
-use asd4op_engine::{Engine, LfoShape, MatrixSource, Patch, Target};
+use asd4op_engine::{Engine, LfoShape, MatrixSource, Patch, Rules, Target};
 use std::collections::BTreeMap;
 
 const SR: f32 = 48_000.0;
 
 /// The parameters' values by their ids.
 #[derive(Clone)]
-struct Sound(BTreeMap<usize, f64>);
+struct Sound(BTreeMap<usize, f64>, Rules);
 
 impl Sound {
     /// Everything that can be moved is heard here, whichever way it goes.
     fn new() -> Self {
-        let mut sound = Self(PARAMS.iter().map(|def| (def.id, def.default)).collect());
+        Self::by(Rules::NEWEST)
+    }
+
+    fn by(rules: Rules) -> Self {
+        let values = PARAMS.iter().map(|def| (def.id, def.default));
+        let mut sound = Self(values.collect(), rules);
         for base in OP_BASE {
             sound.set(base + 2, 0.5);
             // At once open, and held open.
@@ -42,8 +47,8 @@ impl Sound {
 
     /// To move the knob of a parameter in. The copies of a note start where their ratios at rest
     /// lead them, so with them a moved ratio does not sound quite like one that is set.
-    fn for_knob(id: usize) -> Self {
-        let mut sound = Self::new();
+    fn for_knob(id: usize, rules: Rules) -> Self {
+        let mut sound = Self::by(rules);
         if param(id).kind == Kind::Coarse {
             sound.set(UNISON_VOICES, 1.0);
         }
@@ -72,7 +77,10 @@ impl Sound {
     }
 
     fn patch(&self) -> Patch {
-        patch(|id| self.0[&id])
+        Patch {
+            rules: self.1,
+            ..patch(|id| self.0[&id])
+        }
     }
 
     fn plays(&self, wheel: f32) -> Vec<f32> {
@@ -101,6 +109,12 @@ fn on_knobs() -> Vec<(Target, Vec<usize>)> {
     };
     let targets = Target::working().map(ids);
     targets.filter(|(_, ids)| !ids.is_empty()).collect()
+}
+
+/// Each of these by the first rules and by the newest.
+fn by_all_rules<T: Clone>(all: Vec<T>) -> impl Iterator<Item = (Rules, T)> {
+    let rules = [Rules::FIRST, Rules::NEWEST].into_iter();
+    rules.flat_map(move |rules| all.clone().into_iter().map(move |one| (rules, one)))
 }
 
 /// Near both ends of the parameter and in between, where it can stand.
@@ -158,10 +172,10 @@ fn tolerance(target: Target, end: f64) -> f32 {
 /// The wheel all the way up sounds the same as the parameter set to the end of its reach.
 #[test]
 fn a_source_at_full_leads_to_the_end_of_its_reach() {
-    for (target, ids) in on_knobs() {
+    for (rules, (target, ids)) in by_all_rules(on_knobs()) {
         for value in three_values(ids[0]) {
             for amount in [0.15, 1.0, -0.15, -1.0] {
-                let at_rest = Sound::for_knob(ids[0]).with(&ids, value);
+                let at_rest = Sound::for_knob(ids[0], rules).with(&ids, value);
                 let wheel = at_rest.with_wheel(target, amount);
                 let (low, high) = reach::whole(ids[0], value, &wheel.patch()).unwrap();
                 let (rest, end) = if amount > 0.0 {
@@ -169,10 +183,15 @@ fn a_source_at_full_leads_to_the_end_of_its_reach() {
                 } else {
                     (high, low)
                 };
-                let what = format!("{target:?} at {value} by {amount}");
+                let what = format!("{target:?} at {value} by {amount}, {rules:?}");
                 assert_eq!(rest, value, "{what}");
                 let def = param(ids[0]);
                 assert!((def.min..=def.max).contains(&end), "{what}: {end}");
+                if target == Target::Volume && rules == Rules::NEWEST && end == def.max {
+                    // Twice the gain may be louder than the knob goes, and the arc ends with it.
+                    assert!(value + 20.0 * (1.0 + amount).log10() >= end, "{what}");
+                    continue;
+                }
 
                 let moved = wheel.plays(1.0);
                 let set = at_rest.with(&ids, end).plays(0.0);
@@ -189,12 +208,12 @@ fn a_source_at_full_leads_to_the_end_of_its_reach() {
 #[test]
 fn the_lfo_reaches_to_both_sides() {
     let own = [Target::LfoRate, Target::LfoAmount];
-    for (target, ids) in on_knobs() {
+    for (rules, (target, ids)) in by_all_rules(on_knobs()) {
         if own.contains(&target) {
             continue;
         }
         for value in three_values(ids[0]) {
-            let mut lfo = Sound::for_knob(ids[0]).with(&ids, value);
+            let mut lfo = Sound::for_knob(ids[0], rules).with(&ids, value);
             let mut still = lfo.clone();
             still.set(LFO_ON, 0.0);
             lfo.set(LFO_TARGET, target.number().into());
@@ -258,15 +277,15 @@ fn sources_add_up_and_can_cancel_out() {
 
 #[test]
 fn an_amount_can_be_read_back_from_where_it_leads() {
-    for (target, ids) in on_knobs() {
+    for (rules, (target, ids)) in by_all_rules(on_knobs()) {
         for value in three_values(ids[0]) {
             for offset in [-0.05f32, 0.0, 0.03, 0.05] {
-                let to = reach::moved(ids[0], value, offset);
-                let back = reach::offset_to(ids[0], value, to);
+                let to = reach::moved(ids[0], value, offset, rules);
+                let back = reach::offset_to(ids[0], value, to, rules);
                 let def = param(ids[0]);
                 if def.kind.is_stepped() {
                     // Many offsets lead to the same step.
-                    let again = reach::moved(ids[0], value, back as f32);
+                    let again = reach::moved(ids[0], value, back as f32, rules);
                     assert_eq!(again, to, "{target:?} {back}");
                 } else if to > def.min && to < def.max {
                     assert!((back - f64::from(offset)).abs() < 1e-5, "{target:?} {back}");

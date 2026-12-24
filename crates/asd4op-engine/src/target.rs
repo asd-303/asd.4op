@@ -115,7 +115,8 @@ static ROWS: [Row; Target::COUNT] = [
     row(Target::Feedback, "feedback", Amount(1.0), SHARE, true).of(&OP_FEEDBACK),
     // Unmoved it is 1. So -100 % leaves no modulation, and 100 % doubles it.
     row(Target::FmDepth, "fm depth", Amount(1.0), (0.0, 2.0), true),
-    // The linear gain, so -100 % is silence and not only the low end of the knob.
+    // The linear gain, so -100 % is silence and not only the low end of the knob. By the first rules:
+    // `Rules::moved` has the others.
     row(Target::Volume, "volume", Amount(1.0), SHARE, true).of(&[GAIN]),
     // Hz.
     row(

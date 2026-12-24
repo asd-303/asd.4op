@@ -3,7 +3,7 @@
 use asd4op_engine::env::EnvParams;
 use asd4op_engine::{
     Engine, FilterPatch, Lfo, LfoRate, LfoShape, Matrix, MatrixSource, Moment, Offsets, Patch,
-    Route, Target, Transport, Unison, key_to_hz,
+    Route, Rules, Target, Transport, Unison, key_to_hz,
 };
 use std::cell::Cell;
 use std::f32::consts::FRAC_1_SQRT_2;
@@ -28,6 +28,8 @@ fn open() -> EnvParams {
 fn tone(lfo: Lfo) -> Patch {
     let mut patch = Patch {
         gain: 0.5,
+        // So that an amount to the volume is added to it.
+        rules: Rules::FIRST,
         lfo,
         ..Patch::default()
     };
