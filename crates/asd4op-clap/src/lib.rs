@@ -369,7 +369,7 @@ impl PluginMainThreadParams for SynthMain<'_> {
             module: d.module.as_bytes(),
             min_value: d.min,
             max_value: d.max,
-            default_value: d.default,
+            default_value: d.in_new_sound(),
         })
     }
 

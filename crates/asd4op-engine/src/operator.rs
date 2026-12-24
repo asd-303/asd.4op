@@ -1,6 +1,7 @@
 //! One operator's settings: tuning, level, envelope, phase, on/off, feedback and wave.
 
 use crate::env::{EnvParams, EnvShape};
+use crate::matrix::{limited, octaves_from_middle_c};
 use crate::wave::Wave;
 use crate::{Offsets, Rules, Target};
 
@@ -16,6 +17,12 @@ pub struct OpPatch {
     pub fine: f32,
     /// 0..=1. For a carrier: output level. For a modulator: modulation depth.
     pub level: f32,
+    /// -1..=1. At 1 the softest note has 40 dB less of the level than the hardest, which has all of
+    /// it, on a straight line in decibels. Below 0 the hardest has less.
+    pub level_by_velocity: f32,
+    /// -1..=1. At 1 each octave above middle C raises the level by 12 dB, up to 1, and each one below
+    /// lowers it by as much. Below 0 it is the other way round.
+    pub level_by_key: f32,
     pub env: EnvParams,
     /// The envelope's levels, curves, loop and time scaling.
     pub env_shape: EnvShape,
@@ -40,6 +47,8 @@ impl Default for OpPatch {
             ratio: 1.0,
             fine: 1.0,
             level: 0.0,
+            level_by_velocity: 0.0,
+            level_by_key: 0.0,
             env: EnvParams::default(),
             env_shape: EnvShape::default(),
             fixed: false,
@@ -54,7 +63,48 @@ impl Default for OpPatch {
     }
 }
 
+/// How far the velocity lowers a level that follows it all the way, in decibels.
+const BY_VELOCITY_DB: f32 = 40.0;
+/// How far each octave moves a level that follows the key all the way, in decibels.
+const BY_KEY_DB: f32 = 12.0;
+
 impl OpPatch {
+    /// Whether notes have levels of their own.
+    pub(crate) fn level_follows_notes(&self) -> bool {
+        self.level_by_velocity != 0.0 || self.level_by_key != 0.0
+    }
+
+    /// The level of a note, 0..=1, before any source moves it. The key is given as octaves from
+    /// middle C. A level of 0 stays there, so no note makes a silent operator sound.
+    pub(crate) fn level_of_note(&self, velocity: f32, octaves: f32) -> f32 {
+        let level = self.level.clamp(0.0, 1.0);
+        if !self.level_follows_notes() {
+            return level;
+        }
+        let by_velocity = limited(self.level_by_velocity, -1.0, 1.0);
+        let by_key = limited(self.level_by_key, -1.0, 1.0);
+        let softer = if by_velocity > 0.0 {
+            by_velocity * (1.0 - velocity)
+        } else {
+            -by_velocity * velocity
+        };
+        let db = by_key * octaves * BY_KEY_DB - softer * BY_VELOCITY_DB;
+        (level * 10f32.powf(db / 20.0)).min(1.0)
+    }
+
+    /// The level as it is set, and the lowest and the highest that notes have.
+    pub(crate) fn levels_of_notes(&self) -> [f32; 3] {
+        let ends = [0.0, 1.0].map(|velocity| {
+            [0, 127].map(|key| self.level_of_note(velocity, octaves_from_middle_c(key)))
+        });
+        let ends = ends.as_flattened().iter().copied();
+        [
+            self.level.clamp(0.0, 1.0),
+            ends.clone().fold(f32::INFINITY, f32::min),
+            ends.fold(f32::NEG_INFINITY, f32::max),
+        ]
+    }
+
     /// Frequency in Hz for a note at `key_hz`.
     pub fn hz(&self, key_hz: f32) -> f64 {
         if self.fixed {

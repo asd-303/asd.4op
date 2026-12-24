@@ -65,11 +65,17 @@ pub struct Route {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Matrix(pub [[Route; ROUTES]; MatrixSource::COUNT]);
 
+const MIDDLE_C: f32 = 60.0;
+
 /// How far a key is from middle C.
 pub(crate) fn key_position(key: u8) -> f32 {
-    const MIDDLE_C: f32 = 60.0;
     const FULL_SCALE: f32 = 60.0;
     (f32::from(key) - MIDDLE_C) / FULL_SCALE
+}
+
+/// The same in octaves.
+pub(crate) fn octaves_from_middle_c(key: u8) -> f32 {
+    (f32::from(key) - MIDDLE_C) / 12.0
 }
 
 /// `value` within the limits. Not a number counts as 0.

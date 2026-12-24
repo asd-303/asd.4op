@@ -5,7 +5,7 @@ use crate::env::{Env, EnvRates, EnvShape};
 use crate::filter::{self, Filter, Sweep};
 use crate::half_band::{DELAY_DOWN, Rest, Rows};
 use crate::lfo::RunningLfo;
-use crate::matrix::{Controllers, Glide, key_position};
+use crate::matrix::{Controllers, Glide, key_position, octaves_from_middle_c};
 use crate::modulation::{Moment, OWN_RATIO, Offsets, SPAN, Source};
 use crate::phase_rate::{PhaseRate, Pull};
 use crate::pitch_envelope::PitchLevel;
@@ -14,7 +14,9 @@ use crate::sine::sine_of_copy;
 use crate::song::Song;
 use crate::unison::{self, MAX_UNISON, Places};
 use crate::wave::{self, Bank, Shape};
-use crate::{DrawnWaves, MAX_MOD_INDEX, NUM_OPS, Patch, Route, Tap, Target, pitch_hz};
+use crate::{
+    DrawnWaves, MAX_MOD_INDEX, NUM_OPS, OpPatch, Patch, Route, Tap, Target, VoiceMode, pitch_hz,
+};
 use std::f32::consts::{PI, SQRT_2, TAU as TAU32};
 use std::f64::consts::{LN_2, TAU};
 use std::sync::atomic::AtomicU32;
@@ -191,8 +193,13 @@ impl Block<'_> {
         places
     }
 
-    /// Whether a source may move the operators in the course of a note.
+    /// Whether a source, or the next note of the one voice of a solo mode, may move the operators in
+    /// the course of a voice.
     fn may_move_operators(&self) -> bool {
+        let solo = self.patch.playing.mode != VoiceMode::Poly;
+        if solo && self.patch.ops.iter().any(OpPatch::level_follows_notes) {
+            return true;
+        }
         let moves = |route: &Route| {
             route.amount != 0.0
                 && !matches!(
@@ -321,6 +328,10 @@ type EachCopy<T> = [T; MAX_UNISON];
 pub(crate) struct Voice {
     pub(crate) key: u8,
     pub(crate) velocity: f32,
+    /// The velocity and the key, in octaves from middle C, that the operators' levels follow. They
+    /// glide when a voice goes on to another note, or its levels would jump and click.
+    level_velocity: Glide,
+    level_octaves: Glide,
     /// Those of the sound when the note began, which decide how it is played to its end.
     pub(crate) rules: Rules,
     /// Aftertouch of this key alone.
@@ -496,6 +507,35 @@ impl Voice {
 
     pub(crate) fn is_gated(&self, audible: u8) -> bool {
         self.gate && !self.is_idle(audible)
+    }
+
+    /// Lets the operators' levels follow the voice's key and velocity, which are set before. A new note
+    /// starts with them.
+    pub(crate) fn follow_note(&mut self, sample_rate: f32) {
+        let octaves = octaves_from_middle_c(self.key);
+        if self.offsets.is_none() {
+            self.level_velocity = Glide::at(self.velocity);
+            self.level_octaves = Glide::at(octaves);
+        } else {
+            self.level_velocity.send(self.velocity, sample_rate);
+            self.level_octaves.send(octaves, sample_rate);
+        }
+    }
+
+    /// What the note makes of the levels and the volume, so many samples into the block.
+    fn heights(&self, patch: &Patch, into_block: u32) -> Heights {
+        let velocity = self.level_velocity.after(into_block);
+        let octaves = self.level_octaves.after(into_block);
+        Heights {
+            level: patch.ops.map(|op| op.level_of_note(velocity, octaves)),
+            gain: patch.global.velocity_gain(self.velocity),
+        }
+    }
+
+    /// Whether the note's own levels are on their way to those of another note.
+    fn levels_are_moving(&self, patch: &Patch) -> bool {
+        (self.level_velocity.is_moving() || self.level_octaves.is_moving())
+            && patch.ops.iter().any(OpPatch::level_follows_notes)
     }
 
     /// Starts the envelopes for the voice's key and velocity, which are set before.
@@ -761,7 +801,9 @@ impl Voice {
         if self.bent.is_none() {
             self.bent = Some(b.bend_at(self.pitch_env.level(), &offsets));
         }
-        let mut now = Settings::of(self, b, &offsets, hz, 0);
+        let leveling = self.levels_are_moving(b.patch);
+        let mut note = self.heights(b.patch, 0);
+        let mut now = Settings::of(&note, b, &offsets, hz, 0);
         let mut routing = b.routing;
 
         let len = out.len();
@@ -800,6 +842,7 @@ impl Voice {
         // Offsets that no source holds any more still have to run back to nothing.
         let gliding = self.pitch.is_moving();
         let modulated = gliding
+            || leveling
             || b.source.is_some()
             || b.controllers.are_moving()
             || b.by_share.is_moving()
@@ -828,7 +871,7 @@ impl Voice {
             if ahead > 0 {
                 // All that moves it runs ahead with it.
                 offsets = self.next_offsets(b, clock, ahead);
-                let next = Settings::of(self, b, &offsets, hz, 0);
+                let next = Settings::of(&note, b, &offsets, hz, 0);
                 let bend = self.next_bend(b, &offsets, ahead);
                 let (step, how) = (next.step_from(&now, ahead), (ahead, detune, limited));
                 match copies {
@@ -891,16 +934,22 @@ impl Voice {
                     Placing::still(placing.now)
                 };
             }
-            let steady =
-                next_offsets == offsets && next_hz == hz && !turned && !b.by_share.is_moving();
+            let steady = next_offsets == offsets
+                && next_hz == hz
+                && !turned
+                && !leveling
+                && !b.by_share.is_moving();
             // A ratio jumps to the next one at once: on a way there it would be out of tune.
             if !steady && offsets.take_ratios(&next_offsets) {
-                now = Settings::of(self, b, &offsets, hz, into_block);
+                now = Settings::of(&note, b, &offsets, hz, into_block);
+            }
+            if leveling {
+                note = self.heights(b.patch, (clock - b.clock) as u32);
             }
             let next = if steady {
                 now
             } else {
-                Settings::of(self, b, &next_offsets, next_hz, (clock - b.clock) as u32)
+                Settings::of(&note, b, &next_offsets, next_hz, (clock - b.clock) as u32)
             };
             let target = b.patch.pitch_envelope.target;
             let detune = placing.highest(copies, samples);
@@ -952,6 +1001,8 @@ impl Voice {
         self.offsets = Some(offsets);
         self.pressure.advance(samples);
         self.pitch.advance(samples);
+        self.level_velocity.advance(samples);
+        self.level_octaves.advance(samples);
     }
 
     /// The frequency of the key it sounds at, moved by `transpose` semitones, so many samples
@@ -1279,6 +1330,13 @@ const OWN_PITCH: [Target; NUM_OPS] = [
     Target::PitchD,
 ];
 
+/// The levels of the operators in a note and how loud the note is, before any source moves them.
+#[derive(Clone, Copy)]
+struct Heights {
+    level: [f32; NUM_OPS],
+    gain: f32,
+}
+
 /// What a voice plays with at one moment: the patch, moved by the voice's offsets.
 #[derive(Clone, Copy)]
 struct Settings {
@@ -1305,7 +1363,7 @@ impl Settings {
 
     /// `key_hz` is the frequency of the key the voice sounds at, `into_block` samples after the start
     /// of the block. A frequency may be above Nyquist until [`Self::bent`] has moved it.
-    fn of(voice: &Voice, b: &Block, offsets: &Offsets, key_hz: f32, into_block: u32) -> Self {
+    fn of(note: &Heights, b: &Block, offsets: &Offsets, key_hz: f32, into_block: u32) -> Self {
         const LEVEL: [Target; NUM_OPS] = [
             Target::LevelA,
             Target::LevelB,
@@ -1320,10 +1378,10 @@ impl Settings {
                 let hz = ops[x].moved_hz(key_hz, OWN_RATIO[x], offsets, b.patch.rules);
                 hz * f64::from(pitch) / f64::from(b.sample_rate)
             }),
-            level: std::array::from_fn(|x| offsets.moved(LEVEL[x], ops[x].level.clamp(0.0, 1.0))),
+            level: std::array::from_fn(|x| offsets.moved(LEVEL[x], note.level[x])),
             feedback: offsets.of(Target::Feedback),
             index: MAX_MOD_INDEX * offsets.moved(Target::FmDepth, 1.0),
-            gain: b.volume(offsets, into_block) * voice.velocity,
+            gain: b.volume(offsets, into_block) * note.gain,
         }
     }
 

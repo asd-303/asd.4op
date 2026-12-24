@@ -315,8 +315,8 @@ fn the_new_sound_is_that_of_a_new_asd4op() {
     screen.click(NEW_SOUND);
     assert!(whole(&mut host, &params) == new, "without a name");
     for def in PARAMS {
-        let default = f64::from(param(def.id).default as f32);
-        assert_eq!(params.get(def.id), default, "{}", def.name);
+        let new = f64::from(param(def.id).in_new_sound() as f32);
+        assert_eq!(params.get(def.id), new, "{}", def.name);
     }
 }
 
@@ -353,7 +353,8 @@ fn the_sheet_stays_open_to_try_one_preset_after_the_other() {
 fn the_strip_says_so_and_marks_the_changes_again() {
     let (_folder, mut host, params, mut screen) = with_three_presets();
     let bell = |level: f64| {
-        let mut values: Vec<(usize, f64)> = PARAMS.iter().map(|d| (d.id, d.default)).collect();
+        let new = PARAMS.iter().map(|d| (d.id, d.in_new_sound()));
+        let mut values: Vec<(usize, f64)> = new.collect();
         values[LEVEL].1 = level;
         SavedSound::Values {
             values,

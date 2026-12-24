@@ -16,6 +16,14 @@ pub const OP_EXTRA_BASE: [usize; NUM_OPS] = [31, 37, 43, 49];
 pub const OP_EXTRA_PARAMS: usize = 6;
 /// Each operator's feedback. B's is the prototype's id 15, hence the order.
 pub const OP_FEEDBACK: [usize; NUM_OPS] = [55, 15, 56, 57];
+/// How far the velocity of a note lowers each operator's level, see [`OpPatch::level_by_velocity`].
+///
+/// [`OpPatch::level_by_velocity`]: crate::OpPatch::level_by_velocity
+pub const OP_LEVEL_BY_VELOCITY: [usize; NUM_OPS] = [58, 60, 62, 64];
+/// How far the key moves it, see [`OpPatch::level_by_key`].
+///
+/// [`OpPatch::level_by_key`]: crate::OpPatch::level_by_key
+pub const OP_LEVEL_BY_KEY: [usize; NUM_OPS] = [59, 61, 63, 65];
 
 /// 1000^(2/3) = 100 Hz exactly.
 const FIXED_FREQ_100_HZ: f64 = 2.0 / 3.0;
@@ -126,4 +134,26 @@ pub(super) const PARAMS: &[ParamDef] = &[
     p!(55, "A Feedback", "Operator A", 0.0, 1.0, 0.0, Percent),
     p!(56, "C Feedback", "Operator C", 0.0, 1.0, 0.0, Percent),
     p!(57, "D Feedback", "Operator D", 0.0, 1.0, 0.0, Percent),
+    // At 0 a level is the same for every note, as it was before these came.
+    by_note(58, "A Level by Velocity", "Operator A"),
+    by_note(59, "A Level by Key", "Operator A"),
+    by_note(60, "B Level by Velocity", "Operator B"),
+    by_note(61, "B Level by Key", "Operator B"),
+    by_note(62, "C Level by Velocity", "Operator C"),
+    by_note(63, "C Level by Key", "Operator C"),
+    by_note(64, "D Level by Velocity", "Operator D"),
+    by_note(65, "D Level by Key", "Operator D"),
 ];
+
+const fn by_note(id: usize, name: &'static str, module: &'static str) -> ParamDef {
+    ParamDef {
+        id,
+        name,
+        module,
+        min: -1.0,
+        max: 1.0,
+        default: 0.0,
+        kind: Kind::SignedPercent,
+        shown_as: Kind::SignedPercent,
+    }
+}

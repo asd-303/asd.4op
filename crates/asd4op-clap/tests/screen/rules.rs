@@ -31,8 +31,22 @@ fn a_new_sound_has_the_newest_rules_and_one_without_a_number_the_first() {
     host.load(OLD);
     assert_eq!(params.rules(), Rules::FIRST);
     assert_eq!(params.patch().rules, Rules::FIRST);
-    // Saved again, it is as 0.1.0 saved it.
-    assert!(host.save().starts_with(&OLD[..12 + 8 * PARAMS.len()]));
+    // Saved again, it has every value that 0.1.0 saved, and the defaults of those that came later.
+    let entries = |state: &[u8]| {
+        let count = u32::from_le_bytes(state[8..12].try_into().unwrap()) as usize;
+        state[12..12 + 8 * count].as_chunks::<8>().0.to_vec()
+    };
+    let (old, saved) = (entries(OLD), entries(&host.save()));
+    assert_eq!(saved.len(), PARAMS.len());
+    for (entry, def) in saved.iter().zip(PARAMS) {
+        let later = [
+            (def.id as u32).to_le_bytes(),
+            (def.default as f32).to_le_bytes(),
+        ]
+        .concat();
+        assert!(old.contains(entry) || later == entry, "{}", def.name);
+    }
+    assert!(old.iter().all(|entry| saved.contains(entry)));
     assert_eq!(number_in(&host.save()), None);
 }
 

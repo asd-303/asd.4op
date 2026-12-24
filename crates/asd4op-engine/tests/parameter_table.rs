@@ -288,6 +288,15 @@ fn the_parameters_that_shape_the_whole_sound_never_change() {
         (UNISON_VOICES, 411, "Unison Voices", 1.0, 8.0, 1.0, Voices),
         (UNISON_DETUNE, 412, "Unison Detune", 0.0, 100.0, 20.0, Cents),
         (UNISON_WIDTH, 413, "Unison Width", 0.0, 1.0, 1.0, Percent),
+        (
+            VOLUME_BY_VELOCITY,
+            414,
+            "Volume by Velocity",
+            0.0,
+            1.0,
+            1.0,
+            Percent,
+        ),
     ];
     for (constant, id, name, min, max, default, kind) in expected {
         let def = param(id);

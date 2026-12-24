@@ -396,6 +396,7 @@ impl Engine {
             v.pressure.send(0.0, self.sample_rate);
             v.gate_on(&self.patch, self.sample_rate, self.serial);
         }
+        v.follow_note(self.sample_rate);
     }
 
     /// Gives a new note whose key is at `hz` its copies, each at a random point of the wave. In
@@ -532,6 +533,7 @@ impl Engine {
             v.velocity = velocity;
             v.gate_on(&self.patch, self.sample_rate, self.serial);
         }
+        v.follow_note(self.sample_rate);
         self.last_key = Some(key);
     }
 

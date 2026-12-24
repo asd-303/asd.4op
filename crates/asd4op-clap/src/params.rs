@@ -68,13 +68,13 @@ impl Default for Params {
 
 impl Params {
     /// The parameters of a table, which has to be in the order of the ids and to contain those
-    /// of [`PARAMS`] that the sound is made from. All at their defaults.
+    /// of [`PARAMS`] that the sound is made from. All as in a new sound.
     pub fn of(table: &'static [ParamDef]) -> Self {
         Self {
             table,
             values: table
                 .iter()
-                .map(|d| EditableValue::new(d.default))
+                .map(|d| EditableValue::new(d.in_new_sound()))
                 .collect(),
             selection: SharedSelection::default(),
             preset: SharedPresetName::default(),
@@ -188,15 +188,10 @@ impl Params {
         Rules::from_number(self.rules.load(Ordering::Relaxed))
     }
 
-    /// Every value of a new asd.4op, in the order of the table.
-    pub(crate) fn defaults(&self) -> Vec<f64> {
-        self.table.iter().map(|d| d.default).collect()
-    }
-
     /// The sound of a new asd.4op.
     pub(crate) fn new_sound(&self) -> Sound {
         Sound {
-            values: self.defaults(),
+            values: self.table.iter().map(ParamDef::in_new_sound).collect(),
             drawn: drawn_levels::untouched(),
             rules: Rules::NEWEST,
         }
@@ -290,7 +285,8 @@ impl Params {
             .ok_or("truncated state")?;
         let (sound, rest) = data.split_at_checked(end).ok_or("truncated state")?;
         let entries = &sound[12..];
-        let mut values = self.defaults();
+        // Not those of a new sound: what this one lacks has to leave it as it was.
+        let mut values: Vec<f64> = self.table.iter().map(|d| d.default).collect();
         for &[i0, i1, i2, i3, v0, v1, v2, v3] in entries.as_chunks::<8>().0 {
             let id = u32::from_le_bytes([i0, i1, i2, i3]) as usize;
             let v = f32::from_le_bytes([v0, v1, v2, v3]);

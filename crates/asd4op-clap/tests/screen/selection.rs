@@ -53,7 +53,7 @@ fn state_of_defaults() -> Vec<u8> {
     state.extend((PARAMS.len() as u32).to_le_bytes());
     for def in PARAMS {
         state.extend((def.id as u32).to_le_bytes());
-        state.extend((def.default as f32).to_le_bytes());
+        state.extend((def.in_new_sound() as f32).to_le_bytes());
     }
     state
 }
