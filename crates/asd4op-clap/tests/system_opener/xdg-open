@@ -1,0 +1,8 @@
+#!/bin/sh
+# Takes the place of the system's own in tests/system_opener.rs.
+printf '%s\n' "$# $1" "$$" "$PPID" end > "$REPORT"
+case $BEHAVIOUR in
+    succeed) exit 0 ;;
+    fail) exit 3 ;;
+    stay | run-on) sleep 2 ;;
+esac

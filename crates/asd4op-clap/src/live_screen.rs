@@ -7,7 +7,11 @@ use crate::preset_browser::PresetBrowser;
 use crate::preset_library::PresetLibrary;
 use crate::selection::Remembered;
 use crate::settings::SettingsFile;
-use asd4op_ui::{Controls, Edit, HEIGHT, Input, PixelArea, Point, Redraw, Screen, View, WIDTH};
+use crate::system_opener::{Opening, Progress, SystemOpener};
+use asd4op_ui::{
+    Controls, DOWNLOADS, Edit, HEIGHT, Input, PixelArea, Point, Redraw, Screen, View, WIDTH,
+};
+use std::ffi::OsStr;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -20,6 +24,9 @@ pub struct LiveScreen {
     settings: SettingsFile,
     controls: Controls,
     presets: PresetBrowser,
+    opener: SystemOpener,
+    /// The browser that is about to show the downloads.
+    opening: Option<Opening>,
     /// The shared selection as the controls last followed or changed it.
     remembered: Remembered,
     window: (u16, u16),
@@ -79,11 +86,18 @@ impl LiveScreen {
             settings,
             controls,
             presets,
+            opener: SystemOpener::none(),
+            opening: None,
             remembered,
             window: (0, 0),
             picture: None,
             used: false,
         }
+    }
+
+    /// With a way to open the page of the downloads.
+    pub fn opening_with(self, opener: SystemOpener) -> Self {
+        Self { opener, ..self }
     }
 
     /// Fits the screen into a window of this many pixels.
@@ -144,8 +158,32 @@ impl LiveScreen {
         if selection != self.remembered.selection {
             self.remembered = params.selection.select(self.remembered, selection);
         }
+        if response.opens_downloads {
+            self.open_downloads();
+        }
         self.used = true;
         response.used
+    }
+
+    fn open_downloads(&mut self) {
+        match self.opener.open(OsStr::new(DOWNLOADS)) {
+            Ok(opening) => self.opening = Some(opening),
+            Err(_) => self.controls.show_downloads_address(),
+        }
+    }
+
+    /// Shows the address instead once it is known that the browser does not open.
+    fn follow_opening(&mut self, now: Instant) {
+        let progress = self.opening.as_mut().map(|opening| opening.progress(now));
+        match progress {
+            None | Some(Progress::Running) => return,
+            Some(Progress::Opened) => {}
+            Some(Progress::Failed) => {
+                self.controls.show_downloads_address();
+                self.used = true;
+            }
+        }
+        self.opening = None;
     }
 
     /// Goes to the selection and the preset of a project that was loaded since the last look.
@@ -166,8 +204,10 @@ impl LiveScreen {
         self.controls.is_typing(&|id| self.params.get(id))
     }
 
-    /// To be called often: ends a turn of the wheel once it is over.
+    /// To be called often: ends a turn of the wheel once it is over, and sees whether the browser
+    /// has opened.
     pub fn pass_time(&mut self, now: Instant) {
+        self.follow_opening(now);
         if self.controls.wheel_turns() {
             self.handle(Input::TimePassed { now });
         }
