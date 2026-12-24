@@ -92,6 +92,8 @@ pub fn envelope() -> View {
         display: Display::Envelope,
         targets: None,
         colours_open: false,
+        version: "1.2.3",
+        shows_address: false,
         accent: Accent::Acid,
         readouts,
         filter_envelope: false,
@@ -616,6 +618,17 @@ pub fn colours() -> View {
     }
 }
 
+/// The same over the topmost operator there is, and the browser could not be opened.
+pub fn downloads_address() -> View {
+    let mut view = View {
+        shows_address: true,
+        accent: Accent::Acid,
+        ..colours()
+    };
+    view.patch.algorithm = 1;
+    view
+}
+
 /// The second of three pages, with the current preset on it.
 pub fn presets() -> View {
     let names = [
@@ -915,7 +928,7 @@ pub fn copying() -> View {
     view
 }
 
-pub fn all() -> [(&'static str, View); 48] {
+pub fn all() -> [(&'static str, View); 49] {
     [
         ("envelope", envelope()),
         ("wave", wave()),
@@ -949,6 +962,7 @@ pub fn all() -> [(&'static str, View); 48] {
         ("range-pointer-on-end", range_pointer_on_end()),
         ("targets", targets()),
         ("colours", colours()),
+        ("downloads-address", downloads_address()),
         ("presets", presets()),
         ("presets-factory", presets_factory()),
         ("presets-first-page", presets_first_page()),
