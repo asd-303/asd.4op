@@ -694,12 +694,12 @@ fn the_host_hears_of_every_value_a_preset_changes() {
     let changed = PARAMS
         .iter()
         .filter(|def| ![LEVEL, ALGORITHM].contains(&def.id));
-    let expected: Vec<Sent> = changed
-        .flat_map(|def| {
-            let value = Sent::Value(def.id, everything.get(def.id));
-            [Sent::Begin(def.id), value, Sent::End(def.id)]
-        })
-        .collect();
+    // Together, so that it is one change for the host.
+    let begins = changed.clone().map(|def| Sent::Begin(def.id));
+    let values = changed.clone();
+    let values = values.map(|def| Sent::Value(def.id, everything.get(def.id)));
+    let ends = changed.map(|def| Sent::End(def.id));
+    let expected: Vec<Sent> = begins.chain(values).chain(ends).collect();
     assert_eq!(host.block(&EventBuffer::new()).1, expected);
     assert!(host.block(&EventBuffer::new()).1.is_empty(), "only once");
 

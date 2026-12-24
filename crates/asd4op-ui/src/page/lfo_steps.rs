@@ -5,7 +5,7 @@ use crate::envelope::{PLOT_LEFT, PLOT_RIGHT, number_or_zero};
 use crate::page::Page;
 use crate::switch::HEADER;
 use crate::text::{Face, Style};
-use crate::theme::{LABEL, LINE, TEXT};
+use crate::theme::{Colour, LABEL, LINE, TEXT};
 use crate::value::shown;
 use crate::view::{Display, Knob, View};
 use crate::wave::Bars;
@@ -63,9 +63,9 @@ pub(super) fn shown_of(view: &View) -> impl PartialEq + use<> {
     steps.on.then(|| (steps, length_text(lfo, view), view.step))
 }
 
-pub(super) fn draw_steps(canvas: &mut Canvas, view: &View, bars: &Bars) {
+/// `colour` is that of the bars.
+pub(super) fn draw_steps(canvas: &mut Canvas, view: &View, bars: &Bars, colour: Colour) {
     let lfo = &view.patch.lfo;
-    let accent = view.accent.colour();
     let middle = PLOT.center().y;
     for y in [PLOT.y0, middle, PLOT.y1] {
         canvas.horizontal(PLOT_LEFT, PLOT_RIGHT, y, 1.0, LINE);
@@ -81,7 +81,7 @@ pub(super) fn draw_steps(canvas: &mut Canvas, view: &View, bars: &Bars) {
         };
         let pointed = view.step == Some(place);
         let bar = canvas.on_whole_pixels(Rect::new(room.x0, top, room.x1, bottom));
-        canvas.fill_rect(bar, if pointed { TEXT } else { accent });
+        canvas.fill_rect(bar, if pointed { TEXT } else { colour });
         let number = (place + 1).to_string();
         let at = (room.center().x, NUMBERS_BASELINE);
         let ink = if pointed { TEXT } else { LABEL };

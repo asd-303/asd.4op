@@ -13,7 +13,9 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 - ⬜ Pitch by velocity, optionally in whole ratio steps
 - ✅ Start phase, and restart-on-note or free-running phase
 - ✅ Feedback on every operator, in every algorithm
-- ✅ On/off per operator; ⬜ copy one operator's settings to another
+- ✅ On/off per operator, with Alt and a click on it in the graph; ✅ copy one operator to another: hold
+  Alt and drag it onto the other, which takes every setting and the drawn wave, as one change for the
+  host
 - 🟡 Waveforms per operator: ✅ sine, saw, square, triangle, band-limited at every note and sample
   rate, also when the pitch moves, with a harmonic count from 1 to 512; ✅ noise; ⬜ lo-fi sines and
   a few variants
@@ -42,6 +44,8 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 - ✅ Times by velocity and by key, both ways (at 100 % the hardest note's times halve, the
   softest's double; each octave above middle C halves them), and a global Time, 1 % to 1000 %,
   for every envelope, the pitch envelope's too
+- ✅ While the pointer is on a point, or drags it, the header shows what the point is set to: its level
+  and time, or its curve
 - ⬜ Set all levels at once; copy an envelope to another operator
 
 ## Filter
@@ -148,8 +152,16 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   changes nothing
 - ✅ Ten accent colours, behind the logo. Colour and window size are remembered for all of
   asd.4op, outside the project
+- ✅ The graph of the operators shows what the sound does now: a wire is as wide as its modulator is
+  strong, and dark while nothing is heard of it, because an operator is off, at level 0 or leads
+  nowhere. An operator with feedback has a small loop. The way to the output is lime only for an
+  operator that is heard, and the output line only while one is. A level of 0 that a source can raise
+  counts as heard
+- ✅ A source that does nothing where it is set to is grey, on the matrix and the LFO page, with the
+  reason after the target: off, not heard, at its limit, too little for the next whole ratio, one
+  voice, fixed, in sync, or noise. The engine's own rules say so. Choosing a target switches nothing on
 - ✅ A small glow on what sounds: the selected operator, the line of its envelope, of the filter
-  or of the wave, and the output. The output line of an operator that is off is grey
+  or of the wave, and the output
 - 🟡 The keyboard stays with the host, for playing notes, except while something is typed: a number,
   a search from the click into its field, or a name for as long as the panel to save is open. On
   Windows the user has to click elsewhere afterwards to give it back, and until then the host gets no

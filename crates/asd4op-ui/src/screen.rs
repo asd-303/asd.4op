@@ -161,7 +161,7 @@ mod tests {
     use super::*;
     use crate::Page;
     use crate::range::PointedKnob;
-    use crate::view::{Knob, Readout, Readouts, Typing};
+    use crate::view::{Copying, Knob, Readout, Readouts, Typing};
     use crate::{Accent, Deletion, PresetField, PresetSheet, PresetView, Rect, SavePanel};
     use asd4op_engine::params::matrix_amount;
     use asd4op_engine::reach::Mover;
@@ -188,6 +188,7 @@ mod tests {
         for op in &mut patch.ops {
             // Everything as large as it gets.
             op.level = 1.0;
+            op.feedback = 1.0;
             op.ratio = 31.9;
             op.env.sustain = 1.0;
             op.env.decay_s = 20.0;
@@ -209,6 +210,8 @@ mod tests {
             drawn: [[1.0; MAX_PARTIALS]; NUM_OPS],
             bar: None,
             step: None,
+            point: Vec::new(),
+            copying: None,
             pointed: None,
             selected: 1,
             display,
@@ -358,6 +361,17 @@ mod tests {
             let mut outermost = view(Display::Envelope, algorithm, false);
             outermost.selected = selected;
             views.push(outermost);
+        }
+        // An operator is copied, with the pointer on another one or far outside of the graph.
+        for (to, at) in [
+            (Some(3), (216.0, 190.0)),
+            (None, (-500.0, 900.0)),
+            (None, (900.0, -9.0)),
+        ] {
+            let mut copying = view(Display::Envelope, 4, false);
+            let at = at.into();
+            copying.copying = Some(Copying { from: 0, to, at });
+            views.push(copying);
         }
         // Every source moves the pitch envelope's amount, and the pointer is on one end of it.
         for mover in [

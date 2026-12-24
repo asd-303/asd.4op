@@ -11,7 +11,10 @@ mod pitch;
 use crate::canvas::Canvas;
 use crate::envelope::Owner;
 use crate::text::Fonts;
+use crate::theme::{Colour, LABEL, TEXT};
 use crate::view::{Knob, View};
+use asd4op_engine::Target;
+use asd4op_engine::heard::Obstacle;
 pub use lfo_steps::step_bars;
 pub(crate) use lfo_steps::{step_level, step_param};
 use vello_cpu::kurbo::{Point, Rect};
@@ -89,6 +92,19 @@ impl Slider {
     pub(crate) fn contains(&self, at: Point) -> bool {
         self.grip.contains(at) || self.number.is_some_and(|number| number.contains(at))
     }
+}
+
+/// The name of what a source is set to, with the reason if nothing is heard of it there.
+fn target_text(target: Target, obstacle: Option<Obstacle>) -> String {
+    match obstacle {
+        Some(obstacle) => format!("{}, {}", target.name(), obstacle.name()),
+        None => target.name().to_string(),
+    }
+}
+
+/// The colour of that name: grey says that nothing is heard.
+fn target_ink(obstacle: Option<Obstacle>) -> Colour {
+    if obstacle.is_some() { LABEL } else { TEXT }
 }
 
 impl Page {

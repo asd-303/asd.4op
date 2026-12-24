@@ -189,6 +189,8 @@ fn the_output_line_of_an_operator_that_is_off_is_plain_grey() {
                 .collect();
             let mut view = views::main();
             view.patch.algorithm = number;
+            // C and D are at level 0 in a new sound, and would be as grey as if they were off.
+            view.patch.ops.iter_mut().for_each(|op| op.level = 1.0);
             let all_on = drawn(&view, scale);
             // Between the lowest operator and the glow of the output line.
             let rows = at(401.0)..at(421.0);

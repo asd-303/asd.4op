@@ -188,6 +188,12 @@ impl Params {
         });
     }
 
+    /// Edits that belong together, such as a copied operator: the audio thread hears all of them at
+    /// once.
+    pub(crate) fn at_once(&self, edit: impl FnOnce()) {
+        self.replacements.replace(edit);
+    }
+
     // The four letters are the synth's first name. They mark the format and are at the start of every
     // sound and project saved so far, so they stay.
     //

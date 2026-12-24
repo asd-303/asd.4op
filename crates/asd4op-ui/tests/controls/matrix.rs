@@ -162,3 +162,52 @@ fn a_target_that_does_not_work_shows_as_none_and_is_kept() {
         assert_eq!(user.value("Velocity Target 1"), number);
     }
 }
+
+#[test]
+fn choosing_a_target_changes_nothing_else() {
+    let count = Target::working().count();
+    let (columns, rows) = (5, count.div_ceil(5));
+    let mut chosen = Vec::new();
+    for tile in 0..count {
+        // The filter is off, and a note has one copy.
+        let mut user = on_page();
+        user.click(target_name(4, 0));
+        let sheet = area(Part::Display, &user.view()).unwrap();
+        let share = |place: usize, of: usize| (place as f64 + 0.5) / of as f64;
+        user.click(Point::new(
+            sheet.x0 + sheet.width() * share(tile % columns, columns),
+            sheet.y0 + sheet.height() * share(tile / columns, rows),
+        ));
+        assert_eq!(user.view().targets, None, "tile {tile}");
+        let target = user.view().patch.matrix.0[4][0].target;
+        if target != Target::None {
+            assert_eq!(changed(&user.edits), ["Mod Wheel Target 1"], "{target:?}");
+        }
+        chosen.push(target);
+    }
+    assert!(Target::working().all(|target| chosen.contains(&target)));
+}
+
+/// The host turns the filter on while the page shows a source on it.
+#[test]
+fn the_page_is_drawn_again_when_a_source_begins_to_be_heard() {
+    let mut user = on_page();
+    user.automate(
+        "Mod Wheel Target 1",
+        Target::FilterFrequency.number().into(),
+    );
+    user.automate("Mod Wheel Amount 1", -0.5);
+    for on in [1.0, 0.0] {
+        let before = user.view();
+        user.automate("Filter On", on);
+        let redraw = Redraw::between(&before, &user.view());
+        assert_eq!(redraw, Redraw::Parts(vec![Part::Display]));
+    }
+    // What has nothing to do with it leaves the page alone.
+    let before = user.view();
+    user.automate("Tone", 0.7);
+    assert_eq!(
+        Redraw::between(&before, &user.view()),
+        Redraw::Parts(vec![])
+    );
+}

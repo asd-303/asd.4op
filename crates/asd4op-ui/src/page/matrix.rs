@@ -3,13 +3,15 @@
 use crate::canvas::{Align, Canvas};
 use crate::knob::draw_typing;
 use crate::layout::{PANEL_RADIUS, display_panel};
-use crate::page::{Content, Press, Slider};
+use crate::page::{Content, Press, Slider, target_ink, target_text};
 use crate::switch::{HEADER_BASELINE, HEADER_LEFT};
 use crate::text::Fonts;
 use crate::text::{Face, Style};
 use crate::theme::{LABEL, LINE, PANEL, TEXT};
 use crate::view::{Knob, View, unit};
+use asd4op_engine::heard::{Heard, Obstacle};
 use asd4op_engine::params::{matrix_amount, matrix_target};
+use asd4op_engine::reach::Mover;
 use asd4op_engine::{MatrixSource, ROUTES, Target};
 use vello_cpu::kurbo::{Circle, Point, Rect, Size, Vec2};
 
@@ -20,7 +22,7 @@ pub(super) const CONTENT: Content = Content {
     sliders,
     press,
     draw,
-    differs: |before, after| before.patch.matrix != after.patch.matrix,
+    differs,
     envelope: |_| None,
 };
 
@@ -95,6 +97,18 @@ fn sliders(view: &View) -> Vec<Slider> {
         .collect()
 }
 
+/// What keeps each slot from being heard.
+fn obstacles(view: &View) -> Vec<Option<Obstacle>> {
+    let heard = Heard::of(&view.patch);
+    slots()
+        .map(|(source, route, _)| heard.obstacle(Mover::Matrix(source, route)))
+        .collect()
+}
+
+fn differs(before: &View, after: &View) -> bool {
+    before.patch.matrix != after.patch.matrix || obstacles(before) != obstacles(after)
+}
+
 /// A press on the line with a target's name picks another one.
 fn press(at: Point, _: &Fonts) -> Option<Press> {
     let mut slots = slots();
@@ -115,21 +129,30 @@ fn draw(canvas: &mut Canvas, view: &View) {
         let at = (TEXT_LEFT, top + ROW_HEIGHT / 2.0 + 5.0);
         canvas.text(source.name(), at, Align::Left, NAME, TEXT);
     }
-    for (source, route, corner) in slots() {
-        draw_slot(canvas, view, corner, source, route);
+    for ((source, route, corner), obstacle) in slots().zip(obstacles(view)) {
+        draw_slot(canvas, view, (source, route, corner), obstacle);
     }
 }
 
-fn draw_slot(canvas: &mut Canvas, view: &View, corner: Point, source: MatrixSource, route: usize) {
+fn draw_slot(
+    canvas: &mut Canvas,
+    view: &View,
+    (source, route, corner): (MatrixSource, usize, Point),
+    obstacle: Option<Obstacle>,
+) {
     let Slider { knob, number, .. } = slider(view, source, route, corner);
     let accent = view.accent.colour();
     let target = target(view, source, route);
-    let (name, ink) = match target {
-        Target::None => ("no target", LABEL),
-        _ => (target.name(), TEXT),
+    let ink = match target {
+        Target::None => LABEL,
+        _ => target_ink(obstacle),
+    };
+    let name = match target {
+        Target::None => "no target".to_string(),
+        _ => target_text(target, obstacle),
     };
     let baseline = name_line(corner).center().y + 5.0;
-    canvas.text(name, (corner.x, baseline), Align::Left, NAME, ink);
+    canvas.text(&name, (corner.x, baseline), Align::Left, NAME, ink);
 
     let (left, right) = (corner.x, corner.x + SLOT_WIDTH);
     let y = corner.y + SLIDER_MIDDLE;
@@ -141,7 +164,8 @@ fn draw_slot(canvas: &mut Canvas, view: &View, corner: Point, source: MatrixSour
     if let Some(number) = number {
         let (from, to) = (middle.min(handle), middle.max(handle));
         let width = canvas.accent_width();
-        canvas.horizontal(from, to, y, width, accent);
+        let colour = if obstacle.is_some() { LABEL } else { accent };
+        canvas.horizontal(from, to, y, width, colour);
         if let Some(typing) = view.readouts.typing_at(knob) {
             draw_typing(canvas, number, Align::Right, typing, accent);
         } else {
@@ -160,9 +184,14 @@ mod tests {
     fn the_longest_name_and_number_fit_side_by_side() {
         let fonts = Fonts::new();
         let room = SLOT_WIDTH - NUMBER_WIDTH;
-        for number in 0..Target::COUNT as u8 {
-            let name = Target::from_number(number).name();
+        let beside_a_number = SLOT_WIDTH - fonts.width("−100 %", NAME) - 12.0;
+        for target in Target::working() {
+            let name = target.name();
             assert!(fonts.width(name, NAME) < room, "{name}");
+            for obstacle in Obstacle::ALL {
+                let text = target_text(target, Some(obstacle));
+                assert!(fonts.width(&text, NAME) < beside_a_number, "{text}");
+            }
         }
         assert!(fonts.width("−100 %", NAME) < NUMBER_WIDTH - 8.0);
         for source in MatrixSource::ALL {

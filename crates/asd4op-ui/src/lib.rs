@@ -46,5 +46,7 @@ pub use range::PointedKnob;
 pub use screen::{PixelArea, Screen};
 pub use theme::Accent;
 pub use vello_cpu::kurbo::{Point, Rect, Vec2};
-pub use view::{Display, Knob, PointedBar, Readout, Readouts, Selection, TextField, Typing, View};
+pub use view::{
+    Copying, Display, Knob, PointedBar, Readout, Readouts, Selection, TextField, Typing, View,
+};
 pub use wave::{Bars, bars};

@@ -2,18 +2,23 @@
 //! the design's mockup, so pictures of the two can be laid side by side.
 
 use asd4op_engine::env::{EnvParams, EnvShape, Looping};
-use asd4op_engine::params::{ENV_BASE, FILTER_ENV, PITCH_LOOP_STEP, matrix_amount};
+use asd4op_engine::params::{
+    ENV_BASE, FILTER_ENV, LFO_AMOUNT, LFO_TARGET, OP_BASE, PITCH_LOOP_STEP, matrix_amount,
+    matrix_target, param, time_to_ms,
+};
 use asd4op_engine::reach::Mover;
 use asd4op_engine::wave::{sine_levels, starting_levels};
 use asd4op_engine::{
     FilterPatch, FilterType, Global, Lfo, LfoRate, LfoShape, Matrix, MatrixSource, NUM_OPS, OP_A,
-    OP_B, OpPatch, Patch, PitchEnvelope, Playing, Route, Series, Shape, Shaper, ShaperCurve, Steps,
-    Target, Unison, VoiceMode, Wave,
+    OP_B, OP_C, OpPatch, Patch, PitchEnvelope, Playing, Route, Series, Shape, Shaper, ShaperCurve,
+    Steps, Target, Unison, VoiceMode, Wave,
 };
 use asd4op_ui::{
-    Accent, Deletion, Display, Knob, Page, PointedBar, PointedKnob, PresetField, PresetProblem,
-    PresetSheet, PresetView, Readout, Readouts, SavePanel, TextField, View,
+    Accent, Button, Controls, Copying, Deletion, Display, Input, Knob, Modifiers, Page, Point,
+    PointedBar, PointedKnob, PresetField, PresetProblem, PresetSheet, PresetView, Readout,
+    Readouts, SavePanel, Selection, TextField, View,
 };
+use std::time::Instant;
 
 fn operator(ratio: f32, level: f32, env: [f32; 4], feedback: f32, phase: f32) -> OpPatch {
     let [attack_s, decay_s, sustain, release_s] = env;
@@ -80,6 +85,8 @@ pub fn envelope() -> View {
         drawn: [sine_levels(); NUM_OPS],
         bar: None,
         step: None,
+        point: Vec::new(),
+        copying: None,
         pointed: None,
         selected: OP_B,
         display: Display::Envelope,
@@ -801,7 +808,114 @@ pub fn sine_off() -> View {
     view
 }
 
-pub fn all() -> [(&'static str, View); 41] {
+/// The screen of a new asd.4op after some values were changed, as its controls show it.
+fn changed(selection: Selection, values: &[(usize, f64)]) -> (Controls, impl Fn(usize) -> f64) {
+    let values = values.to_vec();
+    let mut controls = Controls::new(Accent::Acid);
+    controls.select(selection);
+    let value = move |id| {
+        let own = values.iter().find(|(own, _)| *own == id);
+        own.map_or(param(id).default, |(_, value)| *value)
+    };
+    (controls, value)
+}
+
+fn on_page(page: Page) -> Selection {
+    Selection {
+        page: Some(page),
+        ..Selection::default()
+    }
+}
+
+/// C and D are at level 0, so nothing passes their wires.
+pub fn new_sound() -> View {
+    let (controls, value) = changed(Selection::default(), &[]);
+    controls.view(&value)
+}
+
+/// Four sources of a new sound whose targets do nothing, each for a reason of its own, and one that
+/// is heard.
+pub fn dead_routes() -> View {
+    let routes = [
+        (MatrixSource::Velocity, Target::LevelB, 0.4),
+        (MatrixSource::Key, Target::PitchC, 0.3),
+        (MatrixSource::Aftertouch, Target::UnisonWidth, -0.6),
+        (MatrixSource::Bend, Target::RatioB, 0.02),
+        (MatrixSource::ModWheel, Target::FilterFrequency, -0.5),
+    ];
+    let mut values = vec![
+        (matrix_target(MatrixSource::ModWheel, 1), 6.0),
+        (matrix_amount(MatrixSource::ModWheel, 1), 1.0),
+    ];
+    for (source, target, amount) in routes {
+        values.push((matrix_target(source, 0), target.number().into()));
+        values.push((matrix_amount(source, 0), amount));
+    }
+    let (controls, value) = changed(on_page(Page::Matrix), &values);
+    controls.view(&value)
+}
+
+/// The LFO is set to the filter, which is off.
+pub fn dead_lfo() -> View {
+    let target = Target::FilterFrequency.number().into();
+    let values = [(LFO_TARGET, target), (LFO_AMOUNT, 0.6)];
+    let (controls, value) = changed(on_page(Page::Lfo), &values);
+    controls.view(&value)
+}
+
+/// The peak of A's envelope has been dragged down to 80 %.
+pub fn dragged_point() -> View {
+    let values = [(ENV_BASE[OP_A] + 1, 0.8), (OP_BASE[OP_A] + 3, 0.22)];
+    let (mut controls, value) = changed(Selection::default(), &values);
+    let seconds = time_to_ms(0.22) / 1000.0;
+    let peak = Point::new(308.0 + 390.0 * (seconds / 10.0).cbrt(), 137.2);
+    let modifiers = Modifiers::default();
+    controls.handle(
+        Input::Press {
+            at: peak,
+            button: Button::Left,
+            modifiers,
+            time: Instant::now(),
+        },
+        &value,
+    );
+    controls.view(&value)
+}
+
+/// The pointer is on the sustain of the filter's envelope, beside whose title there is little room.
+pub fn filter_point() -> View {
+    let mut view = filter_envelope();
+    view.point = vec![
+        ("sustain", "35 %".to_string()),
+        ("decay", "400.0 ms".to_string()),
+    ];
+    view
+}
+
+/// Wires from a full, a low and a silent modulator, and feedback that is heard and that is not.
+pub fn feedback() -> View {
+    let mut view = envelope();
+    view.patch.algorithm = 4;
+    let levels = [(1.0, 0.3), (1.0, 0.0), (0.25, 0.6), (0.0, 0.4)];
+    for (op, (level, feedback)) in view.patch.ops.iter_mut().zip(levels) {
+        op.level = level;
+        op.feedback = feedback;
+    }
+    view
+}
+
+/// B on its way to C, to copy it there.
+pub fn copying() -> View {
+    let mut view = new_sound();
+    view.copying = Some(Copying {
+        from: OP_B,
+        to: Some(OP_C),
+        at: Point::new(158.0, 206.0),
+    });
+    view
+}
+
+pub fn all() -> [(&'static str, View); 48] {
     [
         ("envelope", envelope()),
         ("wave", wave()),
@@ -844,6 +958,13 @@ pub fn all() -> [(&'static str, View); 41] {
         ("saving", saving()),
         ("saving-failed", saving_failed()),
         ("no-presets", no_presets()),
+        ("new-sound", new_sound()),
+        ("dead-routes", dead_routes()),
+        ("dead-lfo", dead_lfo()),
+        ("dragged-point", dragged_point()),
+        ("filter-point", filter_point()),
+        ("feedback", feedback()),
+        ("copying", copying()),
     ]
 }
 

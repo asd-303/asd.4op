@@ -7,7 +7,7 @@ use asd4op_clap::live_screen::LiveScreen;
 use asd4op_clap::params::{PARAMS, Params};
 use asd4op_clap::preset_folder::PresetFolder;
 use asd4op_clap::settings::SettingsFile;
-use asd4op_engine::wave;
+use asd4op_engine::{Shape, wave};
 use asd4op_ui::{Button, Input, Modifiers, Point, Vec2};
 use clack_extensions::gui::{GuiApiType, GuiConfiguration, PluginGui};
 use clack_extensions::params::{
@@ -367,4 +367,36 @@ fn a_drawing_finished_as_the_window_closes_still_changes_the_state() {
         rig.close_window();
         assert_eq!(rig.marked_dirty(), 1);
     }
+}
+
+#[test]
+fn a_copied_drawn_wave_is_one_change_of_the_state() {
+    let mut rig = Rig::new(Timers::Offered);
+    rig.open_window();
+    rig.screen
+        .drawn_waves()
+        .set_levels(1, &wave::starting_levels(Shape::Saw));
+    let params = Arc::clone(&rig.screen);
+    let mut screen = LiveScreen::new(params, SettingsFile::none(), PresetFolder::none());
+    screen.resize(960, 560);
+    let modifiers = Modifiers {
+        alt: true,
+        ..Modifiers::default()
+    };
+    let (b, c) = (Point::new(76.0, 190.0), Point::new(146.0, 190.0));
+    for changes in [1, 0] {
+        screen.handle(Input::Press {
+            at: b,
+            button: Button::Left,
+            modifiers,
+            time: Instant::now(),
+        });
+        screen.handle(Input::Move { at: c, modifiers });
+        release(&mut screen);
+        rig.tick();
+        // The second time the wave is there already.
+        assert_eq!(rig.marked_dirty(), changes);
+    }
+    let [b, c] = [1, 2].map(|x| rig.screen.drawn_waves().levels(x));
+    assert_eq!(b, c);
 }

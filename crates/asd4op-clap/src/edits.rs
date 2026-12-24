@@ -89,38 +89,59 @@ impl EditableValue {
         }
     }
 
-    /// Sends what the host has not heard yet. A flag is cleared only once its event is in the
-    /// list, so with a full list the rest goes out next time.
-    fn report(&self, id: ClapId, time: u32, output: &mut OutputEvents) -> Result<(), TryPushError> {
-        let mut state = self.state();
+    /// Sends what the host has not heard yet of one step. A flag is cleared only once its event is in
+    /// the list, so with a full list the rest goes out next time.
+    fn report(
+        &self,
+        step: Step,
+        id: ClapId,
+        time: u32,
+        output: &mut OutputEvents,
+    ) -> Result<(), TryPushError> {
+        let state = self.state();
         if is_reported(state) {
             return Ok(());
         }
-        if state & (HELD | GRABBED) != 0 {
-            if state & OPEN == 0 {
-                output.try_push(ParamGestureBeginEvent::new(time, id))?;
-            }
-            state = self.update(|state| (state | OPEN) & !GRABBED);
-        }
-        if state & CHANGED != 0 {
-            let value = value_of(state);
-            output.try_push(ParamValueEvent::new(time, id, Pckn::match_all(), value))?;
-            let sent = state as u32;
-            state = self.update(|state| {
-                if state as u32 == sent {
-                    state & !CHANGED
-                } else {
-                    state // edited again meanwhile
+        match step {
+            Step::Begin if state & (HELD | GRABBED) != 0 => {
+                if state & OPEN == 0 {
+                    output.try_push(ParamGestureBeginEvent::new(time, id))?;
                 }
-            });
-        }
-        // Only when nothing else is left: a control grabbed again meanwhile keeps the gesture.
-        if state & (HELD | GRABBED | CHANGED | OPEN) == OPEN {
-            output.try_push(ParamGestureEndEvent::new(time, id))?;
-            self.update(|state| state & !OPEN);
+                self.update(|state| (state | OPEN) & !GRABBED);
+            }
+            // One that was grabbed since the host heard the others begin waits for its own
+            // beginning.
+            Step::Value if state & CHANGED != 0 && state & (GRABBED | OPEN) != GRABBED => {
+                let value = value_of(state);
+                output.try_push(ParamValueEvent::new(time, id, Pckn::match_all(), value))?;
+                let sent = state as u32;
+                self.update(|state| {
+                    if state as u32 == sent {
+                        state & !CHANGED
+                    } else {
+                        state // edited again meanwhile
+                    }
+                });
+            }
+            // Only when nothing else is left: a control grabbed again meanwhile keeps the gesture.
+            Step::End if state & (HELD | GRABBED | CHANGED | OPEN) == OPEN => {
+                output.try_push(ParamGestureEndEvent::new(time, id))?;
+                self.update(|state| state & !OPEN);
+            }
+            Step::Begin | Step::Value | Step::End => {}
         }
         Ok(())
     }
+}
+
+/// The host hears of all parameters that begin to change, then of their values, then of those that
+/// are let go. So gestures that belong together overlap, and are one change to a host that counts
+/// from the first beginning to the last end.
+#[derive(Clone, Copy)]
+enum Step {
+    Begin,
+    Value,
+    End,
 }
 
 fn with_value(state: u64, value: f64) -> u64 {
@@ -181,9 +202,12 @@ impl Params {
 
     /// Sends the host every edit it has not heard of, at `time`. Never blocks or allocates.
     pub(crate) fn report_edits(&self, time: u32, output: &mut OutputEvents) {
-        for (d, slot) in self.table().iter().zip(&self.values) {
-            if slot.report(ClapId::new(d.id as u32), time, output).is_err() {
-                return; // The list is full.
+        for step in [Step::Begin, Step::Value, Step::End] {
+            for (d, slot) in self.table().iter().zip(&self.values) {
+                let id = ClapId::new(d.id as u32);
+                if slot.report(step, id, time, output).is_err() {
+                    return; // The list is full.
+                }
             }
         }
     }

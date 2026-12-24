@@ -3,7 +3,11 @@
 
 mod support;
 
-use asd4op_clap::params::{ALGORITHM, GAIN, PARAMS, ParamDef, Params, param};
+use asd4op_clap::live_screen::LiveScreen;
+use asd4op_clap::params::{ALGORITHM, GAIN, PARAMS, ParamDef, Params, operator_params, param};
+use asd4op_clap::preset_folder::PresetFolder;
+use asd4op_clap::settings::SettingsFile;
+use asd4op_ui::{Button, Input, Modifiers, Point};
 use clack_extensions::params::PluginParams;
 use clack_extensions::state::PluginState;
 use clack_host::events::event_types::{NoteOnEvent, ParamValueEvent};
@@ -12,6 +16,7 @@ use clack_host::events::spaces::CoreEventSpace;
 use clack_host::events::{Match, UnknownEvent};
 use clack_host::prelude::*;
 use std::sync::Arc;
+use std::time::Instant;
 
 const FRAMES: usize = 64;
 /// A's level: 0..=1.
@@ -307,7 +312,7 @@ fn several_parameters_are_edited_at_once() {
 
     rig.screen.end_edit(GAIN);
     rig.screen.edit(LEVEL, 0.25);
-    assert_eq!(rig.block(), [End(GAIN), Value(LEVEL, 0.25)]);
+    assert_eq!(rig.block(), [Value(LEVEL, 0.25), End(GAIN)]);
 }
 
 #[test]
@@ -422,10 +427,10 @@ fn a_full_event_list_delays_events_but_loses_none() {
             sent,
             [
                 Begin(GAIN),
-                Value(GAIN, 0.0),
-                End(GAIN),
                 Begin(LEVEL),
+                Value(GAIN, 0.0),
                 Value(LEVEL, 0.0),
+                End(GAIN),
                 End(LEVEL)
             ],
             "room for {room}"
@@ -555,4 +560,63 @@ fn an_edit_made_while_the_last_one_is_sent_is_sent_next() {
         ]
     );
     assert_eq!(rig.host_value(LEVEL), 0.25);
+}
+
+const ALT: Modifiers = Modifiers {
+    shift: false,
+    alt: true,
+    control: false,
+};
+
+/// Drags operator B onto C in the graph of a new asd.4op, which has the default algorithm.
+fn copy_b_to_c(params: &Arc<Params>) {
+    let mut screen = LiveScreen::new(
+        Arc::clone(params),
+        SettingsFile::none(),
+        PresetFolder::none(),
+    );
+    screen.resize(960, 560);
+    let (b, c) = (Point::new(76.0, 190.0), Point::new(146.0, 190.0));
+    screen.handle(Input::Press {
+        at: b,
+        button: Button::Left,
+        modifiers: ALT,
+        time: Instant::now(),
+    });
+    screen.handle(Input::Move {
+        at: c,
+        modifiers: ALT,
+    });
+    screen.handle(Input::Release {
+        button: Button::Left,
+    });
+}
+
+/// A host that opens a step of its history with the first gesture that begins and closes it with the
+/// last one that ends gets one step.
+#[test]
+fn a_copied_operator_is_one_group_of_overlapping_gestures() {
+    let mut rig = Rig::processing();
+    rig.block();
+    copy_b_to_c(&rig.screen);
+    let sent = rig.block();
+    let count = sent.len() / 3;
+    assert!(count > 2, "{sent:?}");
+    let ids = |sent: &[Sent]| -> Vec<usize> {
+        let id = |sent: &Sent| match *sent {
+            Begin(id) | Value(id, _) | End(id) => id,
+        };
+        sent.iter().map(id).collect()
+    };
+    let (begins, rest) = sent.split_at(count);
+    let (values, ends) = rest.split_at(count);
+    assert!(begins.iter().all(|sent| matches!(sent, Begin(_))));
+    assert!(values.iter().all(|sent| matches!(sent, Value(..))));
+    assert!(ends.iter().all(|sent| matches!(sent, End(_))));
+    assert_eq!(ids(begins), ids(values));
+    assert_eq!(ids(begins), ids(ends));
+    assert_eq!(rig.block(), []);
+    for (b, c) in operator_params(1).zip(operator_params(2)) {
+        assert_eq!(rig.screen.get(b), rig.screen.get(c));
+    }
 }

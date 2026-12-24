@@ -380,6 +380,17 @@ pub fn param(id: usize) -> &'static ParamDef {
     &PARAMS[place.unwrap_or_else(|| panic!("no parameter has the id {id}"))]
 }
 
+/// The ids of everything an operator is set to, in the same order for each of them. The levels of
+/// its drawn wave are no parameters.
+pub fn operator_params(x: usize) -> impl Iterator<Item = usize> {
+    let first = OP_BASE[x]..OP_BASE[x] + OP_PARAMS;
+    let further = OP_EXTRA_BASE[x]..OP_EXTRA_BASE[x] + OP_EXTRA_PARAMS;
+    let wave = OP_WAVE_BASE[x]..OP_WAVE_BASE[x] + OP_WAVE_PARAMS;
+    let envelope = ENV_BASE[x]..ENV_BASE[x] + ENV_PARAMS;
+    let rest = [OP_FEEDBACK[x]].into_iter().chain(wave).chain(envelope);
+    first.chain(further).chain(rest)
+}
+
 /// What the pitches are called, from number 1.
 const PITCHES: [&str; 5] = ["all", "A", "B", "C", "D"];
 
