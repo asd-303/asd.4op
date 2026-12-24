@@ -3,6 +3,7 @@
 
 use crate::save_panel;
 use crate::screen_keyboard;
+use crate::version_line;
 use crate::view::{Knob, View};
 use vello_cpu::kurbo::{Point, Rect, Size};
 
@@ -42,8 +43,8 @@ pub enum Part {
     SavePanel,
     /// The keyboard along the bottom, with its wheels.
     Keyboard,
-    /// The strip along the top: the logo or the choice of colours, the preset, and the maker's
-    /// name.
+    /// The strip along the top: the logo, or the choice of colours over the version; the preset; and
+    /// the maker's name.
     Strip,
 }
 
@@ -81,8 +82,8 @@ pub fn area(part: Part, view: &View) -> Option<Rect> {
         Part::SavePanel => return None,
         Part::Keyboard if view.keyboard.is_some() => screen_keyboard::AREA,
         Part::Keyboard => return None,
-        // The second row of colours reaches over the top of the graph's panel.
-        Part::Strip if view.colours_open => Rect::new(LEFT, 10.0, RIGHT, 72.0),
+        // The second row of colours and the version reach over the top of the graph's panel.
+        Part::Strip if view.colours_open => Rect::new(LEFT, 10.0, RIGHT, version_line::AREA.y1),
         Part::Strip => Rect::new(LEFT, 10.0, RIGHT, 48.0),
     })
 }

@@ -6,6 +6,7 @@ use crate::layout::{Part, RIGHT, area};
 use crate::page::Page;
 use crate::text::{Face, Fonts, Style, shortened};
 use crate::theme::{ACCENT_LINE, Accent, BACKGROUND, Colour, LABEL, LINE, TEXT};
+use crate::version_line;
 use crate::view::{Display, View};
 use vello_cpu::kurbo::{Circle, Point, Rect, Size, Vec2};
 
@@ -171,6 +172,7 @@ fn draw_preset(canvas: &mut Canvas, view: &View) {
 
 pub(crate) fn draw_strip(canvas: &mut Canvas, view: &View) {
     if view.colours_open {
+        version_line::draw(canvas, view);
         for (i, accent) in Accent::ALL.into_iter().enumerate() {
             let origin = colour_origin(i);
             draw_stones(canvas, origin, COLOUR_SIZE, accent.colour());

@@ -114,6 +114,10 @@ pub struct Response {
     /// The user wants the keyboard shown or hidden. The caller does it, with
     /// [`Controls::show_keyboard`](crate::Controls::show_keyboard), once there is room.
     pub keyboard: Option<bool>,
+    /// Asks for the page [`DOWNLOADS`](crate::DOWNLOADS) in the browser of the user, who clicked its
+    /// link. If that fails, [`Controls::show_downloads_address`](crate::Controls::show_downloads_address)
+    /// says so.
+    pub opens_downloads: bool,
     pub redraw: Redraw,
     /// The screen had a use for the input. If not, the host may have one.
     pub used: bool,
@@ -187,7 +191,8 @@ impl Redraw {
         if screen_keyboard::shown_of(before) != screen_keyboard::shown_of(after) {
             parts.push(Part::Keyboard);
         }
-        if strip::shown_of_presets(before) != strip::shown_of_presets(after) {
+        let new_address = before.shows_address != after.shows_address;
+        if new_address || strip::shown_of_presets(before) != strip::shown_of_presets(after) {
             parts.push(Part::Strip);
         }
         Redraw::Parts(parts)

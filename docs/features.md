@@ -152,6 +152,10 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   changes nothing
 - ✅ Ten accent colours, behind the logo. Colour, window size and whether the keyboard is shown are
   remembered for all of asd.4op, outside the project
+- 🟡 The version stands under those colours, with a link to the downloads on asd303.dev beside it, which a
+  click opens in the browser. If no browser can be opened, the address stands there to type; on Windows
+  only if the system's program for it does not start. asd.4op itself never uses the network and does not
+  update itself. Not yet tried by hand on any system
 - ✅ A keyboard along the bottom, hidden until the small keyboard in the top bar is clicked. Played
   with the mouse: further down on a key is louder, and a drag goes from key to key like overlapping
   notes, so it glides and plays legato. Four octaves, with buttons to move them up and down; a dot

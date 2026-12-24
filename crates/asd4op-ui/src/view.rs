@@ -37,6 +37,10 @@ pub struct View {
     pub targets: Option<Target>,
     /// The logo has turned into the choice of accent colours.
     pub colours_open: bool,
+    /// The version that stands under the open colours.
+    pub version: &'static str,
+    /// The address of the downloads stands there in place of the link, for the user to type.
+    pub shows_address: bool,
     pub accent: Accent,
     pub readouts: Readouts,
     pub presets: PresetView,

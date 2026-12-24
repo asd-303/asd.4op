@@ -23,6 +23,7 @@ use crate::text::Fonts;
 use crate::text_field;
 use crate::theme::Accent;
 use crate::value::shown;
+use crate::version_line;
 use crate::view::{
     Copying, Display, Knob, PointedBar, Readout, Readouts, Selection, TextField, Typing, View,
 };
@@ -62,6 +63,8 @@ pub struct Controls {
     /// The parameter that the sheet of targets is open for.
     choosing: Option<usize>,
     colours_open: bool,
+    /// The browser could not be opened since the colours are open.
+    shows_address: bool,
     accent: Accent,
     presets: Presets,
     /// The filter page shows the filter's envelope.
@@ -74,6 +77,8 @@ pub struct Controls {
     new_drawn: Option<(usize, Levels)>,
     /// The input just handled finished a change of drawn levels.
     drawing_done: bool,
+    /// The input just handled was a click on the link to the downloads.
+    opens_downloads: bool,
     typing: Option<Typing>,
     drag: Option<Drag>,
     alt_press: Option<AltPress>,
@@ -108,6 +113,8 @@ enum Spot {
     Step(usize),
     /// The modulation wheel beside the keyboard.
     ModWheel,
+    /// The link to the downloads.
+    Downloads,
 }
 
 #[derive(Clone, Copy)]
@@ -370,6 +377,7 @@ impl Controls {
             behind: Display::default(),
             choosing: None,
             colours_open: false,
+            shows_address: false,
             accent,
             presets: Presets::default(),
             filter_envelope: false,
@@ -377,6 +385,7 @@ impl Controls {
             drawn: [wave::sine_levels(); NUM_OPS],
             new_drawn: None,
             drawing_done: false,
+            opens_downloads: false,
             typing: None,
             drag: None,
             alt_press: None,
@@ -540,6 +549,12 @@ impl Controls {
         self.presets.offer_way_back(offered);
     }
 
+    /// Shows the address of the downloads in place of the link to them, until the colours close: the
+    /// browser could not be opened.
+    pub fn show_downloads_address(&mut self) {
+        self.shows_address = self.colours_open;
+    }
+
     /// Tells the user, in the panel to save if it is open and else on the sheet, until the next
     /// press or key.
     pub fn show_preset_problem(&mut self, problem: PresetProblem) {
@@ -561,6 +576,8 @@ impl Controls {
             display: self.display,
             targets: self.choosing.map(|id| params::target(value(id))),
             colours_open: self.colours_open,
+            version: env!("CARGO_PKG_VERSION"),
+            shows_address: self.colours_open && self.shows_address,
             accent: self.accent,
             readouts: Readouts::default(),
             presets: self.presets.view(self.shows_presets(), values, &self.drawn),
@@ -1004,6 +1021,7 @@ impl Controls {
             drawing_done: std::mem::take(&mut self.drawing_done),
             played: std::mem::take(&mut self.plays),
             keyboard: self.wants_keyboard.take(),
+            opens_downloads: std::mem::take(&mut self.opens_downloads),
             redraw: Redraw::between(&before, &after),
             used,
         }
@@ -1187,6 +1205,12 @@ impl Controls {
         }
 
         if self.colours_open {
+            if version_line::AREA.contains(at) {
+                let is_link = version_line::is_link(at, view, &self.fonts);
+                // Two clicks would open the page twice.
+                self.opens_downloads = is_link && !self.is_double_click(press, Spot::Downloads);
+                return;
+            }
             if COLOURS.contains(at) {
                 if let Some(accent) = colour_at(at) {
                     self.accent = accent;
@@ -1197,6 +1221,7 @@ impl Controls {
             self.colours_open = false;
         } else if LOGO.contains(at) {
             self.colours_open = true;
+            self.shows_address = false;
             return;
         }
 

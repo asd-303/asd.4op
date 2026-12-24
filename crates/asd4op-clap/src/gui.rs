@@ -328,9 +328,10 @@ impl PluginGuiImpl for SynthMain<'_> {
         let params = Arc::clone(&self.shared.params);
         let settings = self.shared.settings.clone();
         let presets = self.shared.presets.clone();
+        let opener = self.shared.opener.clone();
         let size = native(self.gui.size.get());
         let window = ScreenWindow::open(&parent, size, move || {
-            LiveScreen::new(params, settings, presets)
+            LiveScreen::new(params, settings, presets).opening_with(opener)
         })?;
         self.gui.window.replace(Some(window));
         Ok(())
