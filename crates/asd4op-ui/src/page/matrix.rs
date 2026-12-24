@@ -18,6 +18,7 @@ use asd4op_engine::{MatrixSource, ROUTES, Target};
 pub(super) const CONTENT: Content = Content {
     name: "matrix",
     knob_rows: |_| [&[], &[]],
+    targets: &[],
     on: None,
     sliders,
     press,

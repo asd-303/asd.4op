@@ -1,8 +1,8 @@
 //! What modulation can move: the one list of targets, shared by every source.
 
 use crate::params::{
-    FILTER_FREQUENCY, FILTER_RESONANCE, GAIN, LFO_AMOUNT, LFO_RATE, OP_BASE, OP_FEEDBACK,
-    PITCH_AMOUNT, UNISON_DETUNE, UNISON_WIDTH,
+    FILTER_FREQUENCY, FILTER_RESONANCE, GAIN, LFO_AMOUNT, LFO_AMOUNT_2, LFO_RATE, OP_BASE,
+    OP_FEEDBACK, PITCH_AMOUNT, UNISON_DETUNE, UNISON_WIDTH,
 };
 use crate::unison::MOST_DETUNE;
 use crate::{FILTER_HZ_MAX, FILTER_HZ_MIN, OP_A, OP_B, OP_C, OP_D};
@@ -139,7 +139,8 @@ static ROWS: [Row; Target::COUNT] = [
         true,
     )
     .of(&[LFO_RATE]),
-    // The whole range, as for the pitch envelope, so a source can turn the shape upside down.
+    // Both amounts, by the same. The whole range, as for the pitch envelope, so a source can turn the
+    // shape upside down.
     row(
         Target::LfoAmount,
         "lfo amount",
@@ -147,7 +148,7 @@ static ROWS: [Row; Target::COUNT] = [
         (-1.0, 1.0),
         true,
     )
-    .of(&[LFO_AMOUNT]),
+    .of(&[LFO_AMOUNT, LFO_AMOUNT_2]),
     // Semitones.
     row(
         Target::PitchEnvelopeAmount,

@@ -123,24 +123,20 @@ impl<'a> Heard<'a> {
 
     /// Whether anything is heard of a source in the target it is set to.
     pub fn moves(&self, mover: Mover) -> bool {
-        let (target, span) = match mover {
-            Mover::Lfo => (self.patch.lfo.moved_target(), self.lfo_span()),
-            Mover::Matrix(source, route) => {
-                let route = self.patch.matrix.0[source as usize][route];
-                (route.target, Span::around(&[0.0, route.amount]))
-            }
+        let span = match mover {
+            Mover::Lfo | Mover::LfoSecond => self.lfo_span(&|other| other == mover),
+            Mover::Matrix(..) => Span::around(&[0.0, mover.route(self.patch).amount]),
         };
-        target != Target::None && span != Span::default() && self.obstacle(mover).is_none()
+        let leads = mover.moved_target(self.patch) != Target::None;
+        leads && span != Span::default() && self.obstacle(mover).is_none()
     }
 
     /// What keeps a source from being heard, unless that is its own amount or switch. `None` too
     /// for a source without a target.
     pub fn obstacle(&self, mover: Mover) -> Option<Obstacle> {
-        let target = match mover {
-            Mover::Lfo => self.patch.lfo.target,
-            Mover::Matrix(source, route) => self.patch.matrix.0[source as usize][route].target,
-        };
-        if mover == Mover::Lfo && matches!(target, Target::LfoRate | Target::LfoAmount) {
+        let target = mover.route(self.patch).target;
+        let own = matches!(target, Target::LfoRate | Target::LfoAmount);
+        if own && mover.has_source_of(Mover::Lfo) {
             // It does not move itself.
             return Some(Obstacle::Unheard);
         }
@@ -211,13 +207,15 @@ impl<'a> Heard<'a> {
                 let synced = matches!(patch.lfo.rate, LfoRate::Synced { .. });
                 when(!patch.lfo.on, Obstacle::Off)
                     .or(when(synced, Obstacle::Synced))
-                    .or(when(!self.moves(Mover::Lfo), Obstacle::Unheard))
+                    .or(when(
+                        !LFO.iter().any(|mover| self.moves(*mover)),
+                        Obstacle::Unheard,
+                    ))
             }
             // An amount of 0 is no obstacle to moving it.
             Target::LfoAmount => {
-                let nowhere = patch.lfo.target == Target::None
-                    || Mover::Lfo.extremes(patch) == (0.0, 0.0)
-                    || self.obstacle(Mover::Lfo).is_some();
+                let nowhere = Mover::Lfo.extremes(patch) == (0.0, 0.0)
+                    || !LFO.iter().any(|mover| self.leads_somewhere(*mover));
                 when(!patch.lfo.on, Obstacle::Off).or(when(nowhere, Obstacle::Unheard))
             }
             Target::PitchEnvelopeAmount => when(!patch.pitch_envelope.on, Obstacle::Off)
@@ -247,12 +245,26 @@ impl<'a> Heard<'a> {
         (!heard.any(|x| self.has_phase(x))).then_some(Obstacle::Noise)
     }
 
+    /// Whether something would be heard of a source at its target if it had an amount.
+    fn leads_somewhere(&self, mover: Mover) -> bool {
+        mover.route(self.patch).target != Target::None && self.obstacle(mover).is_none()
+    }
+
     /// Whether the target stays where it is although the source moves it, wherever the other
     /// sources have led it.
     fn limit(&self, mover: Mover, target: Target) -> Option<Obstacle> {
         let others = self.span(target, |other| !other.has_source_of(mover));
         let own = match mover {
-            Mover::Lfo => self.lfo_span(),
+            Mover::Lfo | Mover::LfoSecond => {
+                if self.lfo_span(&|route| route == mover) == Span::default() {
+                    return None;
+                }
+                // Its other route goes with it, and may lead back.
+                let there = |route: Mover| route.route(self.patch).target == target;
+                let other = self.lfo_span(&|route| there(route) && route != mover);
+                let both = self.lfo_span(&there);
+                Span::around(&[other.low, other.high, both.low, both.high])
+            }
             Mover::Matrix(source, route) => {
                 let routes = self.patch.matrix.0[source as usize];
                 let amount = limited(routes[route].amount, -1.0, 1.0);
@@ -322,7 +334,10 @@ impl<'a> Heard<'a> {
                 LfoRate::Free { hz } => vec![hz],
                 LfoRate::Synced { .. } => Vec::new(),
             },
-            Target::LfoAmount => vec![patch.lfo.amount],
+            Target::LfoAmount => {
+                let heard = LFO.iter().filter(|mover| self.leads_somewhere(**mover));
+                heard.map(|mover| mover.route(patch).amount).collect()
+            }
             Target::PitchEnvelopeAmount => vec![patch.pitch_envelope.amount],
             Target::UnisonDetune => vec![unison.detune],
             Target::UnisonWidth => vec![unison.width],
@@ -338,12 +353,20 @@ impl<'a> Heard<'a> {
             .sum()
     }
 
-    /// How far the LFO moves its target, with what others do to its amount.
-    fn lfo_span(&self) -> Span {
-        let lfo = &self.patch.lfo;
-        let Span { low, high } = self.span(Target::LfoAmount, |mover| mover != Mover::Lfo);
+    /// How far the LFO moves a target with those of its routes that count, and with what others do to
+    /// their amounts.
+    fn lfo_span(&self, counts: &dyn Fn(Mover) -> bool) -> Span {
+        let Span { low, high } =
+            self.span(Target::LfoAmount, |mover| !mover.has_source_of(Mover::Lfo));
         let (lowest, highest) = Mover::Lfo.extremes(self.patch);
-        let amounts = [low, high].map(|by| Target::LfoAmount.moved(lfo.amount, by));
+        // What moves one amount moves the other by the same.
+        let amounts = [low, high].map(|by| {
+            let counting = LFO.into_iter().filter(|mover| counts(*mover));
+            let amounts = counting.map(|mover| mover.route(self.patch).amount);
+            amounts
+                .map(|amount| Target::LfoAmount.moved(amount, by))
+                .sum::<f32>()
+        });
         let ends = amounts.map(|amount| [amount * lowest, amount * highest]);
         Span::around(ends.as_flattened())
     }
@@ -351,12 +374,12 @@ impl<'a> Heard<'a> {
     /// How far the sources that count move a target together.
     fn span(&self, target: Target, counts: impl Fn(Mover) -> bool) -> Span {
         let mut span = Span::default();
-        if counts(Mover::Lfo) && target != Target::None && self.patch.lfo.moved_target() == target {
-            span = self.lfo_span();
+        // The first route of a source stands for all of them.
+        if target != Target::None && counts(Mover::Lfo) {
+            span = self.lfo_span(&|mover| mover.moved_target(self.patch) == target);
         }
         for source in MatrixSource::ALL {
             let amount = self.amount(source, target);
-            // Its first route stands for all of them.
             let mover = Mover::Matrix(source, 0);
             if amount != 0.0 && counts(mover) {
                 let (lowest, highest) = mover.extremes(self.patch);
@@ -366,6 +389,9 @@ impl<'a> Heard<'a> {
         span
     }
 }
+
+/// The LFO's routes.
+const LFO: [Mover; 2] = [Mover::Lfo, Mover::LfoSecond];
 
 const LEVELS: [Target; NUM_OPS] = [
     Target::LevelA,

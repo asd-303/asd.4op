@@ -17,6 +17,7 @@ use asd4op_engine::{Shaper, ShaperCurve};
 pub(super) const CONTENT: Content = Content {
     name: "global",
     knob_rows: |_| [SHAPER_AND_UNISON, GLOBAL],
+    targets: &[],
     on: None,
     sliders: |_| Vec::new(),
     draw,

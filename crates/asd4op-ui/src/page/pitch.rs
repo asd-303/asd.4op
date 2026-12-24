@@ -14,6 +14,7 @@ use asd4op_engine::{PitchEnvelope, Target};
 pub(super) const CONTENT: Content = Content {
     name: "pitch",
     knob_rows: |_| [ENVELOPE, LEVELS],
+    targets: &[],
     on: Some(PITCH_ON),
     sliders: |view| envelope::sliders(view, Owner::Pitch),
     draw,

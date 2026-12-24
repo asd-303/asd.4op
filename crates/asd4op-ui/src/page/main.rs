@@ -31,6 +31,7 @@ pub(super) const CONTENT: Content = Content {
             ],
         ]
     },
+    targets: &[],
     on: None,
     sliders: |_| Vec::new(),
     draw,

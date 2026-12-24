@@ -144,7 +144,7 @@ fn the_wave_of_the_lfo_glows_while_it_moves_something() {
     let upside_down = with(|lfo| lfo.amount = -lfo.amount);
     // Just above the first crest, where the line is 4 px wide. Upside down it is where the first
     // trough was.
-    let above = |cycles: f64| (308.0 + 604.0 / 3.0 * cycles, 234.0 - 0.6 * 106.2 - 3.5);
+    let above = |cycles: f64| (308.0 + 604.0 / 3.0 * cycles, 194.0 - 0.6 * 73.8 - 3.5);
     for (view, crest, trough) in [(&moving, 0.25, 0.75), (&upside_down, 0.75, 0.25)] {
         for scale in SCALES {
             let screen = drawn(view, scale);

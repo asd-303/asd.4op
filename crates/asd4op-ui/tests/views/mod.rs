@@ -3,15 +3,15 @@
 
 use asd4op_engine::env::{EnvParams, EnvShape, Looping};
 use asd4op_engine::params::{
-    ENV_BASE, FILTER_ENV, LFO_AMOUNT, LFO_TARGET, OP_BASE, PITCH_LOOP_STEP, matrix_amount,
-    matrix_target, param, time_to_ms,
+    ENV_BASE, FILTER_ENV, LFO_AMOUNT, LFO_TARGET, LFO_TARGET_2, OP_BASE, PITCH_LOOP_STEP,
+    matrix_amount, matrix_target, param, time_to_ms,
 };
 use asd4op_engine::reach::Mover;
 use asd4op_engine::wave::{sine_levels, starting_levels};
 use asd4op_engine::{
     FilterPatch, FilterType, Global, Lfo, LfoRate, LfoShape, Matrix, MatrixSource, NUM_OPS, OP_A,
-    OP_B, OP_C, OpPatch, Patch, PitchEnvelope, Playing, Route, Rules, Series, Shape, Shaper,
-    ShaperCurve, Steps, Target, Unison, VoiceMode, Wave,
+    OP_B, OP_C, OpPatch, Patch, PitchEnvelope, Playing, Random, Route, Rules, Series, Shape,
+    Shaper, ShaperCurve, Steps, Target, Unison, VoiceMode, Wave,
 };
 use asd4op_ui::{
     Accent, Button, Controls, Copying, Deletion, Display, Input, KeyboardView, Knob, Modifiers,
@@ -95,6 +95,7 @@ pub fn envelope() -> View {
         selected: OP_B,
         display: Display::Envelope,
         targets: None,
+        choosing: None,
         colours_open: false,
         version: "1.2.3",
         shows_address: false,
@@ -320,6 +321,7 @@ pub fn lfo() -> View {
         (Knob::LFO_RATE, 0.8, "5.00 Hz"),
         (Knob::LFO_SYNCED_RATE, 0.57, "1/4"),
         (Knob::LFO_AMOUNT, 0.8, "+60 %"),
+        (Knob::LFO_AMOUNT_2, 0.5, "0 %"),
         (Knob::LFO_PHASE, 0.0, "0°"),
         (Knob::LFO_FADE_IN, 0.35, "300.1 ms"),
     ] {
@@ -585,6 +587,57 @@ pub fn lfo_steps_free() -> View {
         position: 4.0 / 15.0,
         text: "5".to_string(),
     };
+    view
+}
+
+/// Sample and hold in time with the song on the filter, and a little on the volume.
+pub fn lfo_held() -> View {
+    let mut view = lfo();
+    view.patch.filter.on = true;
+    view.patch.lfo = Lfo {
+        random: Some(Random::Held),
+        rate: LfoRate::Synced { beats: 0.25 },
+        amount: 0.8,
+        target: Target::FilterFrequency,
+        second: Route {
+            target: Target::Volume,
+            amount: -0.2,
+        },
+        ..Lfo::default()
+    };
+    for (knob, position, text) in [
+        (Knob::LFO_SYNCED_RATE, 18.0 / 21.0, "1/16"),
+        (Knob::LFO_AMOUNT, 0.9, "+80 %"),
+        (Knob::LFO_AMOUNT_2, 0.4, "−20 %"),
+    ] {
+        view.readouts[knob] = Readout {
+            position,
+            text: text.to_string(),
+        };
+    }
+    view
+}
+
+/// Smooth noise at a rate of its own, whose second target is off.
+pub fn lfo_smooth() -> View {
+    let mut view = lfo_held();
+    view.patch.filter.on = false;
+    view.patch.lfo.random = Some(Random::Smooth);
+    view.patch.lfo.rate = LfoRate::Free { hz: 5.0 };
+    let routes = view.patch.lfo.routes();
+    view.patch.lfo.second = routes[0];
+    (view.patch.lfo.target, view.patch.lfo.amount) = (routes[1].target, routes[1].amount);
+    let own = view.readouts[Knob::LFO_AMOUNT].clone();
+    view.readouts[Knob::LFO_AMOUNT] = view.readouts[Knob::LFO_AMOUNT_2].clone();
+    view.readouts[Knob::LFO_AMOUNT_2] = own;
+    view
+}
+
+/// The sheet is open for the LFO's second target.
+pub fn lfo_choosing() -> View {
+    let mut view = lfo_held();
+    view.targets = Some(Target::Volume);
+    view.choosing = Some(LFO_TARGET_2);
     view
 }
 
@@ -945,7 +998,7 @@ pub fn copying() -> View {
     view
 }
 
-pub fn all() -> [(&'static str, View); 52] {
+pub fn all() -> [(&'static str, View); 55] {
     [
         ("envelope", envelope()),
         ("wave", wave()),
@@ -967,6 +1020,9 @@ pub fn all() -> [(&'static str, View); 52] {
         ("lfo-rising", lfo_rising()),
         ("lfo-steps", lfo_steps()),
         ("lfo-steps-free", lfo_steps_free()),
+        ("lfo-held", lfo_held()),
+        ("lfo-smooth", lfo_smooth()),
+        ("lfo-choosing", lfo_choosing()),
         ("filter", filter()),
         ("filter-off", filter_off()),
         ("global", global()),

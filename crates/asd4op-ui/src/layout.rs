@@ -7,6 +7,7 @@ use crate::save_panel;
 use crate::screen_keyboard;
 use crate::version_line;
 use crate::view::{Knob, View};
+use asd4op_engine::reach::Mover;
 
 pub const WIDTH: f64 = 960.0;
 pub const HEIGHT: f64 = 560.0;
@@ -40,6 +41,8 @@ pub enum Part {
     Display,
     /// One knob with its name and value.
     Knob(Knob),
+    /// The field for the target of a source, with its name and why nothing is heard of it.
+    Target(Mover),
     /// The ratio of the operator, between the coarse and the fine knob.
     Ratio,
     /// The panel under "save" in the strip, over the top of the large panel.
@@ -56,6 +59,7 @@ pub(crate) fn parts(view: &View) -> impl Iterator<Item = Part> {
     [Part::Graph, Part::Sections, Part::Display]
         .into_iter()
         .chain(view.knobs().map(Part::Knob))
+        .chain(view.target_fields().iter().copied().map(Part::Target))
         .chain(ratio::shown_of(view).is_some().then_some(Part::Ratio))
         .chain(view.presets.saving.is_some().then_some(Part::SavePanel))
         .chain(view.keyboard.is_some().then_some(Part::Keyboard))
@@ -69,19 +73,10 @@ pub fn area(part: Part, view: &View) -> Option<Rect> {
         Part::Sections => Rect::new(LEFT, 502.0, GRAPH_PANEL.x1, 542.0),
         Part::Display => display_panel(view),
         Part::Knob(knob) => {
-            let centre = knob_centre(knob, view)?;
-            // A knob in a full row has less room, and some is left between two of them.
-            let rows = view.knob_rows();
-            let row = rows.iter().find(|row| row.contains(&knob));
-            let columns = row.map_or(1, |row| row.len());
-            let half = (DISPLAY_WIDTH / columns as f64 / 2.0 - 4.0).min(60.0);
-            Rect::new(
-                centre.x - half,
-                centre.y - 48.0,
-                centre.x + half,
-                centre.y + 50.0,
-            )
+            let row = usize::from(!view.knob_rows()[0].contains(&knob));
+            cell(knob_centre(knob, view)?, columns(view)[row], 120.0)
         }
+        Part::Target(mover) => cell(field_centre(mover, view)?, columns(view)[0], DISPLAY_WIDTH),
         Part::Ratio => return ratio::area(view),
         Part::SavePanel if view.presets.saving.is_some() => save_panel::AREA,
         Part::SavePanel => return None,
@@ -110,10 +105,49 @@ pub(crate) fn has_upper_row(view: &View) -> bool {
 
 /// The middle of a knob's dial.
 pub(crate) fn knob_centre(knob: Knob, view: &View) -> Option<Point> {
-    let mut rows = view.knob_rows().into_iter().zip(KNOB_ROWS_Y);
-    rows.find_map(|(row, y)| {
-        let column = row.iter().position(|shown| *shown == knob)?;
-        let x = DISPLAY_LEFT + DISPLAY_WIDTH * (column as f64 + 0.5) / row.len() as f64;
-        Some(Point::new(x, y))
-    })
+    let [upper, lower] = view.knob_rows();
+    let place = |row: &[Knob]| row.iter().position(|shown| *shown == knob);
+    let columns = columns(view);
+    if let Some(place) = place(upper) {
+        // Beside a field for a target each knob is in the second of two columns.
+        let column = if view.target_fields().is_empty() {
+            place
+        } else {
+            2 * place + 1
+        };
+        return Some(middle_of(column, columns[0], KNOB_ROWS_Y[0]));
+    }
+    Some(middle_of(place(lower)?, columns[1], KNOB_ROWS_Y[1]))
+}
+
+/// The middle of the field for a source's target.
+pub(crate) fn field_centre(mover: Mover, view: &View) -> Option<Point> {
+    let place = view.target_fields().iter().position(|own| *own == mover)?;
+    Some(middle_of(2 * place, columns(view)[0], KNOB_ROWS_Y[0]))
+}
+
+/// Into how many columns the upper row and the lower one are divided: as many as they have knobs, or
+/// the same for both where the upper one has fields for targets too.
+fn columns(view: &View) -> [usize; 2] {
+    match view.target_fields().len() {
+        0 => view.knob_rows().map(<[Knob]>::len),
+        fields => [2 * fields; 2],
+    }
+}
+
+fn middle_of(column: usize, columns: usize, y: f64) -> Point {
+    let x = DISPLAY_LEFT + DISPLAY_WIDTH * (column as f64 + 0.5) / columns as f64;
+    Point::new(x, y)
+}
+
+/// The area around the middle of a knob or a field, for one of so many in a row. Where the row is full
+/// there is less room, and some is left between two of them.
+fn cell(centre: Point, columns: usize, widest: f64) -> Rect {
+    let half = (DISPLAY_WIDTH / columns as f64 / 2.0 - 4.0).min(widest / 2.0);
+    Rect::new(
+        centre.x - half,
+        centre.y - 48.0,
+        centre.x + half,
+        centre.y + 50.0,
+    )
 }

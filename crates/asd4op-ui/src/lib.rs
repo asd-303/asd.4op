@@ -38,6 +38,7 @@ mod sheet;
 mod strip;
 mod stroke;
 mod switch;
+mod target_field;
 mod target_sheet;
 mod text;
 mod text_field;

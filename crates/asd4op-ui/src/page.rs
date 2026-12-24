@@ -3,6 +3,7 @@
 mod filter;
 mod global;
 mod lfo;
+mod lfo_random;
 mod lfo_steps;
 mod main;
 mod matrix;
@@ -16,6 +17,7 @@ use crate::theme::{Colour, LABEL, TEXT};
 use crate::view::{Knob, View};
 use asd4op_engine::Target;
 use asd4op_engine::heard::Obstacle;
+use asd4op_engine::reach::Mover;
 pub use lfo_steps::step_bars;
 pub(crate) use lfo_steps::{step_level, step_param};
 
@@ -45,6 +47,9 @@ pub(crate) struct Content {
     /// The knobs under the large panel. Without an upper row the panel is higher, and without
     /// any it takes all the room.
     pub(crate) knob_rows: fn(&View) -> [&'static [Knob]; 2],
+    /// The sources whose targets are set in the upper row, each on the left of the knob of its amount.
+    /// Both rows then have two columns for each of them.
+    pub(crate) targets: &'static [Mover],
     /// The id of the parameter that turns the page's part of the sound on. It has a switch in
     /// the header, [`ON_SWITCH`].
     pub(crate) on: Option<usize>,
@@ -62,13 +67,13 @@ pub(crate) struct Content {
 }
 
 /// A press on a page's own controls. The parameters are given by their ids.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Press {
     /// Turns a switch.
     Flip(usize),
     Set(usize, f64),
-    /// Sets two that belong together.
-    SetBoth([(usize, f64); 2]),
+    /// Sets several that belong together.
+    SetAll(Vec<(usize, f64)>),
     /// Opens the sheet of targets.
     ChooseTarget(usize),
     /// Shows the envelope of the page's part of the sound instead of what the page shows, or

@@ -19,6 +19,7 @@ use crate::strip::{
     COLOURS, KEYBOARD_BUTTON, LOGO, PresetButton, colour_at, page_at, preset_button_at,
 };
 use crate::switch;
+use crate::target_field::field_at;
 use crate::target_sheet::target_at;
 use crate::text::Fonts;
 use crate::text_field;
@@ -583,6 +584,7 @@ impl Controls {
             selected: self.selected,
             display: self.display,
             targets: self.choosing.map(|id| params::target(value(id))),
+            choosing: self.choosing,
             colours_open: self.colours_open,
             version: env!("CARGO_PKG_VERSION"),
             shows_address: self.colours_open && self.shows_address,
@@ -1301,6 +1303,13 @@ impl Controls {
                     change(edits, ALGORITHM, number, next);
                 }
             }
+        } else if let Some(mover) = field_at(at, view) {
+            let param = mover.target_param();
+            if self.choosing == Some(param) {
+                self.choosing = None;
+            } else {
+                self.choose_target(param);
+            }
         } else if let Some(page) = page_at(at, view, &self.fonts) {
             self.show(Display::Page(page));
         } else {
@@ -1392,8 +1401,8 @@ impl Controls {
                     Some(PagePress::Set(param, value)) => {
                         change(edits, param, settled(param, values(param)), value);
                     }
-                    Some(PagePress::SetBoth(both)) => {
-                        for (param, value) in both {
+                    Some(PagePress::SetAll(all)) => {
+                        for (param, value) in all {
                             change(edits, param, settled(param, values(param)), value);
                         }
                     }

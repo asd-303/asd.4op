@@ -4,15 +4,18 @@ use crate::user::*;
 use asd4op_engine::Target;
 use asd4op_ui::{Display, Knob, Page, Part, Point, Redraw};
 
-pub const TARGET: Point = Point::new(450.0, 80.0);
+pub const TARGET: Point = Point::new(365.0, 372.0);
+pub const TARGET_2: Point = Point::new(691.0, 372.0);
 pub const SYNC: Point = Point::new(840.0, 80.0);
 /// Sine, triangle, square and saw.
 pub const SHAPES: [Point; 4] = [
+    Point::new(598.0, 80.0),
+    Point::new(630.0, 80.0),
     Point::new(662.0, 80.0),
     Point::new(694.0, 80.0),
-    Point::new(726.0, 80.0),
-    Point::new(758.0, 80.0),
 ];
+pub const HELD: Point = Point::new(726.0, 80.0);
+pub const SMOOTH: Point = Point::new(758.0, 80.0);
 pub const STEPS: Point = Point::new(790.0, 80.0);
 
 const RATE: Knob = Knob::LFO_RATE;
@@ -95,7 +98,7 @@ fn the_target_is_picked_from_the_sheet() {
     user.click(TARGET);
     assert_eq!(user.view().targets, Some(Target::Pitch));
     // The first tile of the second row of five.
-    user.click(Point::new(350.0, 56.0 + 342.0 * 1.5 / 5.0));
+    user.click(Point::new(350.0, 56.0 + 256.0 * 1.5 / 5.0));
     assert_eq!(user.value("LFO Target"), 6.0);
     assert_one_change(&user.edits, "LFO Target");
     assert_eq!(user.view().targets, None);

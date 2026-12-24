@@ -78,14 +78,25 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 ## LFO
 - 🟡 Slow, 0.02 to 20 Hz, for each note by itself, or in time with the song from four bars to 1/32,
   dotted and triplet too; ⬜ slower, down to 50 s a cycle; ⬜ audio rate (up to about 12 kHz)
-- 🟡 Sine, triangle, square and saw, with jumps rounded so they do not click; ⬜ sample & hold and
-  filtered noise; ⬜ band-limited at audio rate
+- 🟡 Sine, triangle, square and saw, with jumps rounded so they do not click; ⬜ band-limited at audio
+  rate
+- ✅ Random levels in place of the shape, one for each cycle, spread evenly over the whole height: sample
+  and hold, where each is held until the next, and smooth noise, which goes from one to the next without
+  a corner. Each note has its own, so the notes of a chord move apart. In time with the song all of them
+  jump on the beat, and the place in the song and the key decide the levels, so a song sounds the same
+  each time it is played from the same place; the same key has the same levels there. Freely, a render
+  from the start is the same each time. A voice that goes on in legato keeps the levels of its first
+  note; in mono every note has its own. The page draws an example. If a host turns random levels and
+  drawn steps on together, the random ones play
 - ✅ Up to 16 drawn steps in place of the shape, each a level both ways that is held until the next, in
   time with the song or freely; an operator's ratio as the target goes from one whole ratio to another
 - ✅ Amount from −100 to +100 %, where a minus turns the shape upside down, so a saw can rise; start
   phase and fade in, up to 60 s
 - ⬜ Rate by key; amount by velocity; retrigger; its own envelope
-- ✅ One target from the shared list, which has every part of the sound that can be moved
+- ✅ Two targets from the shared list, which has every part of the sound that can be moved, each with an
+  amount of its own; rate, phase and fade in are shared. On the same target the two amounts add up. A
+  source that moves the LFO's amount moves both by the same, as one that moves the feedback does with
+  all operators. The LFO does not move itself: its own rate and amount are not among its targets
 
 ## Pitch
 - 🟡 Pitch envelope in three stages, for all operators or one, also at a fixed frequency: from an

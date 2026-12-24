@@ -10,8 +10,8 @@ use crate::text::Fonts;
 use crate::theme::{BACKGROUND, LINE};
 use crate::view::{Display, View};
 use crate::{
-    envelope, graph, knob, preset_sheet, ratio, save_panel, screen_keyboard, strip, target_sheet,
-    wave,
+    envelope, graph, knob, preset_sheet, ratio, save_panel, screen_keyboard, strip, target_field,
+    target_sheet, wave,
 };
 
 /// Scales outside this range are clamped into it. The upper end keeps a picture under
@@ -142,6 +142,7 @@ fn draw_part(canvas: &mut Canvas, view: &View, part: Part) {
             (None, Display::Page(page)) => (page.content().draw)(canvas, view),
         },
         Part::Knob(knob) => knob::draw_knob(canvas, view, knob),
+        Part::Target(mover) => target_field::draw(canvas, view, mover),
         Part::Ratio => ratio::draw(canvas, view),
         Part::SavePanel => {
             if let Some(panel) = &view.presets.saving {
@@ -214,6 +215,7 @@ mod tests {
             selected: 1,
             display,
             targets: None,
+            choosing: None,
             colours_open,
             version: "10.20.30",
             shows_address: colours_open,
@@ -254,6 +256,7 @@ mod tests {
             Knob::LFO_SYNCED_RATE,
             Knob::LFO_STEPS,
             Knob::LFO_AMOUNT,
+            Knob::LFO_AMOUNT_2,
             Knob::LFO_PHASE,
             Knob::LFO_FADE_IN,
             Knob::PITCH_AMOUNT,

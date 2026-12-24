@@ -51,7 +51,7 @@ pub(crate) fn draw_knob(canvas: &mut Canvas, view: &View, knob: Knob) {
     let (name, ink) = source.as_ref().map_or((knob.name(), LABEL), |(name, _)| {
         (name, view.accent.colour())
     });
-    let at = (centre.x, centre.y - 36.0);
+    let at = (centre.x, centre.y + NAME_BASELINE);
     canvas.text(name, at, Align::Centre, NAME, ink);
 
     let mut marks = BezPath::new();
@@ -88,10 +88,11 @@ pub(crate) fn draw_knob(canvas: &mut Canvas, view: &View, knob: Knob) {
     canvas.text(number, at, Align::Centre, NUMBER, text);
 }
 
-const NAME: Style = Style::new(Face::Regular, 13.0);
-const NUMBER: Style = Style::new(Face::Regular, 14.0);
-/// From the middle of the dial to the baseline of the number.
-const NUMBER_BASELINE: f64 = 45.0;
+pub(crate) const NAME: Style = Style::new(Face::Regular, 13.0);
+pub(crate) const NUMBER: Style = Style::new(Face::Regular, 14.0);
+/// From the middle of the dial to the baselines of the name and of the number.
+pub(crate) const NAME_BASELINE: f64 = -36.0;
+pub(crate) const NUMBER_BASELINE: f64 = 45.0;
 
 /// Where a knob's number is, and the field to type another one in.
 pub(crate) fn number_area(centre: Point) -> Rect {

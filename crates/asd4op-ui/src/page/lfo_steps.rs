@@ -11,23 +11,23 @@ use crate::value::shown;
 use crate::view::{Display, Knob, View};
 use crate::wave::Bars;
 use asd4op_engine::params::{Kind, LFO_STEP_BASE};
-use asd4op_engine::{Lfo, LfoRate};
+use asd4op_engine::{LfoRate, LfoWave};
 
-const PLOT: Rect = Rect::new(PLOT_LEFT, 116.0, PLOT_RIGHT, 336.0);
+const PLOT: Rect = Rect::new(PLOT_LEFT, 112.0, PLOT_RIGHT, 256.0);
 const NUMBERS: Style = Style::new(Face::Regular, 11.0);
 const NUMBERS_BASELINE: f64 = PLOT.y1 + 17.0;
 /// The line that says how long a step is, and which one the pointer is on.
-const CAPTION_BASELINE: f64 = 384.0;
+pub(super) const CAPTION_BASELINE: f64 = 299.0;
 /// How high the bar of a step at 0 is, so that it is there to be seen.
 const LEVEL_LINE: f64 = 2.0;
 
 /// The bars, while the page shows them.
 pub fn step_bars(view: &View) -> Option<Bars> {
-    let steps = &view.patch.lfo.steps;
-    let shown = view.display == Display::Page(Page::Lfo) && view.targets.is_none() && steps.on;
-    shown.then(|| Bars {
+    let lfo = &view.patch.lfo;
+    let is_there = view.display == Display::Page(Page::Lfo) && view.targets.is_none();
+    (is_there && lfo.wave() == LfoWave::Steps).then(|| Bars {
         plot: PLOT,
-        count: steps.played().len(),
+        count: lfo.steps.played().len(),
     })
 }
 
@@ -42,16 +42,17 @@ pub(crate) fn step_level(bars: &Bars, y: f64) -> f64 {
     ((2.0 * share - 1.0).clamp(-1.0, 1.0) * 100.0).round() / 100.0
 }
 
-/// What the page says about the length of a step: with the rate as its knob writes it.
-fn length_text(lfo: &Lfo, view: &View) -> String {
-    match lfo.rate {
+/// What the page says about the length of `one` part of the wave, such as a step: with the rate as its
+/// knob writes it.
+pub(super) fn length_text(view: &View, one: &str) -> String {
+    match view.patch.lfo.rate {
         LfoRate::Synced { .. } => {
             let length = &view.readouts[Knob::LFO_SYNCED_RATE].text;
-            format!("one step lasts {length}")
+            format!("one {one} lasts {length}")
         }
         LfoRate::Free { .. } => {
             let rate = &view.readouts[Knob::LFO_RATE].text;
-            format!("steps at {rate}")
+            format!("{one}s at {rate}")
         }
     }
 }
@@ -59,8 +60,7 @@ fn length_text(lfo: &Lfo, view: &View) -> String {
 /// Everything that [`draw_steps`] shows, to tell whether it has changed.
 pub(super) fn shown_of(view: &View) -> impl PartialEq + use<> {
     let lfo = &view.patch.lfo;
-    let steps = lfo.steps;
-    steps.on.then(|| (steps, length_text(lfo, view), view.step))
+    (lfo.wave() == LfoWave::Steps).then(|| (lfo.steps, length_text(view, "step"), view.step))
 }
 
 /// `colour` is that of the bars.
@@ -88,7 +88,7 @@ pub(super) fn draw_steps(canvas: &mut Canvas, view: &View, bars: &Bars, colour: 
         canvas.text(&number, at, Align::Centre, NUMBERS, ink);
     }
     let at = (PLOT_LEFT, CAPTION_BASELINE);
-    canvas.text(&length_text(lfo, view), at, Align::Left, HEADER, LABEL);
+    canvas.text(&length_text(view, "step"), at, Align::Left, HEADER, LABEL);
     let pointed = view.step.and_then(|place| {
         let level = lfo.steps.played().get(place)?;
         let level = shown(Kind::SignedPercent, f64::from(*level));

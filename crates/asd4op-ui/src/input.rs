@@ -8,6 +8,7 @@ use crate::range;
 use crate::ratio;
 use crate::screen_keyboard::{self, Play};
 use crate::strip;
+use crate::target_field;
 use crate::theme::Accent;
 use crate::view::{Display, Knob, View};
 use crate::wave;
@@ -141,6 +142,7 @@ impl Redraw {
                 selected,
                 display,
                 targets,
+                choosing,
                 colours_open,
                 accent,
                 filter_envelope,
@@ -151,7 +153,7 @@ impl Redraw {
             (
                 selected,
                 display,
-                sheet,
+                (sheet, choosing),
                 panel,
                 colours_open,
                 accent,
@@ -184,6 +186,11 @@ impl Redraw {
         for shown in after.knobs() {
             if knob(before, shown) != knob(after, shown) {
                 parts.push(Part::Knob(shown));
+            }
+        }
+        for mover in after.target_fields() {
+            if target_field::shown_of(before, *mover) != target_field::shown_of(after, *mover) {
+                parts.push(Part::Target(*mover));
             }
         }
         if ratio::shown_of(before) != ratio::shown_of(after) {

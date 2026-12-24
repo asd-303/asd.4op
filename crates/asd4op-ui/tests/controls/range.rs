@@ -20,6 +20,7 @@ fn on_filter() -> User {
 fn set(user: &mut User, mover: Mover, target: Target, amount: f64) {
     let id = match mover {
         Mover::Lfo => id("LFO Target"),
+        Mover::LfoSecond => id("LFO Target 2"),
         Mover::Matrix(source, route) => matrix_target(source, route),
     };
     user.automate(param(id).name, target.number().into());
@@ -116,7 +117,7 @@ fn every_source_of_a_crowded_knob_can_be_taken_hold_of() {
         let mut user = on_filter();
         user.automate("Filter Resonance", resonance);
         let all: Vec<Mover> = Mover::all().collect();
-        assert_eq!(all.len(), 1 + ROUTES * MatrixSource::COUNT);
+        assert_eq!(all.len(), 2 + ROUTES * MatrixSource::COUNT);
         for mover in &all {
             set(&mut user, *mover, Target::Resonance, 0.1);
         }
