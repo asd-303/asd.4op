@@ -70,19 +70,28 @@ fn each_shape_shows_its_own_settings() {
     let upper = |user: &User| {
         let view = user.view();
         let mut knobs: Vec<Knob> = view_knobs(&view);
-        knobs.truncate(knobs.len() - 5);
+        knobs.truncate(knobs.len() - 4);
         knobs
     };
+    let panel = |user: &User| asd4op_ui::area(asd4op_ui::Part::Display, &user.view());
+    let height = panel(&user);
     for (shape, knobs) in [
-        (Shape::Sine, vec![]),
-        (Shape::Saw, vec![Knob::Harmonics]),
-        (Shape::Square, vec![Knob::Harmonics]),
-        (Shape::Triangle, vec![Knob::Harmonics]),
-        (Shape::Noise, vec![]),
-        (Shape::Drawn, vec![Knob::Partials, Knob::Series]),
+        (Shape::Sine, vec![Knob::Phase]),
+        (Shape::Saw, vec![Knob::Harmonics, Knob::Phase]),
+        (Shape::Square, vec![Knob::Harmonics, Knob::Phase]),
+        (Shape::Triangle, vec![Knob::Harmonics, Knob::Phase]),
+        (Shape::Noise, vec![Knob::Phase]),
+        (
+            Shape::Drawn,
+            vec![Knob::Partials, Knob::Series, Knob::Phase],
+        ),
     ] {
         user.click(SHAPES[usize::from(shape.number())]);
         assert_eq!(upper(&user), knobs, "{}", shape.name());
+        let places: Vec<Point> = knobs.iter().map(|knob| user.dial(*knob)).collect();
+        assert!(places.iter().all(|at| at.y == places[0].y));
+        assert!(places.windows(2).all(|pair| pair[0].x < pair[1].x));
+        assert_eq!(panel(&user), height, "{}", shape.name());
     }
     assert_eq!(user.text(Knob::Partials), "64");
     assert_eq!(user.text(Knob::Series), "all");
@@ -96,13 +105,13 @@ fn view_knobs(view: &asd4op_ui::View) -> Vec<Knob> {
         Knob::Harmonics,
         Knob::Partials,
         Knob::Series,
+        Knob::Phase,
         Knob::Coarse,
         Knob::Fine,
         Knob::Frequency,
         Knob::Multiplier,
         Knob::Level,
         Knob::Feedback,
-        Knob::Phase,
         Knob::Attack,
     ];
     all.into_iter()

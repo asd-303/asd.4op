@@ -1,7 +1,7 @@
 //! The screen follows the host and the project, and draws nothing while nothing happens.
 
 use crate::rig::*;
-use asd4op_clap::params::{ALGORITHM, OP_BASE, OP_EXTRA_BASE, PARAMS};
+use asd4op_clap::params::{ALGORITHM, OP_BASE, OP_LEVEL_BY_KEY, PARAMS};
 use asd4op_clap::preset_folder::PresetFolder;
 use asd4op_clap::settings::SettingsFile;
 use asd4op_ui::Point;
@@ -74,8 +74,8 @@ fn an_idle_screen_draws_nothing() {
 fn a_moved_knob_draws_only_what_shows_it() {
     let (mut host, params) = playing();
     let mut screen = TestScreen::new(&params, SettingsFile::none(), FULL);
-    // A's phase, which only its knob shows.
-    host.block(&automation(OP_EXTRA_BASE[0] + 4, 90.0));
+    // A's level by key, which only its knob shows.
+    host.block(&automation(OP_LEVEL_BY_KEY[0], 0.5));
     let changed = screen.live.update();
     let [area] = changed[..] else {
         panic!("{changed:?}");

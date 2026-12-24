@@ -2,6 +2,7 @@
 
 use crate::filter;
 use crate::user::*;
+use crate::wave::WAVE_TAB;
 use asd4op_engine::Target;
 use asd4op_ui::{Input, Key, Knob, Part, Point, Redraw, Response, Screen, Vec2};
 
@@ -89,10 +90,13 @@ fn drags_redraw_only_what_they_change() {
             vec![Part::Graph, Part::Knob(Knob::Fine), Part::Ratio],
         ),
         (Knob::Feedback, vec![Part::Knob(Knob::Feedback)]),
-        (Knob::Phase, vec![Part::Knob(Knob::Phase)]),
     ] {
         assert_eq!(window.drag(window.user.dial(knob)), Redraw::Parts(expected));
     }
+    // The wave is drawn from its phase on.
+    window.click(WAVE_TAB);
+    let phase = window.drag(window.user.dial(Knob::Phase));
+    assert_eq!(phase, parts(&[Part::Display, Part::Knob(Knob::Phase)]));
     window.click(MAIN);
     let volume = window.drag(window.user.dial(Knob::VOLUME));
     assert_eq!(volume, parts(&[Part::Knob(Knob::VOLUME)]));
@@ -225,9 +229,9 @@ fn a_change_from_elsewhere_can_be_compared_too() {
     let mut window = Window::new();
     let before = window.user.view();
     window.user.automate("B Level", 0.9);
-    window.user.automate("A Phase", 45.0);
+    window.user.automate("A Feedback", 0.4);
     let redraw = Redraw::between(&before, &window.user.view());
-    let expected = [Part::Graph, Part::Display, Part::Knob(Knob::Phase)];
+    let expected = [Part::Graph, Part::Display, Part::Knob(Knob::Feedback)];
     assert_eq!(redraw, parts(&expected));
     window.draw(&redraw);
     let view = window.user.view();

@@ -69,14 +69,15 @@ fn closing_or_losing_the_focus_ends_a_drag() {
 fn a_turn_of_the_wheel_is_one_gesture_for_the_host() {
     let (mut host, params) = playing();
     let mut screen = TestScreen::new(&params, SettingsFile::none(), FULL);
-    // A's phase, the last of the lower knobs.
+    // A's phase, the only upper knob beside the wave of a sine.
+    screen.click(Point::new(424.0, 80.0));
     let phase = OP_EXTRA_BASE[0] + 4;
     let start = Instant::now();
     let mut sent = Vec::new();
     for notch in 0..5 {
         let time = start + Duration::from_millis(100 * notch);
         screen.live.handle(Input::Scroll {
-            at: Point::new(850.0, 500.0),
+            at: Point::new(610.0, 372.0),
             steps: 1.0,
             modifiers: Modifiers::default(),
             time,
@@ -96,8 +97,8 @@ fn a_turn_of_the_wheel_is_one_gesture_for_the_host() {
 fn a_typed_value_reaches_the_host() {
     let (mut host, params) = playing();
     let mut screen = TestScreen::new(&params, SettingsFile::none(), FULL);
-    // The level of A, the third of the lower knobs.
-    let number = Point::new(610.0, 534.0);
+    // The level of A, the fourth of the lower knobs.
+    let number = Point::new(664.0, 534.0);
     screen.click(number);
     screen.click(number);
     for letter in "25 %".chars() {
@@ -129,8 +130,8 @@ fn picking_an_algorithm_reaches_the_host() {
 fn a_double_click_on_a_dial_is_one_gesture_for_the_host() {
     let (mut host, params) = playing();
     let mut screen = TestScreen::new(&params, SettingsFile::none(), FULL);
-    // The level of A, the third of the lower knobs.
-    let (dial, level) = (Point::new(610.0, 494.0), OP_BASE[0] + 2);
+    // The level of A, the fourth of the lower knobs.
+    let (dial, level) = (Point::new(664.0, 494.0), OP_BASE[0] + 2);
     let default = params.get(level);
     params.set(level, 0.25);
     screen.click(dial);

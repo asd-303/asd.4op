@@ -13,7 +13,7 @@ const NUMBER: Style = Style::new(Face::Regular, 12.0);
 /// From the middle of the dials to the baseline.
 const BASELINE: f64 = 4.0;
 /// Room for the longest between the marks of the two dials.
-const AREA: Size = Size::new(60.0, 18.0);
+const AREA: Size = Size::new(54.0, 18.0);
 
 /// A ratio with as many of three decimals as it has.
 fn number(ratio: f32) -> String {

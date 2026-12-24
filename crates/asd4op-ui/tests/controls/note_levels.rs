@@ -64,41 +64,36 @@ fn the_volume_has_one_on_the_main_page() {
 const DIAL: f64 = 27.1;
 
 #[test]
-fn seven_knobs_leave_room_for_the_ratio_and_for_each_other() {
+fn those_of_the_level_stand_under_those_of_the_times() {
     let mut user = User::new();
     user.automate("A Fine", 498.0);
     let ratio = area(Part::Ratio, &user.view()).unwrap();
     let [coarse, fine] = [Knob::Coarse, Knob::Fine].map(|knob| user.dial(knob).x);
     assert!(coarse + DIAL <= ratio.x0 && ratio.x1 <= fine - DIAL);
-    for row in [
-        [
-            Knob::Coarse,
-            Knob::Fine,
-            Knob::Level,
-            Knob::LevelByVelocity,
-            Knob::LevelByKey,
-            Knob::Feedback,
-            Knob::Phase,
-        ],
-        [
-            Knob::Frequency,
-            Knob::Multiplier,
-            Knob::Level,
-            Knob::LevelByVelocity,
-            Knob::LevelByKey,
-            Knob::Feedback,
-            Knob::Phase,
-        ],
+    let above = [
+        Knob::Attack,
+        Knob::Decay,
+        Knob::Sustain,
+        Knob::Release,
+        Knob::ByVelocity,
+        Knob::ByKey,
+    ];
+    let rest = [
+        Knob::Feedback,
+        Knob::Level,
+        Knob::LevelByVelocity,
+        Knob::LevelByKey,
+    ];
+    for tuning in [
+        [Knob::Coarse, Knob::Fine],
+        [Knob::Frequency, Knob::Multiplier],
     ] {
-        if row[0] == Knob::Frequency {
+        if tuning[0] == Knob::Frequency {
             user.click(FIXED);
         }
-        let view = user.view();
-        let areas = row.map(|knob| area(Part::Knob(knob), &view).unwrap());
-        for pair in areas.windows(2) {
-            assert!(pair[0].x1 < pair[1].x0, "{pair:?}");
+        for (upper, lower) in above.into_iter().zip(tuning.into_iter().chain(rest)) {
+            assert_eq!(user.dial(upper).x, user.dial(lower).x, "{lower:?}");
         }
-        assert!(areas[0].x0 >= 284.0 && areas[6].x1 <= 936.0);
     }
 }
 

@@ -96,8 +96,7 @@ const NUMBER_BASELINE: f64 = 45.0;
 /// Where a knob's number is, and the field to type another one in.
 pub(crate) fn number_area(centre: Point) -> Rect {
     let middle = centre + Vec2::new(0.0, NUMBER_BASELINE - text_field::BASELINE);
-    // No wider than a knob of the fullest row.
-    Rect::from_center_size(middle, Size::new(76.0, 19.0))
+    Rect::from_center_size(middle, Size::new(92.0, 19.0))
 }
 
 /// The field with the text that is typed, which stands where `align` says until it is too long.

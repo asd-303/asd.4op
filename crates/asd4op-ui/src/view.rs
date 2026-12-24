@@ -101,31 +101,22 @@ impl View {
             &[
                 Frequency,
                 Multiplier,
+                Feedback,
                 Level,
                 LevelByVelocity,
                 LevelByKey,
-                Feedback,
-                Phase,
             ]
         } else {
-            &[
-                Coarse,
-                Fine,
-                Level,
-                LevelByVelocity,
-                LevelByKey,
-                Feedback,
-                Phase,
-            ]
+            &[Coarse, Fine, Feedback, Level, LevelByVelocity, LevelByKey]
         };
         match self.display {
             Display::Page(page) => (page.content().knob_rows)(self),
             Display::Envelope | Display::Algorithms | Display::Presets => [ENVELOPE, operator],
             Display::Wave => {
                 let wave: &[Knob] = match op.wave.shape {
-                    Shape::Saw | Shape::Square | Shape::Triangle => &[Harmonics],
-                    Shape::Drawn => &[Partials, Series],
-                    Shape::Sine | Shape::Noise => &[],
+                    Shape::Saw | Shape::Square | Shape::Triangle => &[Harmonics, Phase],
+                    Shape::Drawn => &[Partials, Series, Phase],
+                    Shape::Sine | Shape::Noise => &[Phase],
                 };
                 [wave, operator]
             }

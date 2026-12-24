@@ -20,7 +20,7 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   mono or legato voice goes on to another note, the levels glide there in 5 ms. What is drawn is the
   level as it is set
 - ⬜ Pitch by velocity, optionally in whole ratio steps
-- ✅ Start phase, and restart-on-note or free-running phase
+- ✅ Start phase, beside the wave, and restart-on-note or free-running phase
 - ✅ Feedback on every operator, in every algorithm
 - ✅ On/off per operator, with Alt and a click on it in the graph; ✅ copy one operator to another: hold
   Alt and drag it onto the other, which takes every setting and the drawn wave, as one change for the
