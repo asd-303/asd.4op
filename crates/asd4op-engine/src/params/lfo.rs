@@ -1,7 +1,7 @@
 //! The LFO.
 
-use super::{Kind, LAST_TARGET, ParamDef, lfo_hz, note_beats, switch, target, time_to_ms};
-use crate::{Lfo, LfoRate, LfoShape, MAX_STEPS, Steps, Target};
+use super::{Kind, LAST_TARGET, ParamDef, lfo_hz, note_beats, switch, target};
+use crate::{Lfo, LfoRate, LfoShape, MAX_STEPS, Rules, Steps, Target};
 
 // Ids.
 pub const LFO_ON: usize = 120;
@@ -78,7 +78,7 @@ pub(super) const PARAMS: &[ParamDef] = &[
 ];
 
 /// The LFO for a set of parameter values, looked up by id.
-pub(super) fn lfo(value: impl Fn(usize) -> f64) -> Lfo {
+pub(super) fn lfo(rules: Rules, value: impl Fn(usize) -> f64) -> Lfo {
     Lfo {
         on: switch(value(LFO_ON)),
         shape: LfoShape::from_number(value(LFO_SHAPE).round() as u8),
@@ -98,7 +98,7 @@ pub(super) fn lfo(value: impl Fn(usize) -> f64) -> Lfo {
         },
         amount: value(LFO_AMOUNT) as f32,
         phase: value(LFO_PHASE) as f32,
-        fade_in_s: (time_to_ms(value(LFO_FADE_IN)) / 1000.0) as f32,
+        fade_in_s: (rules.time_to_ms(value(LFO_FADE_IN)) / 1000.0) as f32,
         target: target(value(LFO_TARGET)),
     }
 }

@@ -1,7 +1,7 @@
 //! An asd.4op sound: a new one, or the sound part of a project or a preset file, changed by
 //! parameter names and the texts that asd.4op's screen shows for values.
 
-use asd4op_clap::params::{Params, format_value, parse_value};
+use asd4op_clap::params::Params;
 
 /// A sound file is a preset or a project's state; anything larger is not one of ours.
 pub const LARGEST_SOUND_FILE: u64 = 1 << 20;
@@ -44,10 +44,12 @@ pub fn set(params: &Params, setting: &str) -> Result<(), String> {
         .iter()
         .find(|d| d.name.eq_ignore_ascii_case(name))
         .ok_or_else(|| format!("no parameter is named `{name}`; `asd4op-lab params` lists them"))?;
-    let value = parse_value(def.shown_as, value)
+    let rules = params.rules();
+    let value = rules
+        .parse_value(def.shown_as, value)
         .ok_or_else(|| format!("`{}` is not a value of {}", value.trim(), def.name))?;
     if !(def.min..=def.max).contains(&value) {
-        let shown = |v| format_value(def.shown_as, v);
+        let shown = |v| rules.format_value(def.shown_as, v);
         return Err(format!(
             "{} goes from {} to {}",
             def.name,
@@ -61,15 +63,13 @@ pub fn set(params: &Params, setting: &str) -> Result<(), String> {
 
 /// Every parameter as `Name = value`, one a line, in the order of the table.
 pub fn list(params: &Params) -> String {
+    let rules = params.rules();
     params
         .table()
         .iter()
         .map(|d| {
-            format!(
-                "{} = {}\n",
-                d.name,
-                format_value(d.shown_as, params.get(d.id))
-            )
+            let text = rules.format_value(d.shown_as, params.get(d.id));
+            format!("{} = {text}\n", d.name)
         })
         .collect()
 }

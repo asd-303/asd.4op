@@ -530,14 +530,18 @@ impl Voice {
     fn shape_envelopes(&mut self, patch: &Patch, sample_rate: f32, serial: u64) {
         let times =
             |shape: &EnvShape| patch.envelope_time * shape.time_factor(self.velocity, self.key);
-        self.rates = patch
-            .ops
-            .map(|op| EnvRates::shaped(&op.env, &op.env_shape, sample_rate, times(&op.env_shape)));
+        self.rates = patch.ops.map(|op| {
+            let times = times(&op.env_shape);
+            EnvRates::shaped(&op.env, &op.env_shape, sample_rate, times).by(patch.rules)
+        });
         let filter = &patch.filter;
+        let filter_times = times(&filter.env_shape);
         self.filter
-            .shape(filter, sample_rate, times(&filter.env_shape));
-        let pitch = &patch.pitch_envelope;
-        self.pitch_rates = pitch.rates(sample_rate, patch.envelope_time, self.velocity, self.key);
+            .shape(filter, patch.rules, sample_rate, filter_times);
+        self.pitch_rates = patch
+            .pitch_envelope
+            .rates(sample_rate, patch.envelope_time, self.velocity, self.key)
+            .by(patch.rules);
         self.serial = serial;
     }
 

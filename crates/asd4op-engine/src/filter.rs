@@ -355,8 +355,15 @@ pub(crate) struct Sweep {
 
 impl Filter {
     /// The envelope's rates for a note whose times are multiplied by `times`.
-    pub(crate) fn shape(&mut self, patch: &FilterPatch, sample_rate: f32, times: f32) {
-        self.rates = EnvRates::shaped(&patch.env, &patch.env_shape, sample_rate, times);
+    pub(crate) fn shape(
+        &mut self,
+        patch: &FilterPatch,
+        rules: Rules,
+        sample_rate: f32,
+        times: f32,
+    ) {
+        let rates = EnvRates::shaped(&patch.env, &patch.env_shape, sample_rate, times);
+        self.rates = rates.by(rules);
     }
 
     pub(crate) fn env_mut(&mut self) -> (&mut Env, &EnvRates) {

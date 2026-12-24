@@ -28,7 +28,8 @@ pub enum Kind {
     SignedPercent,
     /// 0..=1 shown in decibels; 0 is -∞ dB.
     Level,
-    /// 0..=1 mapped to 0..=20 s along a curve, so short times get most of the knob.
+    /// 0..=1 mapped to 0..=60 s along a curve, so short times get most of the knob; by the first rules
+    /// to 0..=20 s. See [`Rules::time_to_ms`].
     Time,
     /// The 1-based number of a routing algorithm, stepped.
     Algorithm,
@@ -144,16 +145,27 @@ impl ParamDef {
     }
 }
 
-const MAX_TIME_MS: f64 = 20_000.0;
+/// What a value means and how it is written goes by the rules of its sound. The functions here with
+/// the same names, but without rules, go by those of a new one.
+impl Rules {
+    /// The engine's patch for the parameter values of a sound with these rules, looked up by id. Does
+    /// not allocate or lock, so the audio thread may call it.
+    pub fn patch(self, value: impl Fn(usize) -> f64) -> Patch {
+        patch_by(self, value)
+    }
 
-/// Knob position (0..=1) to milliseconds.
-pub fn time_to_ms(v: f64) -> f64 {
-    MAX_TIME_MS * v.clamp(0.0, 1.0).powi(4)
-}
+    /// A value as a text.
+    pub fn format_value(self, kind: Kind, v: f64) -> String {
+        format_by(self, kind, v)
+    }
 
-/// Milliseconds to knob position (0..=1).
-pub fn ms_to_time(ms: f64) -> f64 {
-    (ms.clamp(0.0, MAX_TIME_MS) / MAX_TIME_MS).powf(0.25)
+    /// The value a text stands for, or `None` if it is not one of this kind. It may lie outside
+    /// the parameter's range. Understands what [`Self::format_value`] writes, what the screen shows
+    /// (a true minus sign, `×`), units in any case, and a number without its unit. A level may be in
+    /// decibels or percent.
+    pub fn parse_value(self, kind: Kind, text: &str) -> Option<f64> {
+        parse_by(self, kind, text)
+    }
 }
 
 pub fn coarse_ratio(coarse: f64) -> f64 {
@@ -288,6 +300,7 @@ mod note_length;
 mod operators;
 mod pitch_envelope;
 mod playing;
+mod time;
 mod wave;
 
 pub use envelope::{
@@ -318,6 +331,7 @@ pub use pitch_envelope::{
     PITCH_RELEASE_CURVE, PITCH_SUSTAIN, PITCH_TARGET, PITCH_TIME_BY_KEY, PITCH_TIME_BY_VELOCITY,
 };
 pub use playing::{GLIDE_ALWAYS, GLIDE_TIME, VOICE_MODE, glide_seconds, seconds_to_glide};
+pub use time::{ms_to_time, time_to_ms};
 pub use wave::{OP_WAVE_BASE, OP_WAVE_PARAMS, harmonics_count, partials_count};
 
 /// The parameters by the part of the sound they belong to. Every part has a file of its own and
@@ -429,7 +443,12 @@ fn duration(ms: f64) -> String {
     }
 }
 
+/// [`Rules::format_value`] by the rules of a new sound.
 pub fn format_value(kind: Kind, v: f64) -> String {
+    format_by(Rules::NEWEST, kind, v)
+}
+
+fn format_by(rules: Rules, kind: Kind, v: f64) -> String {
     match kind {
         Kind::Db => format!("{v:.1} dB"),
         Kind::Coarse => format!("x{}", coarse_ratio(v)),
@@ -450,7 +469,7 @@ pub fn format_value(kind: Kind, v: f64) -> String {
                 format!("{:.1} dB", tenths / 10.0 + 0.0)
             }
         }
-        Kind::Time => duration(time_to_ms(v)),
+        Kind::Time => duration(rules.time_to_ms(v)),
         Kind::Algorithm => format!("{:.0}", v.round()),
         Kind::Switch => (if switch(v) { "On" } else { "Off" }).to_string(),
         Kind::Hz => format!("{} Hz", three_digits(fixed_hz(v))),
@@ -513,11 +532,12 @@ fn loop_place(number: f64) -> usize {
     number.round().clamp(0.0, (Looping::NAMES.len() - 1) as f64) as usize
 }
 
-/// The value a text stands for, or `None` if it is not one of this kind. It may lie outside
-/// the parameter's range. Understands what [`format_value`] writes, what the screen shows (a
-/// true minus sign, `×`), units in any case, and a number without its unit. A level may be in
-/// decibels or percent.
+/// [`Rules::parse_value`] by the rules of a new sound.
 pub fn parse_value(kind: Kind, text: &str) -> Option<f64> {
+    parse_by(Rules::NEWEST, kind, text)
+}
+
+fn parse_by(rules: Rules, kind: Kind, text: &str) -> Option<f64> {
     let text = text
         .trim()
         .to_lowercase()
@@ -559,7 +579,7 @@ pub fn parse_value(kind: Kind, text: &str) -> Option<f64> {
                 db => number(db).map(|db| 10f64.powf(db.min(0.0) / 20.0)),
             }
         }
-        Kind::Time => milliseconds().map(ms_to_time),
+        Kind::Time => milliseconds().map(|ms| rules.ms_to_time(ms)),
         Kind::Switch => match text.as_str() {
             "on" | "1" => Some(1.0),
             "off" | "0" => Some(0.0),
@@ -640,10 +660,12 @@ pub fn parse_value(kind: Kind, text: &str) -> Option<f64> {
     }
 }
 
-/// The engine's patch for a set of parameter values, looked up by id. Does not allocate or
-/// lock, so the audio thread may call it. It has the rules of a new sound: they are no parameter, so
-/// whoever has another sound sets them.
+/// [`Rules::patch`] by the rules of a new sound.
 pub fn patch(value: impl Fn(usize) -> f64) -> Patch {
+    patch_by(Rules::NEWEST, value)
+}
+
+fn patch_by(rules: Rules, value: impl Fn(usize) -> f64) -> Patch {
     let op = |x: usize| {
         let [coarse, fine, level, env @ ..]: [f64; OP_PARAMS] =
             std::array::from_fn(|n| value(OP_BASE[x] + n));
@@ -654,7 +676,7 @@ pub fn patch(value: impl Fn(usize) -> f64) -> Patch {
             ratio: (coarse_ratio(coarse) * fine) as f32,
             fine: fine as f32,
             level: level as f32,
-            env: envelope(env),
+            env: envelope(rules, env),
             env_shape: envelope::shape(&value, ENV_BASE[x]),
             fixed: switch(fixed),
             fixed_hz: fixed_hz(fixed_freq) as f32,
@@ -672,20 +694,20 @@ pub fn patch(value: impl Fn(usize) -> f64) -> Patch {
         // number into its table.
         algorithm: value(ALGORITHM).round() as u8,
         gain: db_to_gain(value(GAIN)) as f32,
-        pitch_envelope: pitch_envelope::pitch_envelope(&value),
+        pitch_envelope: pitch_envelope::pitch_envelope(rules, &value),
         matrix: matrix::matrix(&value),
-        lfo: lfo::lfo(&value),
-        filter: filter::patch(&value),
+        lfo: lfo::lfo(rules, &value),
+        filter: filter::patch(rules, &value),
         playing: playing::playing(&value),
         global: global::global(&value),
         envelope_time: time_factor(value(ENVELOPE_TIME)) as f32,
-        rules: Rules::default(),
+        rules,
     }
 }
 
 /// An envelope for the values of its knobs: attack, decay, sustain and release.
-fn envelope([attack, decay, sustain, release]: [f64; 4]) -> EnvParams {
-    let seconds = |knob: f64| (time_to_ms(knob) / 1000.0) as f32;
+fn envelope(rules: Rules, [attack, decay, sustain, release]: [f64; 4]) -> EnvParams {
+    let seconds = |knob: f64| (rules.time_to_ms(knob) / 1000.0) as f32;
     EnvParams {
         attack_s: seconds(attack),
         decay_s: seconds(decay),

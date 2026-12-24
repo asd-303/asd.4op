@@ -43,7 +43,7 @@ use clack_plugin::prelude::*;
 use clack_plugin::stream::{InputStream, OutputStream};
 use entry::SynthEntry;
 use gui::Gui;
-use params::{Params, format_value, parse_value};
+use params::Params;
 use preset_folder::PresetFolder;
 use preset_library::PresetLibrary;
 use screen_keyboard::Players;
@@ -386,12 +386,14 @@ impl PluginMainThreadParams for SynthMain<'_> {
     ) -> std::fmt::Result {
         let id = u32::from(param_id) as usize;
         let (d, _) = self.shared.params.find(id).ok_or(std::fmt::Error)?;
-        write!(writer, "{}", format_value(d.shown_as, value))
+        let rules = self.shared.params.rules();
+        write!(writer, "{}", rules.format_value(d.shown_as, value))
     }
 
     fn text_to_value(&self, param_id: ClapId, text: &CStr) -> Option<f64> {
         let (d, _) = self.shared.params.find(u32::from(param_id) as usize)?;
-        parse_value(d.shown_as, text.to_str().ok()?)
+        let rules = self.shared.params.rules();
+        rules.parse_value(d.shown_as, text.to_str().ok()?)
     }
 
     fn flush(&self, input: &InputEvents, output: &mut OutputEvents) {
@@ -428,13 +430,19 @@ impl PluginStateImpl for SynthMain<'_> {
         let mut data = Vec::new();
         input.read_to_end(&mut data)?;
         let params = &self.shared.params;
+        let rules = params.rules();
         let rest = params.load(&data).map_err(PluginError::Message)?;
         params.selection.load(rest);
         params.preset.load(rest);
         // Hosts that keep the values themselves, as Audio Unit hosts do, still have the old ones.
+        let mut flags = ParamRescanFlags::VALUES;
+        if params.rules() != rules {
+            // The same value may have another text now.
+            flags |= ParamRescanFlags::TEXT;
+        }
         let host = self.gui.host();
         if let Some(params) = host.get_extension::<HostParams>() {
-            params.rescan(host, ParamRescanFlags::VALUES);
+            params.rescan(host, flags);
         }
         Ok(())
     }

@@ -23,18 +23,16 @@ use crate::target_sheet::target_at;
 use crate::text::Fonts;
 use crate::text_field;
 use crate::theme::Accent;
-use crate::value::shown;
+use crate::value::shown_by;
 use crate::version_line;
 use crate::view::{
     Copying, Display, Knob, PointedBar, Readout, Readouts, Selection, TextField, Typing, View,
 };
 use crate::wave::{self as wave_page, Press as WavePress, level_text, parse_level};
-use asd4op_engine::params::{
-    self, ALGORITHM, OP_EXTRA_BASE, OP_WAVE_BASE, operator_params, parse_value, patch,
-};
+use asd4op_engine::params::{self, ALGORITHM, OP_EXTRA_BASE, OP_WAVE_BASE, operator_params};
 use asd4op_engine::reach::Mover;
 use asd4op_engine::wave::{self, starting_levels};
-use asd4op_engine::{Levels, NUM_ALGORITHMS, NUM_OPS, Patch, Rules};
+use asd4op_engine::{Levels, NUM_ALGORITHMS, NUM_OPS, Rules};
 use std::time::{Duration, Instant};
 
 /// How far the pointer may move during a click. Beyond it, it drags.
@@ -528,8 +526,8 @@ impl Controls {
         self.keyboard.set_played(played)
     }
 
-    /// By which rules the sound sounds, which decides how far sources reach. No parameter holds
-    /// them, and the user does not change them.
+    /// By which rules the sound sounds, which decides how far sources reach and which times the knobs
+    /// have. No parameter holds them, and the user does not change them.
     pub fn show_rules(&mut self, rules: Rules) {
         self.rules = rules;
     }
@@ -574,10 +572,7 @@ impl Controls {
     pub fn view(&self, values: &dyn Fn(usize) -> f64) -> View {
         let value = |id: usize| params::param(id).sanitize(values(id));
         let mut view = View {
-            patch: Patch {
-                rules: self.rules,
-                ..patch(value)
-            },
+            patch: self.rules.patch(value),
             drawn: self.drawn,
             bar: None,
             step: None,
@@ -604,7 +599,7 @@ impl Controls {
             let def = params::param(id);
             view.readouts[knob] = Readout {
                 position: ((value(id) - def.min) / (def.max - def.min)) as f32,
-                text: shown(def.shown_as, value(id)),
+                text: shown_by(self.rules, def.shown_as, value(id)),
             };
         }
         // The host can take a knob off the screen, for example by fixing the frequency.
@@ -614,7 +609,7 @@ impl Controls {
         view.point = self
             .pointed_corner(&view)
             .map_or(Vec::new(), |(owner, corner)| {
-                owner.readouts_of(corner, value)
+                owner.readouts_of(corner, self.rules, value)
             });
         view.pointed = self.pointed_knob(&view);
         view
@@ -1585,10 +1580,11 @@ impl Controls {
         match key {
             Key::Enter => {
                 let param = typing.knob.param(self.selected);
+                let kind = params::param(param).shown_as;
                 // The number shown is rounded, so leaving it as it is must not set it.
                 if !typing.selected
                     && typing.text != view.readouts[typing.knob].text
-                    && let Some(value) = parse_value(params::param(param).shown_as, &typing.text)
+                    && let Some(value) = self.rules.parse_value(kind, &typing.text)
                 {
                     change(edits, param, values(param), value);
                 }

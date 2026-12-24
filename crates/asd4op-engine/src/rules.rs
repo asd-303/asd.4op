@@ -13,7 +13,9 @@
 //!    `self.0 >= ` the new number, and say in it what the older sounds keep.
 //! 3. Ask it in the engine where the two ways part, and keep the old way as it is, to the last bit. A
 //!    sound may get other rules while a note sounds, so the change must not click. A note that starts
-//!    afterwards never goes on from one of other rules, except in legato.
+//!    afterwards never goes on from one of other rules, except in legato. If a value of a parameter
+//!    stands for something else, ask it where `params` makes patches and texts of values: whoever has
+//!    a sound calls [`Rules::patch`], [`Rules::format_value`] and [`Rules::parse_value`] with its rules.
 //! 4. In `tests/rules.rs`, test both ways and raise the number that a new sound has.
 //!
 //! Nothing else has to change: the plugin saves and loads any number, and `tests/releases.rs` there
@@ -61,6 +63,21 @@ impl Rules {
     ///
     /// Before 1 they lead it no further than 16, or than Coarse if that is set above.
     pub(crate) fn ratios_move_past_16(self) -> bool {
+        self.0 >= 1
+    }
+
+    /// Whether the times of the envelopes, and the LFO's fade in, go up to a minute.
+    ///
+    /// Before 1 they end at 20 s, and the upper half of their knobs has other times.
+    pub(crate) fn envelopes_take_a_minute(self) -> bool {
+        self.0 >= 1
+    }
+
+    /// Whether a stage of an envelope that takes many seconds takes exactly as many as it says.
+    ///
+    /// Before 1 it takes a little more or less, or does not end, by how the steps of its samples are
+    /// rounded.
+    pub(crate) fn long_stages_are_exact(self) -> bool {
         self.0 >= 1
     }
 

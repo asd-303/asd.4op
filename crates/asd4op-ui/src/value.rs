@@ -1,11 +1,18 @@
 //! The texts of values on the screen.
 
-use asd4op_engine::params::{Kind, format_value};
+use asd4op_engine::Rules;
+use asd4op_engine::params::Kind;
 
-/// The text hosts are given, as the screen writes it: whole ratios without a sign in front,
-/// and true minus and multiplication signs. `parse_value` understands both.
+/// [`shown_by`] for what means the same by all rules, or in a new sound.
 pub(crate) fn shown(kind: Kind, value: f64) -> String {
-    let text = format_value(kind, value);
+    shown_by(Rules::NEWEST, kind, value)
+}
+
+/// The text hosts are given for a value of a sound with these rules, as the screen writes it: whole
+/// ratios without a sign in front, and true minus and multiplication signs. `Rules::parse_value`
+/// understands both.
+pub(crate) fn shown_by(rules: Rules, kind: Kind, value: f64) -> String {
+    let text = rules.format_value(kind, value);
     match kind {
         Kind::Coarse => text.replace('x', ""),
         Kind::Fine => text.replace('+', ""),

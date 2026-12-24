@@ -49,6 +49,8 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 - ✅ Loops: free (attack and decay again), every so many beats from the note (1/16 to 16), on
   every step of the song (1/32 to 4 bars) following its tempo, and one shot, which ignores
   note-off. A held level that changes glides there in 20 ms instead of jumping
+- ✅ Times up to 60 s, of which the lower half of a knob has those up to 1.25 s, so short ones are easy
+  to set; a stage of a minute takes a minute at every sample rate
 - ✅ Times by velocity and by key, both ways (at 100 % the hardest note's times halve, the
   softest's double; each octave above middle C halves them), and a global Time, 1 % to 1000 %,
   for every envelope, the pitch envelope's too
@@ -75,7 +77,7 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 - ✅ Up to 16 drawn steps in place of the shape, each a level both ways that is held until the next, in
   time with the song or freely; an operator's ratio as the target goes from one whole ratio to another
 - ✅ Amount from −100 to +100 %, where a minus turns the shape upside down, so a saw can rise; start
-  phase and fade in
+  phase and fade in, up to 60 s
 - ⬜ Rate by key; amount by velocity; retrigger; its own envelope
 - ✅ One target from the shared list, which has every part of the sound that can be moved
 
@@ -123,10 +125,11 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 - ✅ The volume moves by a share of itself, so an amount is as many decibels at any setting of the
   knob: −100 % is silence and +100 % twice the height
 - ✅ A sound plays by the rules it was made with. The clean drive, the clean FM of waves, the volume
-  that moves by a share, and ratios that are moved past ×16 are for sounds made since 0.1.0. A sound
-  saved by 0.1.0 keeps the ways of 0.1.0 and plays as it did there, also after it is edited and saved
-  again. New sounds open in 0.1.0 too, which plays them by its own rules: an amount to the volume does
-  more or less there, and what is set beyond its limits stops at them
+  that moves by a share, ratios that are moved past ×16, and times up to 60 s are for sounds made since
+  0.1.0. A sound saved by 0.1.0 keeps the ways of 0.1.0, its times up to 20 s too, and plays as it did
+  there, also after it is edited and saved again. New sounds open in 0.1.0 too, which plays them by its
+  own rules: an amount to the volume does more or less there, times above 1.25 s are shorter, and what is
+  set beyond its limits stops at them
 - ✅ Velocity, key, aftertouch (of a key or of the whole keyboard), pitch bend and mod wheel, each
   to two targets with amounts from −100 to +100 %. Bend and mod wheel do nothing without a target
 - 🟡 Targets: operator pitches (fixed frequencies too) and levels, feedback, FM depth, volume,
