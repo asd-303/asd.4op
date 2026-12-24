@@ -1,10 +1,10 @@
 //! How far sources move parameters: the reach that the screen shows is the one that sounds.
 
 use asd4op_engine::params::{
-    FILTER_FREQUENCY, FILTER_ON, FILTER_RESONANCE, GAIN, Kind, LFO_AMOUNT, LFO_ON, LFO_PHASE,
-    LFO_RATE, LFO_SHAPE, LFO_STEP_BASE, LFO_STEP_COUNT, LFO_STEPS_ON, LFO_TARGET, OP_BASE,
-    OP_FEEDBACK, PARAMS, PITCH_AMOUNT, PITCH_SUSTAIN, UNISON_DETUNE, UNISON_VOICES, UNISON_WIDTH,
-    matrix_amount, matrix_target, param, patch,
+    FILTER_FREQUENCY, FILTER_ON, FILTER_RESONANCE, GAIN, Kind, LFO_AMOUNT, LFO_AMOUNT_2, LFO_ON,
+    LFO_PHASE, LFO_RATE, LFO_SHAPE, LFO_STEP_BASE, LFO_STEP_COUNT, LFO_STEPS_ON, LFO_TARGET,
+    OP_BASE, OP_FEEDBACK, PARAMS, PITCH_AMOUNT, PITCH_SUSTAIN, UNISON_DETUNE, UNISON_VOICES,
+    UNISON_WIDTH, matrix_amount, matrix_target, param, patch,
 };
 use asd4op_engine::reach::{self, Mover};
 use asd4op_engine::{Engine, LfoShape, MatrixSource, Patch, Rules, Target};
@@ -156,7 +156,7 @@ fn the_targets_with_a_knob_are_these() {
         (Target::FilterFrequency, vec![FILTER_FREQUENCY]),
         (Target::Resonance, vec![FILTER_RESONANCE]),
         (Target::LfoRate, vec![LFO_RATE]),
-        (Target::LfoAmount, vec![LFO_AMOUNT]),
+        (Target::LfoAmount, vec![LFO_AMOUNT, LFO_AMOUNT_2]),
         (Target::PitchEnvelopeAmount, vec![PITCH_AMOUNT]),
         (Target::UnisonDetune, vec![UNISON_DETUNE]),
         (Target::UnisonWidth, vec![UNISON_WIDTH]),
@@ -359,8 +359,9 @@ fn every_source_names_the_parameter_of_its_amount() {
     let names: Vec<(String, &str)> = Mover::all()
         .map(|mover| (mover.name().to_string(), param(mover.amount_param()).name))
         .collect();
-    assert_eq!(names.len(), 11);
+    assert_eq!(names.len(), 12);
     assert_eq!(names[0], ("lfo".to_string(), "LFO Amount"));
-    assert_eq!(names[1], ("velocity".to_string(), "Velocity Amount 1"));
-    assert_eq!(names[10], ("mod wheel".to_string(), "Mod Wheel Amount 2"));
+    assert_eq!(names[1], ("lfo".to_string(), "LFO Amount 2"));
+    assert_eq!(names[2], ("velocity".to_string(), "Velocity Amount 1"));
+    assert_eq!(names[11], ("mod wheel".to_string(), "Mod Wheel Amount 2"));
 }

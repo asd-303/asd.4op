@@ -5,7 +5,7 @@ use asd4op_engine::env::{EnvParams, EnvShape};
 use asd4op_engine::params::*;
 use asd4op_engine::{
     FilterPatch, FilterType, Global, Lfo, LfoRate, LfoShape, Looping, PitchEnvelope, Playing,
-    Shaper, ShaperCurve, Steps, Target, Unison, VoiceMode,
+    Random, Route, Shaper, ShaperCurve, Steps, Target, Unison, VoiceMode,
 };
 
 fn milliseconds(text: &str) -> Option<f64> {
@@ -418,6 +418,34 @@ fn the_shape_of_the_lfo_is_written_by_its_name() {
 }
 
 #[test]
+fn the_random_levels_of_the_lfo_are_written_by_their_names() {
+    for (number, random, text) in [
+        (0, None, "off"),
+        (1, Some(Random::Held), "sample & hold"),
+        (2, Some(Random::Smooth), "smooth noise"),
+    ] {
+        let value = f64::from(number);
+        assert_eq!(Random::from_number(number), random);
+        assert_eq!(random.map_or(0, Random::number), number);
+        assert_eq!(format_value(Kind::Random, value), text);
+        assert_eq!(parse_value(Kind::Random, text), Some(value));
+        assert_eq!(parse_value(Kind::Random, &text.to_uppercase()), Some(value));
+        assert_eq!(
+            patch(|id| match id {
+                LFO_RANDOM => value + 0.2,
+                _ => param(id).default,
+            })
+            .lfo
+            .random,
+            random
+        );
+    }
+    for text in ["", "noise", "on", "3"] {
+        assert_eq!(parse_value(Kind::Random, text), None, "{text}");
+    }
+}
+
+#[test]
 fn a_patch_has_the_lfo_of_the_table() {
     let defaults = patch(|id| param(id).default);
     assert_eq!(
@@ -436,6 +464,9 @@ fn a_patch_has_the_lfo_of_the_table() {
         LFO_STEP_COUNT => 5.0,
         // A sixteenth more with each.
         131..=146 => (id - LFO_STEP_BASE) as f64 / 16.0 - 0.5,
+        LFO_RANDOM => 2.0,
+        LFO_TARGET_2 => 20.0,
+        LFO_AMOUNT_2 => -0.25,
         _ => param(id).default,
     });
     let expected = Lfo {
@@ -446,11 +477,16 @@ fn a_patch_has_the_lfo_of_the_table() {
             count: 5,
             levels: std::array::from_fn(|step| step as f32 / 16.0 - 0.5),
         },
+        random: Some(Random::Smooth),
         rate: LfoRate::Free { hz: 20.0 },
         amount: 0.5,
         phase: 90.0,
         fade_in_s: 60.0,
         target: Target::Volume,
+        second: Route {
+            target: Target::RatioA,
+            amount: -0.25,
+        },
     };
     assert_eq!(moved.lfo, expected);
     let synced = patch(|id| match id {

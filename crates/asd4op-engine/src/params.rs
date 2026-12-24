@@ -9,8 +9,8 @@ use crate::env::EnvParams;
 use crate::filter::{FILTER_HZ_MAX, FILTER_HZ_MIN};
 use crate::wave::{DRAWN_COUNTS, PARTIAL_COUNTS};
 use crate::{
-    FilterType, LfoShape, Looping, MatrixSource, OpPatch, Patch, Rules, Series, Shape, ShaperCurve,
-    Target, VoiceMode,
+    FilterType, LfoShape, Looping, MatrixSource, OpPatch, Patch, Random, Rules, Series, Shape,
+    ShaperCurve, Target, VoiceMode,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +41,8 @@ pub enum Kind {
     Multiplier,
     /// The number of a shape of the LFO, stepped.
     LfoShape,
+    /// Off (0) or the number of a [`Random`], stepped.
+    Random,
     /// 0..=1 mapped to 0.02 Hz..=20 Hz on a log curve.
     LfoRate,
     /// The place of a note length, stepped, from the longest to the shortest.
@@ -104,6 +106,7 @@ impl Kind {
                 | Kind::Pitches
                 | Kind::Target
                 | Kind::LfoShape
+                | Kind::Random
                 | Kind::NoteLength
                 | Kind::FilterType
                 | Kind::VoiceMode
@@ -354,8 +357,9 @@ pub use global::{
     TRANSPOSE, UNISON_DETUNE, UNISON_VOICES, UNISON_WIDTH, VOICES, VOLUME_BY_VELOCITY,
 };
 pub use lfo::{
-    LFO_AMOUNT, LFO_FADE_IN, LFO_ON, LFO_PHASE, LFO_RATE, LFO_SHAPE, LFO_STEP_BASE, LFO_STEP_COUNT,
-    LFO_STEPS_ON, LFO_SYNC, LFO_SYNCED_RATE, LFO_TARGET,
+    LFO_AMOUNT, LFO_AMOUNT_2, LFO_FADE_IN, LFO_ON, LFO_PHASE, LFO_RANDOM, LFO_RATE, LFO_SHAPE,
+    LFO_STEP_BASE, LFO_STEP_COUNT, LFO_STEPS_ON, LFO_SYNC, LFO_SYNCED_RATE, LFO_TARGET,
+    LFO_TARGET_2,
 };
 pub use matrix::{matrix_amount, matrix_target};
 use note_length::NOTE_LENGTHS;
@@ -378,7 +382,8 @@ pub use wave::{OP_WAVE_BASE, OP_WAVE_PARAMS, harmonics_count, partials_count};
 /// the pitch envelope's, 120 to 149 the LFO's, 150 to 199 the filter's, 200 to 249 the
 /// modulation matrix's, 250 to 269 those of playing, 270 to 299 the operators' waves, 300 to
 /// 399 the envelopes' levels, curves, loops and times, and 400 to 429 those that shape the whole
-/// sound. In the order of their ids.
+/// sound. In the order of their ids. The LFO has used all of its range, so anything more of it needs
+/// another one.
 const PARTS: &[&[ParamDef]] = &[
     operators::PARAMS,
     pitch_envelope::PARAMS,
@@ -446,6 +451,9 @@ pub fn operator_params(x: usize) -> impl Iterator<Item = usize> {
     let rest = single.into_iter().chain(wave).chain(envelope);
     first.chain(further).chain(rest)
 }
+
+/// What the LFO's random levels are called while it plays none.
+const NO_RANDOM: &str = "off";
 
 /// What the pitches are called, from number 1.
 const PITCHES: [&str; 5] = ["all", "A", "B", "C", "D"];
@@ -515,6 +523,10 @@ fn format_by(rules: Rules, kind: Kind, v: f64) -> String {
         Kind::Hz => format!("{} Hz", three_digits(fixed_hz(v))),
         Kind::Multiplier => format!("x{}", multiplier(v)),
         Kind::LfoShape => LfoShape::from_number(v.round() as u8).name().to_string(),
+        Kind::Random => {
+            let random = Random::from_number(v.round() as u8);
+            random.map_or(NO_RANDOM, Random::name).to_string()
+        }
         Kind::LfoRate => format!("{} Hz", three_digits(lfo_hz(v))),
         Kind::NoteLength => note_length::note_name(v).to_string(),
         Kind::Degrees => format!("{v:.0}°"),
@@ -633,6 +645,12 @@ fn parse_by(rules: Rules, kind: Kind, text: &str) -> Option<f64> {
             let mut shapes = LfoShape::ALL.into_iter();
             let shape = shapes.find(|shape| shape.name() == text)?;
             Some(shape.number().into())
+        }
+        Kind::Random if text == NO_RANDOM => Some(0.0),
+        Kind::Random => {
+            let mut all = Random::ALL.into_iter();
+            let random = all.find(|random| random.name() == text)?;
+            Some(random.number().into())
         }
         Kind::LfoRate => hertz().map(hz_to_lfo),
         Kind::NoteLength => note_length::note_named(&text),

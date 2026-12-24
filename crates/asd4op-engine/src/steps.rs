@@ -27,6 +27,11 @@ impl Default for Steps {
 /// round the position of the song, and a sample right on the beat must not fall just before it.
 const EARLY: f64 = 1e-6;
 
+/// The number of the last step that has begun at a time, which is counted in steps.
+pub(crate) fn begun(time: f64) -> f64 {
+    (time + EARLY).floor()
+}
+
 impl Steps {
     /// The steps that play.
     pub fn played(&self) -> &[f32] {
@@ -36,7 +41,7 @@ impl Steps {
     /// The step that plays after a time, which is counted in steps and may be before 0.
     pub(crate) fn place(&self, time: f64) -> usize {
         let count = self.played().len();
-        let place = (time + EARLY).floor().rem_euclid(count as f64);
+        let place = begun(time).rem_euclid(count as f64);
         (place as usize).min(count - 1)
     }
 

@@ -552,7 +552,7 @@ impl Voice {
             self.bent = None;
         }
         self.pitch_env.gate_on(&self.pitch_rates);
-        self.lfo.restart();
+        self.lfo.restart(self.key, self.random);
         self.filter.gate_on();
     }
 
