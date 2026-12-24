@@ -52,6 +52,8 @@ pub struct Controls {
     fonts: Fonts,
     selected: usize,
     display: Display,
+    /// What an open sheet of algorithms or presets lies over, to go back to.
+    behind: Display,
     /// The parameter that the sheet of targets is open for.
     choosing: Option<usize>,
     colours_open: bool,
@@ -165,6 +167,8 @@ struct Drag {
     travel: Vec2,
     /// The parameters that have begun to change, and their latest values.
     begun: Vec<(usize, f64)>,
+    /// It is on an operator in the graph, and letting go without a drag opens that.
+    opens_operator: bool,
 }
 
 /// One turn of the wheel over a knob, from its first notch until the wheel rests.
@@ -236,6 +240,7 @@ impl Drag {
             moving: false,
             travel: Vec2::ZERO,
             begun: Vec::new(),
+            opens_operator: false,
         }
     }
 
@@ -324,6 +329,7 @@ impl Controls {
             fonts: Fonts::new(),
             selected: 0,
             display: Display::default(),
+            behind: Display::default(),
             choosing: None,
             colours_open: false,
             accent,
@@ -345,16 +351,16 @@ impl Controls {
         }
     }
 
-    /// What to come back to later. The sheets are only passing: the one of algorithms counts as the
-    /// envelope that follows it.
+    /// What to come back to later. The sheets are only passing: they count as what is behind them.
     pub fn selection(&self) -> Selection {
+        let place = self.place();
         Selection {
             operator: self.selected,
-            page: match self.display {
+            page: match place {
                 Display::Page(page) => Some(page),
-                Display::Envelope | Display::Wave | Display::Algorithms | Display::Presets => None,
+                _ => None,
             },
-            wave: self.display == Display::Wave,
+            wave: place == Display::Wave,
         }
     }
 
@@ -372,12 +378,50 @@ impl Controls {
         self.bar_typing = None;
         self.pressed = None;
         self.bar_pressed = None;
+        if let Some(drag) = &mut self.drag {
+            // The user clicked before this was shown.
+            drag.opens_operator = false;
+        }
     }
 
     /// Puts something else on the display, and closes the sheet of targets over it.
     fn show(&mut self, display: Display) {
         self.display = display;
         self.choosing = None;
+    }
+
+    /// What is on the display, or behind the sheet there.
+    fn place(&self) -> Display {
+        match self.display {
+            Display::Algorithms | Display::Presets => self.behind,
+            shown => shown,
+        }
+    }
+
+    fn open_sheet(&mut self, sheet: Display) {
+        self.behind = self.place();
+        self.show(sheet);
+    }
+
+    /// Goes back to what was shown before a sheet, whichever it is.
+    fn close_sheet(&mut self) {
+        self.show(self.place());
+    }
+
+    /// Whether a sheet of algorithms, presets or targets is open.
+    fn shows_sheet(&self) -> bool {
+        self.choosing.is_some() || self.display != self.place()
+    }
+
+    /// Shows the selected operator's own display.
+    fn open_operator(&mut self) {
+        // Its wave, if that of another was shown.
+        let display = if self.place() == Display::Wave {
+            Display::Wave
+        } else {
+            Display::Envelope
+        };
+        self.show(display);
     }
 
     /// Opens the sheet of targets for a parameter whose value is the number of one. It lies over
@@ -397,11 +441,10 @@ impl Controls {
         self.display == Display::Presets
     }
 
-    /// Goes back from the sheet of presets to the envelope.
-    pub fn close_presets(&mut self) {
-        if self.shows_presets() {
-            self.show(Display::Envelope);
-        }
+    /// Gives the keys back, once the preset searched for is loaded: they may be for playing it.
+    /// What was found stays on the sheet.
+    pub fn end_preset_search(&mut self) {
+        self.presets.end_search();
     }
 
     /// Closes the panel to save, once the preset is saved.
@@ -429,6 +472,13 @@ impl Controls {
     /// that of a new asd.4op if there is no preset.
     pub fn set_preset(&mut self, name: Option<String>, sound: SavedSound) {
         self.presets.set_current(name, sound);
+    }
+
+    /// Whether the strip offers to go back to the sound that a preset has replaced, with
+    /// [`PresetRequest::Back`]. The caller has that sound, and knows how long it is worth going
+    /// back to.
+    pub fn offer_way_back(&mut self, offered: bool) {
+        self.presets.offer_way_back(offered);
     }
 
     /// Tells the user, in the panel to save if it is open and else on the sheet, until the next
@@ -785,7 +835,15 @@ impl Controls {
             }
             Input::Release {
                 button: Button::Left,
-            } => self.release(&mut edits),
+            } => {
+                let is_click = |drag: &Drag| drag.opens_operator && !drag.moving;
+                let opens = self.drag.as_ref().is_some_and(is_click);
+                let used = self.release(&mut edits);
+                if opens {
+                    self.open_operator();
+                }
+                used
+            }
             Input::Scroll {
                 at,
                 steps,
@@ -1014,21 +1072,20 @@ impl Controls {
                 self.flip(OP_EXTRA_BASE[operator], values, edits);
             } else {
                 self.selected = operator;
-                // Another operator shows its wave too, if a wave is shown.
-                if self.display != Display::Wave {
-                    self.show(Display::Envelope);
-                }
                 let per_pixel = Vec2::new(0.0, -1.0) / RING_WAY;
                 self.slide(Knob::Level.param(operator), per_pixel, at, values);
+                if let Some(drag) = &mut self.drag {
+                    drag.opens_operator = true;
+                }
             }
         } else if let Some(stepper) = stepper_at(at) {
             let number = settled(ALGORITHM, values(ALGORITHM));
             let last = NUM_ALGORITHMS as f64;
             match stepper {
                 Stepper::Name if self.display == Display::Algorithms => {
-                    self.show(Display::Envelope);
+                    self.close_sheet();
                 }
-                Stepper::Name => self.show(Display::Algorithms),
+                Stepper::Name => self.open_sheet(Display::Algorithms),
                 Stepper::Previous => {
                     let previous = if number <= 1.0 { last } else { number - 1.0 };
                     change(edits, ALGORITHM, number, previous);
@@ -1137,7 +1194,7 @@ impl Controls {
             Display::Algorithms => {
                 if let Some(number) = algorithm_at(at, view) {
                     change(edits, ALGORITHM, values(ALGORITHM), number.into());
-                    self.show(Display::Envelope);
+                    self.close_sheet();
                 }
             }
             Display::Wave => {
@@ -1231,14 +1288,15 @@ impl Controls {
             PresetButton::Previous => Some(PresetRequest::Previous),
             PresetButton::Next => Some(PresetRequest::Next),
             PresetButton::Name if self.shows_presets() => {
-                self.show(Display::Envelope);
+                self.close_sheet();
                 None
             }
             PresetButton::Name => {
-                self.show(Display::Presets);
+                self.open_sheet(Display::Presets);
                 Some(self.presets.open_sheet())
             }
             PresetButton::Save => Some(self.presets.open_panel()),
+            PresetButton::Back => Some(PresetRequest::Back),
         };
     }
 
@@ -1286,6 +1344,10 @@ impl Controls {
             return true;
         }
         if self.searches_presets() {
+            if key == Key::Escape && !self.presets.has_search() {
+                self.close_sheet();
+                return true;
+            }
             self.request = self.presets.search_key(&key, modifiers);
             return true;
         }
@@ -1294,6 +1356,10 @@ impl Controls {
             return true;
         }
         let Some(typing) = &mut self.typing else {
+            if key == Key::Escape && self.shows_sheet() {
+                self.close_sheet();
+                return true;
+            }
             return false;
         };
         match key {

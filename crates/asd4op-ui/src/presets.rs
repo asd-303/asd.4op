@@ -12,7 +12,8 @@ use std::mem;
 /// [`Controls::list_presets`](crate::Controls::list_presets),
 /// [`Controls::set_factory_presets`](crate::Controls::set_factory_presets),
 /// [`Controls::set_preset`](crate::Controls::set_preset),
-/// [`Controls::close_presets`](crate::Controls::close_presets),
+/// [`Controls::offer_way_back`](crate::Controls::offer_way_back),
+/// [`Controls::end_preset_search`](crate::Controls::end_preset_search),
 /// [`Controls::close_saving`](crate::Controls::close_saving) and
 /// [`Controls::show_preset_problem`](crate::Controls::show_preset_problem).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,6 +22,10 @@ pub enum PresetRequest {
     List,
     /// The user has picked one on the sheet.
     Load(String),
+    /// The sound of a new asd.4op, picked on the sheet.
+    New,
+    /// The sound as it was before a preset replaced it, with the user's changes.
+    Back,
     /// The one before the current preset, or the last one.
     Previous,
     /// The one after the current preset, or the first one.
@@ -119,6 +124,8 @@ pub struct PresetView {
     pub changed: bool,
     /// There is a place to keep presets, so the strip has the button to save.
     pub can_save: bool,
+    /// The strip has the words that go back to the changes that a preset has replaced.
+    pub way_back: bool,
     /// As it is when nothing is known, unless [`Display::Presets`](crate::Display::Presets) is
     /// shown.
     pub sheet: PresetSheet,
@@ -126,8 +133,19 @@ pub struct PresetView {
     pub saving: Option<SavePanel>,
 }
 
+impl PresetView {
+    /// Whether the sound is that of a new asd.4op. Where nothing can be saved, no one knows.
+    pub fn is_new_sound(&self) -> bool {
+        self.current.is_none() && self.can_save && !self.changed
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PresetSheet {
+    /// The first tile is the sound of a new asd.4op, and those of the names follow. It is so on the
+    /// first page, unless something is searched for: what the user types is the name of a preset,
+    /// so Enter never loads anything else.
+    pub new_sound: bool,
     /// Of those that the search finds, the ones on the page that is shown.
     pub names: Vec<String>,
     /// Those of `names` that are factory sounds and not the user's own.
@@ -202,6 +220,7 @@ pub(crate) struct Presets {
     page: usize,
     saving: Option<Saving>,
     problem: Option<PresetProblem>,
+    way_back: bool,
 }
 
 /// The open panel to save.
@@ -250,6 +269,7 @@ impl Presets {
             current: self.current.clone(),
             changed: self.sound.differs(values, drawn),
             can_save: self.sound != SavedSound::Nowhere,
+            way_back: self.way_back,
             sheet: if open {
                 self.sheet()
             } else {
@@ -260,10 +280,13 @@ impl Presets {
     }
 
     fn sheet(&self) -> PresetSheet {
-        let shown = self.found.iter().skip(self.page * PER_PAGE).take(PER_PAGE);
+        let new_sound = self.page == 0 && self.offers_new_sound();
+        let room = PER_PAGE - usize::from(new_sound);
+        let shown = self.found.iter().skip(self.first_on_page()).take(room);
         let names: Vec<String> = shown.map(|place| self.names[*place].clone()).collect();
         let factory = names.iter().filter(|name| self.is_factory(name));
         PresetSheet {
+            new_sound,
             factory: factory.cloned().collect(),
             names,
             page: self.page,
@@ -288,8 +311,23 @@ impl Presets {
         }
     }
 
+    fn offers_new_sound(&self) -> bool {
+        self.search.is_blank()
+    }
+
+    /// How many tiles come before those of the presets.
+    fn tiles_before(&self) -> usize {
+        usize::from(self.offers_new_sound())
+    }
+
+    /// The place in `found` of the first preset on the page that is shown.
+    fn first_on_page(&self) -> usize {
+        (self.page * PER_PAGE).saturating_sub(self.tiles_before())
+    }
+
     fn pages(&self) -> usize {
-        self.found.len().div_ceil(PER_PAGE).max(1)
+        let tiles = self.tiles_before() + self.found.len();
+        tiles.div_ceil(PER_PAGE).max(1)
     }
 
     fn deletable(&self) -> Option<&String> {
@@ -358,6 +396,10 @@ impl Presets {
         self.turn_to_current();
     }
 
+    pub(crate) fn offer_way_back(&mut self, offered: bool) {
+        self.way_back = offered;
+    }
+
     /// Among those that the search finds.
     fn place_of_current(&self) -> Option<usize> {
         let current = self.current.as_ref()?;
@@ -367,7 +409,7 @@ impl Presets {
 
     fn turn_to_current(&mut self) {
         if let Some(place) = self.place_of_current() {
-            self.page = place / PER_PAGE;
+            self.page = (self.tiles_before() + place) / PER_PAGE;
         }
     }
 
@@ -378,6 +420,15 @@ impl Presets {
     /// Whether the search has the keys while the sheet is shown.
     pub(crate) fn is_searching(&self) -> bool {
         self.search.typing
+    }
+
+    /// Whether there is a text to search for.
+    pub(crate) fn has_search(&self) -> bool {
+        !self.search.is_blank()
+    }
+
+    pub(crate) fn end_search(&mut self) {
+        self.search.typing = false;
     }
 
     pub(crate) fn is_naming(&self) -> bool {
@@ -407,8 +458,9 @@ impl Presets {
         was_searching: bool,
     ) -> Option<PresetRequest> {
         match part {
+            SheetPart::NewSound => return Some(PresetRequest::New),
             SheetPart::Preset(index) => {
-                let place = *self.found.get(self.page * PER_PAGE + index)?;
+                let place = *self.found.get(self.first_on_page() + index)?;
                 return Some(PresetRequest::Load(self.names[place].clone()));
             }
             SheetPart::PreviousPage => {
@@ -447,7 +499,7 @@ impl Presets {
         self.problem = None;
         match key {
             // Without a search there is no first match, only a preset that no one asked for.
-            Key::Enter | Key::Escape if self.search.is_blank() => {
+            Key::Enter if self.search.is_blank() => {
                 self.search = PresetField::default();
             }
             Key::Enter => {

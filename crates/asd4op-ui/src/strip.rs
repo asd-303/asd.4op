@@ -60,6 +60,10 @@ const PREVIOUS_PRESET: Rect = Rect::new(284.0, 14.0, 314.0, 48.0);
 const PRESET_NAME: Rect = Rect::new(314.0, 14.0, 474.0, 48.0);
 const NEXT_PRESET: Rect = Rect::new(474.0, 14.0, 504.0, 48.0);
 const SAVE_LEFT: f64 = 518.0;
+/// Far enough from "save" that no one presses the one for the other.
+const WAY_BACK_LEFT: f64 = 580.0;
+/// The way back to the sound that a preset has replaced.
+const WAY_BACK: &str = "back to my changes";
 const PRESET_BASELINE: f64 = 34.0;
 const PRESET: Style = Style::new(Face::Regular, 14.0);
 
@@ -72,28 +76,42 @@ pub(crate) enum PresetButton {
     Next,
     /// Opens the panel to save.
     Save,
+    /// Goes back to the changes that a preset has replaced.
+    Back,
 }
 
 /// What the strip shows of the presets.
 pub(crate) fn shown_of_presets(view: &View) -> impl PartialEq {
     let presets = &view.presets;
-    (presets.current.clone(), presets.can_save, presets.changed)
+    (
+        presets.current.clone(),
+        presets.can_save,
+        presets.changed,
+        presets.way_back,
+    )
 }
 
-fn save_area(fonts: &Fonts) -> Rect {
-    let right = SAVE_LEFT + fonts.width("save", PRESET);
-    Rect::new(SAVE_LEFT, PRESET_NAME.y0, right, PRESET_NAME.y1)
+/// Where the strip has one of its words, from its left end.
+fn word_area(word: &str, left: f64, fonts: &Fonts) -> Rect {
+    let right = left + fonts.width(word, PRESET);
+    Rect::new(left, PRESET_NAME.y0, right, PRESET_NAME.y1)
 }
 
 pub(crate) fn preset_button_at(at: Point, view: &View, fonts: &Fonts) -> Option<PresetButton> {
+    let is_on = |word, left| {
+        let area = word_area(word, left, fonts).inflate(SECTION_REACH, 0.0);
+        area.contains(at)
+    };
     if PREVIOUS_PRESET.contains(at) {
         Some(PresetButton::Previous)
     } else if PRESET_NAME.contains(at) {
         Some(PresetButton::Name)
     } else if NEXT_PRESET.contains(at) {
         Some(PresetButton::Next)
-    } else if view.presets.can_save && save_area(fonts).inflate(SECTION_REACH, 0.0).contains(at) {
+    } else if view.presets.can_save && is_on("save", SAVE_LEFT) {
         Some(PresetButton::Save)
+    } else if view.presets.way_back && is_on(WAY_BACK, WAY_BACK_LEFT) {
+        Some(PresetButton::Back)
     } else {
         None
     }
@@ -118,7 +136,7 @@ fn draw_preset(canvas: &mut Canvas, view: &View) {
     canvas.text(&name, at, Align::Centre, PRESET, colour);
 
     if view.presets.can_save {
-        let area = save_area(canvas.fonts());
+        let area = word_area("save", SAVE_LEFT, canvas.fonts());
         let colour = match view.presets.saving {
             Some(_) => accent,
             None if view.presets.changed => TEXT,
@@ -130,6 +148,10 @@ fn draw_preset(canvas: &mut Canvas, view: &View) {
             let y = area.y1 - ACCENT_LINE / 2.0;
             canvas.horizontal(area.x0, area.x1, y, ACCENT_LINE, accent);
         }
+    }
+    if view.presets.way_back {
+        let at = (WAY_BACK_LEFT, PRESET_BASELINE);
+        canvas.text(WAY_BACK, at, Align::Left, PRESET, TEXT);
     }
 }
 
@@ -230,6 +252,18 @@ pub(crate) fn draw_sections(canvas: &mut Canvas, view: &View) {
 mod tests {
     use super::*;
     use crate::layout::GRAPH_PANEL;
+
+    #[test]
+    fn the_words_beside_the_preset_stand_apart() {
+        let fonts = Fonts::new();
+        let save = word_area("save", SAVE_LEFT, &fonts);
+        let back = word_area(WAY_BACK, WAY_BACK_LEFT, &fonts);
+        assert!(NEXT_PRESET.x1 <= save.x0 - SECTION_REACH);
+        assert!(save.x1 + 2.0 * SECTION_REACH < back.x0);
+        let maker = Style::new(Face::Maker, 17.0);
+        let maker = RIGHT - fonts.width("ASD.303", maker);
+        assert!(back.x1 + 2.0 * SECTION_REACH < maker);
+    }
 
     #[test]
     fn five_names_fill_the_row_and_can_be_told_apart() {

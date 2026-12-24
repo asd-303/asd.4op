@@ -120,11 +120,12 @@ fn passing_states_are_not_remembered() {
     assert_eq!(host.save(), project);
     assert_same_picture(&open(&params).pixels, &picture_after(&[OPERATOR_B]));
 
-    // The sheet took the place of the main page.
+    // The sheet lies over the main page, which is what it goes back to.
     let mut screen = open(&params);
     screen.click(MAIN);
     screen.click(ALGORITHM_NAME);
-    assert_same_picture(&open(&params).pixels, &picture_after(&[OPERATOR_B]));
+    let main = picture_after(&[OPERATOR_B, MAIN]);
+    assert_same_picture(&open(&params).pixels, &main);
 }
 
 #[test]

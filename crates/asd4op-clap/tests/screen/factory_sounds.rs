@@ -92,6 +92,7 @@ fn a_new_user_finds_and_loads_every_factory_sound() {
         screen.key(Key::Enter);
         assert!(is_of(&host.save(), name), "{name}");
         assert!(params.save() == expected.save(), "{name}");
+        screen.click(NAME);
     }
     assert!(!folder.path().exists(), "nothing is written for the user");
 }

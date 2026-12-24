@@ -27,7 +27,10 @@ pub const FIELD: Point = Point::new(609.0, 103.0);
 pub const SAVE: Point = Point::new(748.0, 103.0);
 /// On the sheet.
 pub const SEARCH: Point = Point::new(778.0, 83.0);
-pub const FIRST: Point = Point::new(365.0, 143.0);
+/// The first that a search finds.
+pub const FIRST_FOUND: Point = Point::new(365.0, 143.0);
+/// The first without a search, after "new sound".
+pub const FIRST: Point = Point::new(528.0, 143.0);
 
 /// B's level.
 pub const LEVEL: usize = OP_BASE[1] + 2;
@@ -113,7 +116,7 @@ pub fn name_in(project: &[u8]) -> Option<String> {
 }
 
 /// Gives every parameter a value that is not its default.
-fn move_everything(params: &Params) {
+pub fn move_everything(params: &Params) {
     for def in PARAMS {
         let values = [0.3, 0.7].map(|part| {
             let value = def.min + (def.max - def.min) * part;
@@ -156,7 +159,8 @@ fn a_sound_saved_under_a_name_is_the_same_in_a_new_project() {
     }
     assert_eq!(name_in(&host.save()).as_deref(), Some("glass bell"));
 
-    // The sheet has closed, and the strip says where the sound came from.
+    // With the sheet closed again, the strip says where the sound came from.
+    screen.click(NAME);
     let mut controls = untouched();
     let saved = PARAMS.iter().map(|d| (d.id, second.get(d.id))).collect();
     let name = Some("glass bell".to_string());
@@ -354,8 +358,9 @@ fn a_preset_is_searched_heard_changed_and_saved_under_a_new_name() {
     assert!(screen.key(Key::Enter));
     assert_eq!(name_in(&host.save()).as_deref(), Some("lead freaky"));
     assert_eq!(params.get(LEVEL), f64::from(0.2f32));
-    assert!(!screen.live.is_typing(), "the list has closed");
+    assert!(!screen.live.is_typing(), "the host can play it");
     assert_eq!(snapshot(&folder), before);
+    screen.click(NAME);
 
     params.edit(LEVEL, 0.75);
     save_as(&mut screen, "lead mine");
@@ -369,7 +374,7 @@ fn a_preset_is_searched_heard_changed_and_saved_under_a_new_name() {
     screen.click(SEARCH);
     screen.key(Key::Text("mine".to_string()));
     params.edit(LEVEL, 0.5);
-    screen.click(FIRST);
+    screen.click(FIRST_FOUND);
     assert_eq!(params.get(LEVEL), 0.75, "it is in the list");
 }
 

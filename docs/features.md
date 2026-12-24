@@ -120,6 +120,9 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   point moves. An operator in the graph only gets selected, since going back would silence some
 - ✅ The screen follows the host's automation and the loaded project, and opens again on the
   operator and page it was left on, its wave included
+- ✅ The sheets of algorithms, presets and targets go back to the page they were opened on, also with
+  Esc, which reaches the host only when there is nothing to close. Dragging an operator's level in
+  the graph stays on the page; a click opens the operator
 - ✅ Presets: save, load and delete sounds by name, step through them with arrows, marked as changed
   when a value or a drawn level is; the project remembers the name. One file for each, in
   `asd.4op/presets` in the user's data folder, so sharing one
@@ -128,10 +131,18 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 - ✅ Factory sounds, built into the plugin and listed among the user's own, whose names are brighter.
   They cannot be saved over or deleted; a preset of the user with the same name takes their
   place. There are 63
+- ✅ The list of presets stays open while sounds are loaded from it, to try one after the other; its
+  name in the top bar or Esc closes it. The first tile, "new sound", is the sound of a new asd.4op
+- ✅ "back to my changes" stands in the top bar after a preset or the new sound has replaced a sound
+  with changes, and brings that back whole: every value, the drawn waves, the preset's name and the
+  mark. It stays while other presets are tried and when the window is closed, until the next edit on
+  the screen. A project that the host loads, also to undo, takes it away; values that the host
+  moves do not
 - ✅ A search on the preset page: each letter leaves the names that have every word typed, in any
-  order and whatever the case, those that start with the text first. Enter loads the first, Esc
-  empties the search. Nothing typed or pressed there saves or deletes; the arrows in the top bar
-  still go through all presets
+  order and whatever the case, those that start with the text first. Enter loads the first and
+  gives the keyboard back, with what was found still there to click on; Esc empties the search, and
+  an empty one closes the list. Nothing typed or pressed there saves or deletes; the arrows in the
+  top bar still go through all presets
 - ✅ "save" in the top bar, on every page, opens a small panel with the name to save under, "replace"
   when a preset has it, and "delete" for the current one. Esc or a click elsewhere closes it and
   changes nothing

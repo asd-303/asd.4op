@@ -316,7 +316,9 @@ mod tests {
                 current: Some(wide.clone()),
                 changed: true,
                 can_save: true,
+                way_back: true,
                 sheet: PresetSheet {
+                    new_sound: names.len() == 1,
                     names,
                     factory: Vec::new(),
                     page: 9,
