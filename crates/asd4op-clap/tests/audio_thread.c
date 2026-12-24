@@ -5,7 +5,8 @@
 // Memory: a program's own `malloc` and the like come before those of the C library, also for the
 // libraries it loads. So the plugin calls the ones below, and they know which thread is playing.
 // System calls: Linux can turn those of one thread into a signal, and lets the thread switch that on
-// and off by writing to a variable.
+// and off by writing to a variable. Taking a lock that is free is no system call, so a lock is only
+// noticed when the audio thread finds it taken. That is likely while sounds are replaced at any time.
 //
 // Usage: audio_thread <asd.4op.clap> <sound>...
 
