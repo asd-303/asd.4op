@@ -10,6 +10,7 @@ mod lfo_steps;
 mod parameter_gaps;
 mod presets;
 mod rig;
+mod screen_keyboard;
 mod selection;
 mod settings;
 #[path = "../support/mod.rs"]

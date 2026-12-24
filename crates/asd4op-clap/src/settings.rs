@@ -1,6 +1,6 @@
-//! What asd.4op remembers for its user rather than for a project: the accent colour and the size
-//! of the window. One small text file in the user's own config folder, with a `name = value`
-//! on each line.
+//! What asd.4op remembers for its user rather than for a project: the accent colour, the size
+//! of the window, and whether the keyboard is shown. One small text file in the user's own config
+//! folder, with a `name = value` on each line.
 //!
 //! The settings are a convenience, so nothing here ever fails. Whatever cannot be read counts
 //! as the default, and what cannot be written is forgotten.
@@ -14,15 +14,21 @@ use std::path::PathBuf;
 /// anything from a half to six.
 const WIDTHS: std::ops::RangeInclusive<u32> = 120..=5760;
 
+/// How the keyboard is set.
+const SHOWN: &str = "shown";
+const HIDDEN: &str = "hidden";
+
 /// Far more than asd.4op writes. A longer file is not one of ours.
 const LONGEST_FILE: u64 = 4096;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub accent: Accent,
-    /// How wide the window is, in pixels of a screen that is not scaled. Its shape is fixed, so
-    /// this is its size.
+    /// How wide the window is, in pixels of a screen that is not scaled. Its shape is fixed, but for
+    /// the keyboard, so this is its size.
     pub width: u32,
+    /// The keyboard along the bottom of the screen is shown.
+    pub keyboard: bool,
 }
 
 impl Default for Settings {
@@ -30,6 +36,7 @@ impl Default for Settings {
         Self {
             accent: Accent::default(),
             width: WIDTH as u32,
+            keyboard: false,
         }
     }
 }
@@ -51,6 +58,7 @@ impl Settings {
                     let width = value.parse().ok().filter(|width| WIDTHS.contains(width));
                     settings.width = width.unwrap_or(settings.width);
                 }
+                "keyboard" => settings.keyboard = value == SHOWN,
                 _ => {}
             }
         }
@@ -58,7 +66,9 @@ impl Settings {
     }
 
     fn to_text(self) -> String {
-        format!("accent = {}\nwidth = {}\n", self.accent.name(), self.width)
+        let keyboard = if self.keyboard { SHOWN } else { HIDDEN };
+        let (accent, width) = (self.accent.name(), self.width);
+        format!("accent = {accent}\nwidth = {width}\nkeyboard = {keyboard}\n")
     }
 }
 
@@ -92,6 +102,10 @@ impl SettingsFile {
 
     pub fn save_accent(&self, accent: Accent) {
         self.change(|settings| settings.accent = accent);
+    }
+
+    pub fn save_keyboard(&self, shown: bool) {
+        self.change(|settings| settings.keyboard = shown);
     }
 
     pub fn save_width(&self, width: u32) {
@@ -154,6 +168,7 @@ mod tests {
     const MINT: Settings = Settings {
         accent: Accent::Mint,
         width: 1200,
+        keyboard: true,
     };
 
     #[test]
@@ -201,6 +216,7 @@ mod tests {
             let expected = Settings {
                 accent,
                 width: 1200,
+                keyboard: false,
             };
             assert_eq!(folder.file().load(), expected);
         }
@@ -212,6 +228,7 @@ mod tests {
         let (one, other) = (folder.file(), folder.file());
         one.save_accent(Accent::Mint);
         other.save_width(1200);
+        other.save_keyboard(true);
         assert_eq!(one.load(), MINT);
         one.save_accent(Accent::Red);
         assert_eq!(other.load().width, 1200);
