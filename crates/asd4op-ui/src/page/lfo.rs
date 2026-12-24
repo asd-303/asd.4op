@@ -4,13 +4,15 @@ use super::lfo_steps::{self, draw_steps, step_bars};
 use crate::canvas::{Align, Canvas};
 use crate::envelope::{PLOT_LEFT, PLOT_RIGHT, number_or_zero};
 use crate::layout::{PANEL_RADIUS, display_panel};
-use crate::page::{Content, ON_SWITCH, Press};
+use crate::page::{Content, ON_SWITCH, Press, target_ink, target_text};
 use crate::switch::{HEADER, HEADER_BASELINE, HEADER_LEFT, draw_switches, lefts, switch_at};
 use crate::text::{Face, Fonts, Style};
 use crate::theme::{Colour, LABEL, LINE, ON_ACCENT, PANEL, TEXT};
 use crate::view::{Knob, View};
+use asd4op_engine::heard::{Heard, Obstacle};
 use asd4op_engine::params::{LFO_ON, LFO_SHAPE, LFO_STEPS_ON, LFO_SYNC, LFO_TARGET};
-use asd4op_engine::{Lfo, LfoRate, LfoShape, Target};
+use asd4op_engine::reach::Mover;
+use asd4op_engine::{Lfo, LfoRate, LfoShape};
 use vello_cpu::kurbo::{BezPath, Point, Rect, Size, Stroke, Vec2};
 
 pub(super) const CONTENT: Content = Content {
@@ -61,12 +63,19 @@ fn is_synced(lfo: &Lfo) -> bool {
     matches!(lfo.rate, LfoRate::Synced { .. })
 }
 
+/// What keeps the LFO from being heard in its target, and whether it is heard at all: it may be off
+/// or have no amount.
+fn effect(view: &View) -> (Option<Obstacle>, bool) {
+    let heard = Heard::of(&view.patch);
+    (heard.obstacle(Mover::Lfo), heard.moves(Mover::Lfo))
+}
+
 fn differs(before: &View, after: &View) -> bool {
     // The rate and the fade-in are only on their knobs.
     let shown = |view: &View| {
         let lfo = view.patch.lfo;
         let wave = (lfo.on, lfo.shape, lfo.amount, lfo.phase);
-        (wave, lfo.target, is_synced(&lfo))
+        (wave, lfo.target, is_synced(&lfo), effect(view))
     };
     shown(before) != shown(after) || lfo_steps::shown_of(before) != lfo_steps::shown_of(after)
 }
@@ -77,9 +86,10 @@ const TITLE: Style = Style::new(Face::Medium, 14.0);
 const ROW_TOP: f64 = 68.0;
 const ROW_HEIGHT: f64 = 24.0;
 
-/// The button with the name of the target, which opens the sheet of targets.
+/// The button with the name of the target, which opens the sheet of targets. It has room for the
+/// reason why nothing is heard of it, so that it stays as wide.
 const TARGET_LABEL: f64 = 346.0;
-const TARGET: Rect = Rect::new(394.0, ROW_TOP, 510.0, ROW_TOP + ROW_HEIGHT);
+const TARGET: Rect = Rect::new(394.0, ROW_TOP, 574.0, ROW_TOP + ROW_HEIGHT);
 
 const TILE: Size = Size::new(32.0, ROW_HEIGHT);
 /// Between the shapes and the switches.
@@ -134,9 +144,12 @@ fn draw(canvas: &mut Canvas, view: &View) {
     canvas.fill(display_panel(view).to_rounded_rect(PANEL_RADIUS), PANEL);
     let lfo = &view.patch.lfo;
     let accent = view.accent.colour();
-    draw_header(canvas, lfo, accent);
+    let (obstacle, moves) = effect(view);
+    draw_header(canvas, lfo, obstacle, accent);
+    // Lime is for what sounds.
+    let colour = if moves { accent } else { LABEL };
     if let Some(bars) = step_bars(view) {
-        draw_steps(canvas, view, &bars);
+        draw_steps(canvas, view, &bars, colour);
         return;
     }
     draw_grid(canvas);
@@ -165,12 +178,11 @@ fn draw(canvas: &mut Canvas, view: &View) {
     below.line_to((PLOT_RIGHT, BASELINE));
     below.line_to((PLOT_LEFT, BASELINE));
     below.close_path();
-    canvas.fill(below, accent.with_alpha(0.13));
-    let moves_something = lfo.on && amount != 0.0 && lfo.target != Target::None;
-    if moves_something {
+    canvas.fill(below, colour.with_alpha(0.13));
+    if moves {
         canvas.glowing_stroke(path, accent, width);
     } else {
-        canvas.stroke(path, accent, width);
+        canvas.stroke(path, colour, width);
     }
 }
 
@@ -226,7 +238,7 @@ fn draw_grid(canvas: &mut Canvas) {
     }
 }
 
-fn draw_header(canvas: &mut Canvas, lfo: &Lfo, accent: Colour) {
+fn draw_header(canvas: &mut Canvas, lfo: &Lfo, obstacle: Option<Obstacle>, accent: Colour) {
     let baseline = HEADER_BASELINE;
     let title = (HEADER_LEFT, baseline);
     canvas.text("lfo", title, Align::Left, TITLE, TEXT);
@@ -234,7 +246,8 @@ fn draw_header(canvas: &mut Canvas, lfo: &Lfo, accent: Colour) {
     canvas.text("target", label, Align::Left, HEADER, LABEL);
     canvas.fill_rect(TARGET, LINE);
     let name = (TARGET.center().x, baseline);
-    canvas.text(lfo.target.name(), name, Align::Centre, HEADER, TEXT);
+    let (text, ink) = (target_text(lfo.target, obstacle), target_ink(obstacle));
+    canvas.text(&text, name, Align::Centre, HEADER, ink);
 
     let chosen = if lfo.steps.on {
         Wave::Steps
@@ -302,15 +315,18 @@ fn icon(wave: Wave, middle: Point) -> BezPath {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use asd4op_engine::Target;
 
     #[test]
     fn the_header_has_room_for_everything() {
         let fonts = Fonts::new();
         assert!(HEADER_LEFT + fonts.width("lfo", TITLE) + 8.0 < TARGET_LABEL);
         assert!(TARGET_LABEL + fonts.width("target", HEADER) + 4.0 < TARGET.x0);
-        for number in 0..Target::COUNT as u8 {
-            let name = Target::from_number(number).name();
-            assert!(fonts.width(name, HEADER) + 16.0 < TARGET.width(), "{name}");
+        for target in Target::working() {
+            for obstacle in Obstacle::ALL {
+                let text = target_text(target, Some(obstacle));
+                assert!(fonts.width(&text, HEADER) + 16.0 < TARGET.width(), "{text}");
+            }
         }
         let (_, first) = wave_tiles(&fonts)[0];
         assert!(TARGET.x1 + 20.0 < first.x0);

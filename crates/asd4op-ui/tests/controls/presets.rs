@@ -308,7 +308,8 @@ fn every_step_on_the_sheet_redraws_what_it_changes() {
     let (display, strip) = (&[Part::Display][..], &[Part::Strip][..]);
     let feedback = |value| move |user: &mut User| user.automate("A Feedback", value);
     let knob = Part::Knob(Knob::Feedback);
-    window.check(feedback(0.5), Some(&[knob, Part::Strip]));
+    // From no feedback at all, the graph gets the loop.
+    window.check(feedback(0.5), Some(&[Part::Graph, knob, Part::Strip]));
     window.check(feedback(0.6), Some(&[knob]));
     let rename = |user: &mut User| user.controls.set_preset(Some("x".into()), SavedSound::Lost);
     window.check(rename, Some(strip));

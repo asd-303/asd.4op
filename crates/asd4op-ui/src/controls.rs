@@ -1,7 +1,7 @@
 //! The screen's controls: what pointer, wheel and keys do.
 
 use crate::envelope::{
-    Corner, EnvelopeKnobs, Owner, Switch, corner_at, loop_at, loop_param, switch_at,
+    Corner, EnvelopeKnobs, Owner, Switch, corner_at, loop_at, loop_param, owner_shown, switch_at,
 };
 use crate::graph::{Stepper, algorithm_at, operator_at, stepper_at};
 use crate::input::{Button, Edit, Input, Key, Modifiers, Redraw, Response};
@@ -21,10 +21,12 @@ use crate::text_field;
 use crate::theme::Accent;
 use crate::value::shown;
 use crate::view::{
-    Display, Knob, PointedBar, Readout, Readouts, Selection, TextField, Typing, View,
+    Copying, Display, Knob, PointedBar, Readout, Readouts, Selection, TextField, Typing, View,
 };
 use crate::wave::{self as wave_page, Press as WavePress, level_text, parse_level};
-use asd4op_engine::params::{self, ALGORITHM, OP_EXTRA_BASE, OP_WAVE_BASE, parse_value, patch};
+use asd4op_engine::params::{
+    self, ALGORITHM, OP_EXTRA_BASE, OP_WAVE_BASE, operator_params, parse_value, patch,
+};
 use asd4op_engine::reach::Mover;
 use asd4op_engine::wave::{self, starting_levels};
 use asd4op_engine::{Levels, NUM_ALGORITHMS, NUM_OPS};
@@ -71,6 +73,7 @@ pub struct Controls {
     drawing_done: bool,
     typing: Option<Typing>,
     drag: Option<Drag>,
+    alt_press: Option<AltPress>,
     turn: Option<Turn>,
     /// The last press, if it can be the first of a double-click.
     pressed: Option<SpotPress>,
@@ -169,6 +172,31 @@ struct Drag {
     begun: Vec<(usize, f64)>,
     /// It is on an operator in the graph, and letting go without a drag opens that.
     opens_operator: bool,
+}
+
+/// A press on an operator with Alt that is held. Let go where it was, it switches the operator on or
+/// off, and on another operator it copies the first one there.
+struct AltPress {
+    operator: usize,
+    from: Point,
+    last: Point,
+    moving: bool,
+}
+
+impl AltPress {
+    fn move_to(&mut self, at: Point) {
+        self.last = at;
+        self.moving |= at.distance(self.from) >= CLICK_REACH;
+    }
+
+    /// The operator on its way, once the press is no click any more.
+    fn copying(&self, view: &View) -> Option<Copying> {
+        self.moving.then(|| Copying {
+            from: self.operator,
+            to: operator_at(self.last, view).filter(|to| *to != self.operator),
+            at: self.last,
+        })
+    }
 }
 
 /// One turn of the wheel over a knob, from its first notch until the wheel rests.
@@ -341,6 +369,7 @@ impl Controls {
             drawing_done: false,
             typing: None,
             drag: None,
+            alt_press: None,
             turn: None,
             pressed: None,
             pointer: None,
@@ -378,8 +407,9 @@ impl Controls {
         self.bar_typing = None;
         self.pressed = None;
         self.bar_pressed = None;
+        // The user pressed before this was shown.
+        self.alt_press = None;
         if let Some(drag) = &mut self.drag {
-            // The user clicked before this was shown.
             drag.opens_operator = false;
         }
     }
@@ -495,6 +525,8 @@ impl Controls {
             drawn: self.drawn,
             bar: None,
             step: None,
+            point: Vec::new(),
+            copying: None,
             pointed: None,
             selected: self.selected,
             display: self.display,
@@ -519,6 +551,12 @@ impl Controls {
         // The host can take a knob off the screen, for example by fixing the frequency.
         let typing = self.typing.clone().filter(|t| view.can_type(t.knob));
         view.readouts.typing = typing;
+        view.copying = (self.alt_press.as_ref()).and_then(|press| press.copying(&view));
+        view.point = self
+            .pointed_corner(&view)
+            .map_or(Vec::new(), |(owner, corner)| {
+                owner.readouts_of(corner, value)
+            });
         view.pointed = self.pointed_knob(&view);
         view
     }
@@ -538,7 +576,7 @@ impl Controls {
 
     /// The knob that the pointer is on or drags something of, if a source is set to it.
     fn pointed_knob(&self, view: &View) -> Option<PointedKnob> {
-        if self.presets.is_saving() || self.draws() {
+        if self.presets.is_saving() || self.draws() || self.alt_press.is_some() {
             return None;
         }
         let (knob, mover, dragged) = match &self.drag {
@@ -567,6 +605,21 @@ impl Controls {
             mover,
             dragged,
         })
+    }
+
+    /// The point of an envelope that the pointer is on or drags.
+    fn pointed_corner(&self, view: &View) -> Option<(Owner, Corner)> {
+        if self.presets.is_saving() || self.draws() || self.alt_press.is_some() {
+            return None;
+        }
+        let shown = owner_shown(view)?;
+        match &self.drag {
+            Some(drag) => match drag.grip {
+                Grip::Corner { corner, owner, .. } => (owner == shown).then_some((owner, corner)),
+                Grip::Slider { .. } | Grip::End { .. } => None,
+            },
+            None => corner_at(self.pointer?, view, shown).map(|corner| (shown, corner)),
+        }
     }
 
     /// The bar that the pointer is on, or whose level is typed, if it plays.
@@ -831,18 +884,26 @@ impl Controls {
                 }
                 self.draw_to(at, &before);
                 self.draw_steps_to(at, &before, values, &mut edits);
-                self.drag.is_some() || self.draws()
+                if let Some(press) = &mut self.alt_press {
+                    press.move_to(at);
+                }
+                self.drag.is_some() || self.draws() || self.alt_press.is_some()
             }
             Input::Release {
                 button: Button::Left,
             } => {
-                let is_click = |drag: &Drag| drag.opens_operator && !drag.moving;
-                let opens = self.drag.as_ref().is_some_and(is_click);
-                let used = self.release(&mut edits);
-                if opens {
-                    self.open_operator();
+                if let Some(press) = self.alt_press.take() {
+                    self.end_alt_press(&press, &before, values, &mut edits);
+                    true
+                } else {
+                    let is_click = |drag: &Drag| drag.opens_operator && !drag.moving;
+                    let opens = self.drag.as_ref().is_some_and(is_click);
+                    let used = self.release(&mut edits);
+                    if opens {
+                        self.open_operator();
+                    }
+                    used
                 }
-                used
             }
             Input::Scroll {
                 at,
@@ -900,6 +961,10 @@ impl Controls {
 
     /// Lets go of what is held. Returns whether something was.
     fn release(&mut self, edits: &mut Vec<Edit>) -> bool {
+        // Where the pointer let go of it is not known, so nothing is copied or switched.
+        if self.alt_press.take().is_some() {
+            return true;
+        }
         if let Some(drawing) = self.drawing.take() {
             self.drawing_done |= drawing.changed;
             return true;
@@ -916,6 +981,50 @@ impl Controls {
             self.pressed = None;
         }
         true
+    }
+
+    /// Lets go of an operator pressed with Alt.
+    fn end_alt_press(
+        &mut self,
+        press: &AltPress,
+        view: &View,
+        values: &dyn Fn(usize) -> f64,
+        edits: &mut Vec<Edit>,
+    ) {
+        match press.copying(view) {
+            None => self.flip(OP_EXTRA_BASE[press.operator], values, edits),
+            Some(Copying {
+                from, to: Some(to), ..
+            }) => self.copy_operator(from, to, values, edits),
+            Some(Copying { to: None, .. }) => {}
+        }
+    }
+
+    /// Gives an operator every setting of another, and its drawn wave.
+    fn copy_operator(
+        &mut self,
+        from: usize,
+        to: usize,
+        values: &dyn Fn(usize) -> f64,
+        edits: &mut Vec<Edit>,
+    ) {
+        let mut changes = Vec::new();
+        for (from, to) in operator_params(from).zip(operator_params(to)) {
+            change(&mut changes, to, values(to), values(from));
+        }
+        // All of them are held at the same time, which makes them one change for the host.
+        let order = |edit: &Edit| match edit {
+            Edit::Begin(_) => 0,
+            Edit::Set(..) => 1,
+            Edit::End(_) => 2,
+        };
+        changes.sort_by_key(order);
+        edits.extend(changes);
+        if self.drawn[to] != self.drawn[from] {
+            self.drawn[to] = self.drawn[from];
+            self.new_drawn = Some((to, self.drawn[to]));
+            self.drawing_done = true;
+        }
     }
 
     fn end_turn(&mut self, edits: &mut Vec<Edit>) {
@@ -938,6 +1047,7 @@ impl Controls {
         if self.typing.is_some()
             || self.drag.is_some()
             || self.step_drawing.is_some()
+            || self.alt_press.is_some()
             || self.presets.is_saving()
         {
             return None;
@@ -1069,7 +1179,12 @@ impl Controls {
             self.slide(param, per_pixel, at, values);
         } else if let Some(operator) = operator_at(at, view) {
             if modifiers.alt {
-                self.flip(OP_EXTRA_BASE[operator], values, edits);
+                self.alt_press = Some(AltPress {
+                    operator,
+                    from: at,
+                    last: at,
+                    moving: false,
+                });
             } else {
                 self.selected = operator;
                 let per_pixel = Vec2::new(0.0, -1.0) / RING_WAY;
@@ -1328,7 +1443,7 @@ impl Controls {
         edits: &mut Vec<Edit>,
     ) -> bool {
         // A parameter that is held must not begin to change a second time.
-        if self.drag.is_some() || self.step_drawing.is_some() {
+        if self.drag.is_some() || self.step_drawing.is_some() || self.alt_press.is_some() {
             return false;
         }
         if key == Key::Escape && self.colours_open {

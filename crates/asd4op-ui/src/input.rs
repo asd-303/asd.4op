@@ -1,5 +1,6 @@
 //! What the caller tells the screen's controls, and what it gets back.
 
+use crate::graph;
 use crate::layout::Part;
 use crate::presets::PresetRequest;
 use crate::range;
@@ -152,7 +153,7 @@ impl Redraw {
         }
 
         let mut parts = Vec::new();
-        if shown_by_graph(before) != shown_by_graph(after) {
+        if graph::shown_of(before) != graph::shown_of(after) {
             parts.push(Part::Graph);
         }
         let knob = |view: &View, knob: Knob| {
@@ -183,15 +184,13 @@ impl Redraw {
     }
 }
 
-fn shown_by_graph(view: &View) -> impl PartialEq {
-    let shown = |op: OpPatch| (op.on, op.level, op.fixed, op.ratio);
-    (view.patch.algorithm, view.patch.ops.map(shown))
-}
-
 /// Whether the large panel looks different, given that it shows the same page.
 fn display_differs(before: &View, after: &View) -> bool {
     if after.targets.is_some() {
         return before.targets != after.targets;
+    }
+    if before.point != after.point {
+        return true;
     }
     let (old, new) = (&before.patch, &after.patch);
     match after.display {

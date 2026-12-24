@@ -1,6 +1,8 @@
 //! What the user does with pointer, wheel and keys, and what comes out of it.
 
+mod copy_operator;
 mod envelope;
+mod envelope_readout;
 mod every_parameter;
 mod factory_presets;
 mod filter;

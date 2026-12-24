@@ -5,8 +5,9 @@ use crate::layout::{GRAPH_PANEL, PANEL_RADIUS};
 use crate::sheet::{Sheet, TILE_TEXT};
 use crate::text::{Face, Style};
 use crate::theme::{BACKGROUND, Colour, KNOB, LABEL, LINE, ON_ACCENT, PANEL, TEXT};
-use crate::view::{Display, View, unit};
+use crate::view::{Copying, Display, View, unit};
 use asd4op_engine::algorithm::algorithm;
+use asd4op_engine::heard::Heard;
 use asd4op_engine::{Algorithm, NUM_ALGORITHMS, NUM_OPS, OpPatch};
 use std::f64::consts::{FRAC_PI_2, TAU};
 use vello_cpu::kurbo::{Arc, BezPath, Circle, Line, Point, Rect, Shape, Size, Vec2};
@@ -108,16 +109,92 @@ pub(crate) fn stepper_at(at: Point) -> Option<Stepper> {
     }
 }
 
+/// The wires' widths, from a modulator that is just heard to one at its full level.
+const THINNEST_WIRE: f64 = 1.5;
+const THICKEST_WIRE: f64 = 6.0;
+
+/// The loop of an operator's feedback: a circle over the edge of its ring, clear of the wires that
+/// come from above and of an operator beside it.
+const LOOP_MIDDLE: Vec2 = Vec2::new(22.0, -20.0);
+const LOOP_RADIUS: f64 = 8.5;
+const LOOP_WIDTH: f64 = 2.5;
+
+/// What the graph says of a sound beside the operators' own settings.
+#[derive(Clone, Debug, PartialEq)]
+struct Flow {
+    /// Every modulator, the operator it modulates, and how wide their wire is if anything is heard
+    /// of it.
+    wires: Vec<(usize, usize, Option<f64>)>,
+    /// Whether each operator has feedback, and whether that is heard.
+    feedback: [Option<bool>; NUM_OPS],
+    /// The operators that are heard by themselves.
+    carriers: [bool; NUM_OPS],
+}
+
+impl Flow {
+    fn of(view: &View) -> Self {
+        let heard = Heard::of(&view.patch);
+        let wire = |(from, to): (usize, usize)| {
+            let level = unit(view.patch.ops[from].level);
+            let width = THINNEST_WIRE + (THICKEST_WIRE - THINNEST_WIRE) * level;
+            (from, to, heard.wire(from, to).then_some(width))
+        };
+        Self {
+            wires: connections(view.algorithm()).map(wire).collect(),
+            feedback: std::array::from_fn(|x| heard.feedback(x)),
+            carriers: std::array::from_fn(|x| heard.carrier(x)),
+        }
+    }
+}
+
+/// Everything that the graph draws, to tell whether it has changed.
+pub(crate) fn shown_of(view: &View) -> impl PartialEq + use<> {
+    let shown = |op: OpPatch| (op.on, op.level, op.fixed, op.ratio);
+    let ops = view.patch.ops.map(shown);
+    (view.patch.algorithm, ops, Flow::of(view), view.copying)
+}
+
+/// The colour of a line of the graph that something is heard of, or nothing.
+fn line_colour(heard: bool) -> Colour {
+    if heard { LABEL } else { LINE }
+}
+
+/// The part of the loop that is outside of the operator's ring.
+fn feedback_loop(centre: Point) -> Arc {
+    let away = LOOP_MIDDLE.hypot();
+    let reach = OPERATOR_RADIUS;
+    let half_hidden =
+        (away * away + LOOP_RADIUS * LOOP_RADIUS - reach * reach) / (2.0 * away * LOOP_RADIUS);
+    let hidden = 2.0 * half_hidden.acos();
+    let inwards = (-LOOP_MIDDLE).atan2();
+    Arc::new(
+        centre + LOOP_MIDDLE,
+        (LOOP_RADIUS, LOOP_RADIUS),
+        inwards + hidden / 2.0,
+        TAU - hidden,
+        0.0,
+    )
+}
+
 pub(crate) fn draw_graph(canvas: &mut Canvas, view: &View) {
     canvas.fill(GRAPH_PANEL.to_rounded_rect(PANEL_RADIUS), PANEL);
     let accent = view.accent.colour();
     let algorithm = view.algorithm();
     let centres = operator_centres(view.patch.algorithm);
+    let mut flow = Flow::of(view);
 
-    for (from, to) in connections(algorithm) {
+    // Those that carry something lie over the others where they meet.
+    flow.wires.sort_by_key(|(.., width)| width.is_some());
+    for (from, to, width) in flow.wires {
         let below = Vec2::new(0.0, OPERATOR_RADIUS);
         let wire = Line::new(centres[from] + below, centres[to] - below);
-        canvas.stroke(wire, LABEL, 1.5);
+        let colour = line_colour(width.is_some());
+        canvas.stroke(wire, colour, width.unwrap_or(THINNEST_WIRE));
+    }
+    for (centre, heard) in centres.iter().zip(flow.feedback) {
+        if let Some(heard) = heard {
+            canvas.stroke(feedback_loop(*centre), line_colour(heard), LOOP_WIDTH);
+        }
     }
     let width = canvas.accent_width();
     let (left, right) = (GRAPH_PANEL.x0 + 20.0, GRAPH_PANEL.x1 - 20.0);
@@ -127,7 +204,7 @@ pub(crate) fn draw_graph(canvas: &mut Canvas, view: &View) {
         if algorithm.carriers & (1 << x) != 0 {
             let top = centre.y + OPERATOR_RADIUS;
             let line = canvas.vertical_line(centre.x, top, OUTPUT_Y, width);
-            let lines = if view.patch.ops[x].on {
+            let lines = if flow.carriers[x] {
                 &mut sounding
             } else {
                 &mut silent
@@ -150,8 +227,31 @@ pub(crate) fn draw_graph(canvas: &mut Canvas, view: &View) {
         let selected = on_operator && x == view.operator();
         draw_operator(canvas, x, centre, &view.patch.ops[x], selected, accent);
     }
+    if let Some(copying) = &view.copying {
+        draw_copying(canvas, copying, &centres);
+    }
     draw_stepper(canvas, view);
 }
+
+/// The operator that is copied, under the pointer, and a ring around the one it would be copied
+/// to.
+fn draw_copying(canvas: &mut Canvas, copying: &Copying, centres: &[Point; NUM_OPS]) {
+    if let Some(to) = copying.to {
+        canvas.stroke(Circle::new(centres[to], RING_RADIUS), TEXT, RING_WIDTH);
+    }
+    // The pointer may be anywhere, but the graph only draws in its panel.
+    let room = GRAPH_PANEL.inset(-COPY_RADIUS);
+    let at = Point::new(
+        copying.at.x.clamp(room.x0, room.x1),
+        copying.at.y.clamp(room.y0, room.y1),
+    );
+    canvas.fill(Circle::new(at, COPY_RADIUS), TEXT);
+    let letter = Style::new(Face::Medium, 14.0);
+    let name = OPERATOR_NAMES[copying.from];
+    canvas.text(name, (at.x, at.y + 5.0), Align::Centre, letter, BACKGROUND);
+}
+
+const COPY_RADIUS: f64 = 12.0;
 
 fn draw_operator(
     canvas: &mut Canvas,
@@ -228,8 +328,17 @@ fn draw_stepper(canvas: &mut Canvas, view: &View) {
     } else {
         TEXT
     };
+    let name = match view.copying {
+        None => format!("algorithm {number}"),
+        Some(Copying { from, to, .. }) => {
+            let from = OPERATOR_NAMES[from];
+            to.map_or(format!("copy {from}"), |to| {
+                format!("copy {from} to {}", OPERATOR_NAMES[to])
+            })
+        }
+    };
     canvas.text(
-        &format!("algorithm {number}"),
+        &name,
         (GRAPH_PANEL.center().x, STEPPER_TOP + 24.0),
         Align::Centre,
         Style::new(Face::Regular, 13.0),
@@ -327,6 +436,36 @@ mod tests {
                     assert!(apart >= 2.0 * OPERATOR_RADIUS, "algorithm {number}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn the_loop_of_the_feedback_touches_nothing_but_its_own_operator() {
+        let reach = LOOP_RADIUS + LOOP_WIDTH / 2.0;
+        for number in 1..=NUM_ALGORITHMS as u8 {
+            let centres = operator_centres(number);
+            for (x, centre) in centres.iter().enumerate() {
+                let middle = *centre + LOOP_MIDDLE;
+                // The choice of colours hangs over the top of the panel.
+                assert!(middle.y - reach > 72.0, "algorithm {number}");
+                for (_, other) in centres.iter().enumerate().filter(|(y, _)| *y != x) {
+                    let apart = middle.distance(*other);
+                    assert!(apart > OPERATOR_RADIUS + reach, "algorithm {number}");
+                }
+                for (from, to) in connections(algorithm(number)) {
+                    let below = Vec2::new(0.0, OPERATOR_RADIUS);
+                    let wire = Line::new(centres[from] + below, centres[to] - below);
+                    let nearest = ParamCurveNearest::nearest(&wire, middle, 0.1);
+                    let distance = nearest.distance_sq.sqrt();
+                    assert!(distance > reach + THICKEST_WIRE / 2.0, "algorithm {number}");
+                }
+            }
+        }
+        // Its ends are on the edge of the ring.
+        let ends = feedback_loop(Point::ORIGIN);
+        for angle in [ends.start_angle, ends.start_angle + ends.sweep_angle] {
+            let end = ends.center + Vec2::from_angle(angle) * LOOP_RADIUS;
+            assert!((end.to_vec2().hypot() - OPERATOR_RADIUS).abs() < 1e-9);
         }
     }
 

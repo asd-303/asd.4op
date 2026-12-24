@@ -209,6 +209,8 @@ mod tests {
             drawn: [[1.0; MAX_PARTIALS]; NUM_OPS],
             bar: None,
             step: None,
+            point: Vec::new(),
+            copying: None,
             pointed: None,
             selected: 1,
             display,

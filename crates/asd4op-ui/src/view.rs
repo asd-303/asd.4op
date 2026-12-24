@@ -11,6 +11,7 @@ use asd4op_engine::params::{
 };
 use asd4op_engine::{Algorithm, Levels, NUM_OPS, Patch, Shape, Target};
 use std::ops::{Index, IndexMut};
+use vello_cpu::kurbo::Point;
 
 /// Everything the screen needs to know to draw itself.
 #[derive(Clone, Debug, PartialEq)]
@@ -22,6 +23,10 @@ pub struct View {
     pub bar: Option<PointedBar>,
     /// The step of the LFO whose bar the pointer is on or draws, from 0.
     pub step: Option<usize>,
+    /// What the point of an envelope that the pointer is on or drags is set to: names and values.
+    pub point: Vec<(&'static str, String)>,
+    /// The operator that is dragged onto another, to copy it.
+    pub copying: Option<Copying>,
     /// The knob the pointer is on, if a source moves it.
     pub pointed: Option<PointedKnob>,
     /// The operator whose envelope, switches and knobs are shown, 0..[`NUM_OPS`].
@@ -145,6 +150,16 @@ pub struct PointedBar {
     pub value: String,
     /// The level being typed in its place.
     pub typing: Option<TextField>,
+}
+
+/// An operator on its way to another one, which will take its settings.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Copying {
+    pub from: usize,
+    /// The one the pointer is on.
+    pub to: Option<usize>,
+    /// Where the pointer is.
+    pub at: Point,
 }
 
 /// A text that is being typed.

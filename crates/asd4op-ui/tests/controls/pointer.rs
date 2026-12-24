@@ -189,7 +189,9 @@ fn alt_click_switches_an_operator_on_and_off() {
     for on in [0.0, 1.0] {
         user.edits.clear();
         user.press_with(OPERATORS[3], ALT);
-        user.move_with(OPERATORS[3] - Vec2::new(0.0, 80.0), ALT);
+        // No hand is perfectly still. Further away it is no click, see `copy_operator.rs`.
+        user.move_with(OPERATORS[3] - Vec2::new(1.0, 2.0), ALT);
+        assert_eq!(user.edits, [], "not before it is let go");
         user.release();
         assert_eq!(changed(&user.edits), ["D On"]);
         assert_one_change(&user.edits, "D On");

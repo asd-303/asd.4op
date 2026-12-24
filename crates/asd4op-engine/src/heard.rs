@@ -28,6 +28,17 @@ pub enum Obstacle {
 }
 
 impl Obstacle {
+    pub const ALL: [Obstacle; 8] = [
+        Obstacle::Off,
+        Obstacle::Unheard,
+        Obstacle::AtLimit,
+        Obstacle::TooLittle,
+        Obstacle::OneVoice,
+        Obstacle::Fixed,
+        Obstacle::Synced,
+        Obstacle::Noise,
+    ];
+
     /// As the screen says it after the target's name.
     pub fn name(self) -> &'static str {
         match self {

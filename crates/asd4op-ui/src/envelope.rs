@@ -9,17 +9,19 @@ use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::operator_tabs;
 use crate::page::Slider;
 use crate::switch::{
-    self, HEADER, HEADER_LEFT, draw_row, draw_switches, lefts_from, row_end, switch_in_row,
+    self, HEADER, HEADER_BASELINE, HEADER_LEFT, draw_row, draw_switches, lefts_from, row_end,
+    switch_in_row,
 };
 use crate::text::{Face, Fonts, Style};
 use crate::theme::{LABEL, LINE, PANEL, TEXT};
-use crate::view::{Knob, View, unit};
+use crate::value::shown;
+use crate::view::{Display, Knob, View, unit};
 use asd4op_engine::env::{EnvParams, EnvShape, Looping};
 use asd4op_engine::params::{
     ENV_BASE, FILTER_ATTACK, FILTER_DECAY, FILTER_ENV, FILTER_RELEASE, FILTER_SUSTAIN, OP_BASE,
     PITCH_AMOUNT, PITCH_ATTACK, PITCH_ATTACK_CURVE, PITCH_DECAY, PITCH_DECAY_CURVE, PITCH_END,
     PITCH_INITIAL, PITCH_LOOP, PITCH_LOOP_BEATS, PITCH_LOOP_STEP, PITCH_RELEASE,
-    PITCH_RELEASE_CURVE, PITCH_SUSTAIN, ms_to_time, time_to_ms,
+    PITCH_RELEASE_CURVE, PITCH_SUSTAIN, ms_to_time, param, time_to_ms,
 };
 use asd4op_engine::{NUM_OPS, OpPatch};
 use vello_cpu::kurbo::{BezPath, Circle, Point, Rect, Vec2};
@@ -160,6 +162,35 @@ impl Owner {
             Corner::DecayCurve => vec![decay_curve],
             Corner::ReleaseCurve => vec![release_curve],
         }
+    }
+
+    /// What the values of [`Self::params_of`] a corner are called, in the same order.
+    fn names_of(self, corner: Corner) -> &'static [&'static str] {
+        match corner {
+            Corner::Initial => &["initial"],
+            // As its knob on the pitch page is.
+            Corner::Peak if self == Owner::Pitch => &["attack", "amount"],
+            Corner::Peak => &["attack", "peak"],
+            Corner::Sustain => &["decay", "sustain"],
+            Corner::NoteOff => &["sustain"],
+            Corner::End => &["release", "end"],
+            Corner::AttackCurve => &["attack curve"],
+            Corner::DecayCurve => &["decay curve"],
+            Corner::ReleaseCurve => &["release curve"],
+        }
+    }
+
+    /// What one of its corners is set to, with the level first. `value` gives a parameter's value by
+    /// its id.
+    pub(crate) fn readouts_of(
+        self,
+        corner: Corner,
+        value: impl Fn(usize) -> f64,
+    ) -> Vec<(&'static str, String)> {
+        let params = self.params_of(corner).into_iter();
+        let named = self.names_of(corner).iter().copied().zip(params);
+        let text = |id| shown(param(id).shown_as, value(id));
+        named.map(|(name, id)| (name, text(id))).rev().collect()
     }
 
     /// The parameters of its loop: the way, the beats and the step of the song.
@@ -529,6 +560,60 @@ impl EnvelopeKnobs {
     }
 }
 
+/// The envelope whose corners the user can change now.
+pub(crate) fn owner_shown(view: &View) -> Option<Owner> {
+    match (view.targets, view.display) {
+        (None, Display::Envelope) => Some(Owner::Operator(view.operator())),
+        (None, Display::Page(page)) => (page.content().envelope)(view),
+        _ => None,
+    }
+}
+
+/// Between what stands in the header on its left and the readout of a point.
+const READOUT_GAP: f64 = 28.0;
+/// Between a value's name and the value, and from there to the next name.
+const READOUT_SPACES: [f64; 2] = [6.0, 16.0];
+/// The filter's header is full of switches, so there the two values stand below each other.
+const NARROW_READOUT: Style = Style::new(Face::Regular, 12.0);
+const NARROW_READOUT_GAP: f64 = 16.0;
+const NARROW_BASELINES: [f64; 2] = [78.0, 93.0];
+
+/// Where the readout of a point begins, after the title.
+fn readout_left(fonts: &Fonts, owner: Owner) -> f64 {
+    let after = |title: &str| HEADER_LEFT + fonts.width(title, TITLE);
+    match owner {
+        Owner::Operator(_) => operator_tabs::right_end(fonts) + READOUT_GAP,
+        Owner::Pitch => after("pitch") + READOUT_GAP,
+        Owner::Filter => after("filter") + NARROW_READOUT_GAP,
+    }
+}
+
+const TITLE: Style = Style::new(Face::Medium, 14.0);
+
+/// The values of the point that the pointer is on, in the header.
+fn draw_readout(canvas: &mut Canvas, view: &View, owner: Owner) {
+    let left = readout_left(canvas.fonts(), owner);
+    let narrow = owner == Owner::Filter;
+    let style = if narrow { NARROW_READOUT } else { HEADER };
+    let [to_value, to_next] = READOUT_SPACES;
+    let mut x = left;
+    for (line, (name, value)) in view.point.iter().enumerate() {
+        let baseline = match (narrow, view.point.len()) {
+            (true, 2) => {
+                x = left;
+                NARROW_BASELINES[line]
+            }
+            // On the line of the title, which the tabs have a pixel higher.
+            _ if matches!(owner, Owner::Operator(_)) => HEADER_BASELINE - 1.0,
+            _ => HEADER_BASELINE,
+        };
+        canvas.text(name, (x, baseline), Align::Left, style, LABEL);
+        x += canvas.fonts().width(name, style) + to_value;
+        canvas.text(value, (x, baseline), Align::Left, style, TEXT);
+        x += canvas.fonts().width(value, style) + to_next;
+    }
+}
+
 /// Draws an envelope's panel: the plot of its line and corners, behind it those of the other
 /// operators that are on, and the row of its loop. `sounds` gives the line its glow.
 pub(crate) fn draw_envelope(canvas: &mut Canvas, view: &View, owner: Owner, sounds: bool) {
@@ -562,6 +647,7 @@ pub(crate) fn draw_envelope(canvas: &mut Canvas, view: &View, owner: Owner, soun
         canvas.fill(circle, PANEL);
         canvas.stroke(circle, if bends { LABEL } else { TEXT }, 2.0);
     }
+    draw_readout(canvas, view, owner);
     draw_loop_row(canvas, view, owner);
 }
 
