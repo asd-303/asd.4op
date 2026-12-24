@@ -4,7 +4,7 @@ use crate::rig::*;
 use asd4op_clap::settings::SettingsFile;
 use asd4op_clap::system_opener::SystemOpener;
 use asd4op_ui::{Controls, DOWNLOADS, Point};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -14,14 +14,19 @@ const LINK: Point = Point::new(210.0, 84.0);
 /// What was to be opened, in order.
 type Opened = Arc<Mutex<Vec<String>>>;
 
-/// Runs this program instead, without anything to open.
-fn running(program: &'static str) -> (SystemOpener, Opened) {
+/// Runs cargo with this argument instead, as a program that every system with the tests has.
+fn running(argument: &'static str) -> (SystemOpener, Opened) {
     let opened = Opened::default();
     let list = Arc::clone(&opened);
     let opener = SystemOpener::with(move |what| {
         let what = what.to_str().unwrap().to_string();
         list.lock().unwrap().push(what);
-        Command::new(program)
+        let mut command = Command::new(env!("CARGO"));
+        command
+            .arg(argument)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        command
     });
     (opener, opened)
 }
@@ -66,7 +71,7 @@ fn picture_with_address() -> Vec<u32> {
 
 #[test]
 fn nothing_is_opened_without_a_click() {
-    let (opener, opened) = running("does-not-matter");
+    let (opener, opened) = running("--version");
     let mut screen = screen_with(opener);
     for place in [OPERATOR_A, OPERATOR_B, ALGORITHM_NAME, LOGO, AMBER, LOGO] {
         screen.click(place);
@@ -76,20 +81,18 @@ fn nothing_is_opened_without_a_click() {
     assert!(opened.lock().unwrap().is_empty());
 }
 
-#[cfg(unix)]
 #[test]
 fn a_click_opens_the_downloads_and_nothing_else() {
-    let (opener, opened) = running("true");
+    let (opener, opened) = running("--version");
     let mut screen = screen_with(opener);
     screen.click(LINK);
     assert!(!changes_within(&mut screen, Duration::from_millis(300)));
     assert_eq!(*opened.lock().unwrap(), [DOWNLOADS]);
 }
 
-#[cfg(unix)]
 #[test]
 fn the_address_is_shown_when_the_browser_cannot_be_opened() {
-    let (opener, opened) = running("false");
+    let (opener, opened) = running("--no-such-option");
     let mut screen = screen_with(opener);
     screen.click(LINK);
     assert!(changes_within(&mut screen, Duration::from_secs(10)));
@@ -99,7 +102,10 @@ fn the_address_is_shown_when_the_browser_cannot_be_opened() {
 
 #[test]
 fn the_address_is_shown_when_no_program_can_be_started() {
-    for opener in [running("/nowhere/at-all").0, SystemOpener::none()] {
+    for opener in [
+        SystemOpener::with(|_| Command::new("/nowhere/at-all")),
+        SystemOpener::none(),
+    ] {
         let mut screen = screen_with(opener);
         screen.click(LINK);
         assert!(screen.update());
