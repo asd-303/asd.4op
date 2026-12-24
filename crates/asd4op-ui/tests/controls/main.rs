@@ -12,6 +12,7 @@ mod keyboard;
 mod lfo;
 mod lfo_steps;
 mod matrix;
+mod newer_versions;
 mod page_kept;
 mod pages;
 mod playing;

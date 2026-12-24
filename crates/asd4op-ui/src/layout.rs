@@ -2,6 +2,7 @@
 //! them, whatever the scale.
 
 use crate::save_panel;
+use crate::version_line;
 use crate::view::{Knob, View};
 use vello_cpu::kurbo::{Point, Rect, Size};
 
@@ -37,8 +38,8 @@ pub enum Part {
     Knob(Knob),
     /// The panel under "save" in the strip, over the top of the large panel.
     SavePanel,
-    /// The strip along the top: the logo or the choice of colours, the preset, and the maker's
-    /// name.
+    /// The strip along the top: the logo, or the choice of colours over the version; the preset; and
+    /// the maker's name.
     Strip,
 }
 
@@ -73,8 +74,8 @@ pub fn area(part: Part, view: &View) -> Option<Rect> {
         }
         Part::SavePanel if view.presets.saving.is_some() => save_panel::AREA,
         Part::SavePanel => return None,
-        // The second row of colours reaches over the top of the graph's panel.
-        Part::Strip if view.colours_open => Rect::new(LEFT, 10.0, RIGHT, 72.0),
+        // The second row of colours and the version reach over the top of the graph's panel.
+        Part::Strip if view.colours_open => Rect::new(LEFT, 10.0, RIGHT, version_line::AREA.y1),
         Part::Strip => Rect::new(LEFT, 10.0, RIGHT, 48.0),
     })
 }

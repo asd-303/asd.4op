@@ -217,6 +217,8 @@ mod tests {
             display,
             targets: None,
             colours_open,
+            version: "10.20.30",
+            shows_address: colours_open,
             accent: Accent::default(),
             readouts: Readouts::default(),
             presets: PresetView::default(),

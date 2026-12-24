@@ -152,6 +152,10 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   changes nothing
 - ✅ Ten accent colours, behind the logo. Colour and window size are remembered for all of
   asd.4op, outside the project
+- 🟡 The version stands under those colours, with a link to the downloads on asd303.dev beside it, which a
+  click opens in the browser. If no browser can be opened, the address stands there to type; on Windows
+  only if the system's program for it does not start. asd.4op itself never uses the network and does not
+  update itself. Not yet tried by hand on any system
 - ✅ The graph of the operators shows what the sound does now: a wire is as wide as its modulator is
   strong, and dark while nothing is heard of it, because an operator is off, at level 0 or leads
   nowhere. An operator with feedback has a small loop. The way to the output is lime only for an

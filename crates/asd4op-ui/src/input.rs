@@ -108,6 +108,10 @@ pub struct Response {
     /// A change of drawn levels is over: a drag let go, a click, a typed level or a shape to
     /// start from. It is one step of the sound, for the host to undo.
     pub drawing_done: bool,
+    /// Asks for the page [`DOWNLOADS`](crate::DOWNLOADS) in the browser of the user, who clicked its
+    /// link. If that fails, [`Controls::show_downloads_address`](crate::Controls::show_downloads_address)
+    /// says so.
+    pub opens_downloads: bool,
     pub redraw: Redraw,
     /// The screen had a use for the input. If not, the host may have one.
     pub used: bool,
@@ -177,7 +181,8 @@ impl Redraw {
         if before.presets.saving != after.presets.saving {
             parts.push(Part::SavePanel);
         }
-        if strip::shown_of_presets(before) != strip::shown_of_presets(after) {
+        let new_address = before.shows_address != after.shows_address;
+        if new_address || strip::shown_of_presets(before) != strip::shown_of_presets(after) {
             parts.push(Part::Strip);
         }
         Redraw::Parts(parts)

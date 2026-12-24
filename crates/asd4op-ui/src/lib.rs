@@ -31,6 +31,7 @@ mod text;
 mod text_field;
 mod theme;
 mod value;
+mod version_line;
 mod view;
 mod wave;
 
@@ -46,6 +47,7 @@ pub use range::PointedKnob;
 pub use screen::{PixelArea, Screen};
 pub use theme::Accent;
 pub use vello_cpu::kurbo::{Point, Rect, Vec2};
+pub use version_line::DOWNLOADS;
 pub use view::{
     Copying, Display, Knob, PointedBar, Readout, Readouts, Selection, TextField, Typing, View,
 };

@@ -20,6 +20,7 @@ mod project_parts;
 mod replacements;
 mod selection;
 pub mod settings;
+pub mod system_opener;
 mod transport;
 mod user_files;
 mod window;
@@ -48,6 +49,7 @@ use std::ffi::CStr;
 use std::fmt::Write as _;
 use std::io::{Read, Write as _};
 use std::sync::Arc;
+use system_opener::SystemOpener;
 use transport::transport;
 
 pub struct Synth;
@@ -102,6 +104,7 @@ pub struct SynthShared {
     params: Arc<Params>,
     settings: SettingsFile,
     presets: PresetLibrary,
+    opener: SystemOpener,
 }
 
 impl SynthShared {
@@ -112,7 +115,13 @@ impl SynthShared {
             params: Arc::new(params),
             settings,
             presets: presets.into(),
+            opener: SystemOpener::none(),
         }
+    }
+
+    /// With a way to open the page of the downloads.
+    pub fn opening_with(self, opener: SystemOpener) -> Self {
+        Self { opener, ..self }
     }
 
     /// The parameters, for the screen to read and edit from the thread its window runs on.
