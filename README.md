@@ -99,6 +99,25 @@ and no nih-plug.
 | `crates/asd4op-vst3`, `crates/asd4op-au` | the same plugin as VST3 and AU |
 | `crates/asd4op-lab` | tools for developers: render a sound to a file and measure it |
 
+### Why no JUCE, nih-plug or nice-plug?
+
+- **[JUCE](https://github.com/juce-framework/JUCE)** is C++. We wanted Rust from the sound to the screen.
+- **[nih-plug](https://github.com/robbert-vdh/nih-plug)** is Rust, but it is in maintenance mode. It
+  makes CLAP and VST3, and we also need AU.
+- **[nice-plug](https://codeberg.org/RustAudio/nice-plug)** carries nih-plug on, but it was looking for
+  a new maintainer in December 2026. It makes CLAP and VST3 too.
+
+So we build on smaller parts, clack and clap-wrapper, and write the rest ourselves.
+
+### Where this is going
+
+We want to turn that rest into one open Rust engine for any kind of plugin: synths, audio effects and
+MIDI effects, under the same GPL licence. We build asd.4op as the first consumer of that engine.
+
+Today the code is still tied to asd.4op, so there is nothing separate to use yet.
+
+The story behind asd.4op is on the blog: [And now for something completely different](https://discoinferno.dev/p/and-now-for-something-completely).
+
 ## Build it yourself
 
 You need [Rust](https://rustup.rs), and a C++ compiler for VST3 and AU.
