@@ -112,8 +112,7 @@ So we build on smaller parts, clack and clap-wrapper, and write the rest ourselv
 ### Where this is going
 
 We want to turn that rest into one open Rust engine for any kind of plugin: synths, audio effects and
-MIDI effects, under the same GPL licence. And we eat our own dog food: asd.4op is the first plugin on
-it, and our next plugins will use it too. What goes into the engine has to work in a real plugin first.
+MIDI effects, under the same GPL licence. We build asd.4op as the first consumer of that engine.
 
 Today the code is still tied to asd.4op, so there is nothing separate to use yet.
 
