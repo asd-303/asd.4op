@@ -241,7 +241,7 @@ impl Older {
 
 /// What a voice needs beside the rest of it for operators that others restart.
 #[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Sync {
+pub(crate) struct HardSync {
     /// Whether the voice can do so, from when it first had to.
     pub(crate) is_on: bool,
     /// Those of the voice. While it goes over from one to another it may differ from the sound.
@@ -257,7 +257,7 @@ pub(crate) struct Sync {
     pub(crate) edge: BandEdge,
 }
 
-impl Sync {
+impl HardSync {
     /// Whether one of these is a leader that the voice does not have yet.
     pub(crate) fn lacks(&self, leaders: &[Option<usize>; NUM_OPS]) -> bool {
         let mut pairs = leaders.iter().zip(&self.leaders);

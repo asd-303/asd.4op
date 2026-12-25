@@ -568,3 +568,24 @@ pub(crate) fn unit(value: f32) -> f64 {
         f64::from(value.clamp(0.0, 1.0))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::controls::Controls;
+    use asd4op_engine::OP_B;
+
+    #[test]
+    fn the_sync_knob_is_grey_while_nothing_restarts_the_wave() {
+        let new = |id: usize| params::param(id).in_new_sound();
+        let mut view = Controls::new(Accent::Acid).view(&new);
+        assert!(view.is_heard(Knob::Sync), "turning it up is heard");
+        view.patch.ops[0].sync = Some(OP_B);
+        assert!(view.is_heard(Knob::Sync));
+        view.patch.ops[OP_B].on = false;
+        assert!(!view.is_heard(Knob::Sync));
+        view.patch.ops[OP_B].on = true;
+        view.patch.ops[0].wave.shape = Shape::Noise;
+        assert!(!view.is_heard(Knob::Sync));
+    }
+}

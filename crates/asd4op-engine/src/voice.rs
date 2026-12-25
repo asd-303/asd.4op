@@ -13,7 +13,7 @@ use crate::pitch_envelope::PitchLevel;
 use crate::rules::Rules;
 use crate::sine::sine_of_copy;
 use crate::song::Song;
-use crate::sync::{Cycles, Sync};
+use crate::sync::{Cycles, HardSync};
 use crate::unison::{self, MAX_UNISON, Places};
 use crate::wave::{self, Bank, Shape};
 use crate::{
@@ -386,7 +386,7 @@ pub(crate) struct Voice {
     /// Whether the note has begun, and its tables stand somewhere.
     has_tables: bool,
     twice: Twice,
-    sync: Sync,
+    sync: HardSync,
     /// Fading in, because it takes the place of what it was itself until now.
     rise: Option<Fade>,
 }
@@ -1410,7 +1410,7 @@ fn operate<const N: usize, const SYNC: bool>(
     g: &Routing,
     now: &Settings,
     play: &mut Play,
-    sync: &mut Sync,
+    sync: &mut HardSync,
 ) -> ([[f32; N]; NUM_OPS], [[f32; N]; NUM_OPS]) {
     let mut op_out = [[0.0f32; N]; NUM_OPS];
     let mut modulation = [[0.0f32; N]; NUM_OPS];
