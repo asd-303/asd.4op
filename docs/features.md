@@ -43,6 +43,21 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   down and the partials keep their levels. Partials without room even there are left out, and come
   back softly as the modulation fades. A saw, a square or noise as the modulator, or strong feedback,
   throws the phase from one sample to the next, and that still folds
+- ✅ Hard sync: "sync", beside the phase, names the operator that starts this one's wave again in each of
+  its own cycles, at the start phase. The sound then has that operator's pitch, and this one's ratio
+  shapes it. As in the algorithms only a later letter can lead (B, C or D for A), so D has no such knob.
+  - It leads at any level, so it can be silent, but not when it is switched off. Its cycle is that of its
+    pitch, with all that moves that, but not of FM, feedback or its own sync. Noise is not restarted
+  - Each restart is at its exact moment between two samples, with every wave, with FM, and for each copy of
+    unison by the same copy of the leader. What folds back is at least 80 dB below the loudest partial of
+    a saw and 95 dB of a sine, also while the ratio moves (measured on two notes, C sharp 4 and C 6, at
+    44.1 and 48 kHz). With FM of a saw by a sine too it is as clean as without sync
+  - Turned on or to another leader under a note, the note goes over to it in 5 ms; turned off, it goes on
+    from where it is
+  - Notes with it are played at twice the rate: they cost two to three times as much, and up to five times
+    with eight copies. Without it nothing costs more. Above 0.47 of the sample rate, 20.7 kHz at 44.1 kHz,
+    they get quieter
+  - What is drawn beside the knob is the wave without it; the main page draws the sound with it
 
 ## Envelopes
 - ✅ One envelope per operator and one for the filter, drawn with a point for each level and time

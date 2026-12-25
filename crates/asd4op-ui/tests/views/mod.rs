@@ -3,8 +3,8 @@
 
 use asd4op_engine::env::{EnvParams, EnvShape, Looping};
 use asd4op_engine::params::{
-    ENV_BASE, FILTER_ENV, LFO_AMOUNT, LFO_TARGET, LFO_TARGET_2, OP_BASE, PITCH_LOOP_STEP,
-    matrix_amount, matrix_target, param, time_to_ms,
+    ENV_BASE, FILTER_ENV, LFO_AMOUNT, LFO_TARGET, LFO_TARGET_2, OP_BASE, OP_SYNC, OP_WAVE_BASE,
+    PITCH_LOOP_STEP, matrix_amount, matrix_target, param, time_to_ms,
 };
 use asd4op_engine::reach::Mover;
 use asd4op_engine::wave::{sine_levels, starting_levels};
@@ -53,6 +53,7 @@ pub fn envelope() -> View {
         (Knob::LevelByKey, 0.5, "0 %"),
         (Knob::Feedback, 0.2, "20 %"),
         (Knob::Phase, 0.0, "0°"),
+        (Knob::Sync, 0.0, "off"),
         (Knob::VOLUME, 0.72, "−13.4 dB"),
         (Knob::VOLUME_BY_VELOCITY, 1.0, "100 %"),
         (Knob::GLIDE, 0.0, "0.0 ms"),
@@ -910,6 +911,17 @@ fn on_page(page: Page) -> Selection {
     }
 }
 
+/// A is a saw that C starts again.
+pub fn synced() -> View {
+    let selection = Selection {
+        wave: true,
+        ..Selection::default()
+    };
+    let values = [(OP_WAVE_BASE[OP_A], 1.0), (OP_SYNC[OP_A], 3.0)];
+    let (controls, value) = changed(selection, &values);
+    controls.view(&value)
+}
+
 /// C and D are at level 0, so nothing passes their wires.
 pub fn new_sound() -> View {
     let (controls, value) = changed(Selection::default(), &[]);
@@ -998,10 +1010,11 @@ pub fn copying() -> View {
     view
 }
 
-pub fn all() -> [(&'static str, View); 55] {
+pub fn all() -> [(&'static str, View); 56] {
     [
         ("envelope", envelope()),
         ("wave", wave()),
+        ("synced", synced()),
         ("drawn", drawn()),
         ("drawn-typed", drawn_typed()),
         ("sine-off", sine_off()),

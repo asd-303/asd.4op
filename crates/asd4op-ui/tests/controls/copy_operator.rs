@@ -2,7 +2,7 @@
 
 use crate::user::*;
 use crate::wave::WAVE_TAB;
-use asd4op_engine::params::{PARAMS, operator_params};
+use asd4op_engine::params::{PARAMS, choices, operator_params};
 use asd4op_engine::wave::starting_levels;
 use asd4op_engine::{Levels, NUM_OPS, Shape};
 use asd4op_ui::{Edit, Input, Key, Knob, Point, Vec2};
@@ -35,6 +35,17 @@ fn settings(user: &User, x: usize) -> Vec<f64> {
     names.map(|name| user.value(name)).collect()
 }
 
+/// The settings that a copy of one operator has as another one: all of them, but for a leader that
+/// cannot restart that one, which leaves it off.
+fn copied(user: &User, from: usize, to: usize) -> Vec<f64> {
+    let own = settings(user, from).into_iter().zip(operator_params(to));
+    own.map(|(value, id)| match choices(id) {
+        Some(choices) if !choices.contains(&value) => 0.0,
+        _ => value,
+    })
+    .collect()
+}
+
 fn alt_drag(user: &mut User, from: Point, to: Point) {
     user.wait(5000);
     user.press_with(from, ALT);
@@ -56,7 +67,7 @@ fn a_copied_operator_has_every_value_and_the_wave_of_the_first() {
             assert!(response.used);
             for (x, before) in before.iter().enumerate() {
                 let expected = if x == to {
-                    &settings(&user, from)
+                    &copied(&user, from, to)
                 } else {
                     before
                 };
@@ -139,7 +150,7 @@ fn a_press_with_alt_stays_on_the_page() {
         // A sheet stays open too: the key is no use for it now.
         user.key(Key::Escape);
         user.release();
-        assert_eq!(settings(&user, 2), settings(&user, 1));
+        assert_eq!(settings(&user, 2), copied(&user, 1, 2));
         user.press_with(OPERATORS[3], ALT);
         user.release();
         assert_eq!(user.view().display, display, "{place:?}");

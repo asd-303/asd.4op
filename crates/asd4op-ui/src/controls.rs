@@ -257,9 +257,7 @@ impl Grip {
                 start,
                 per_pixel,
             } => {
-                let def = params::param(param);
-                let value = start + travel.dot(per_pixel) * (def.max - def.min);
-                vec![(param, start, value)]
+                vec![(param, start, turned(param, start, travel.dot(per_pixel)))]
             }
             Grip::Corner {
                 corner,
@@ -339,15 +337,55 @@ fn set_held(
     }
 }
 
-/// The nearest value the parameter can have.
+/// The nearest value the parameter can have, or its first choice for one that does nothing.
 fn settled(param: usize, value: f64) -> f64 {
     let def = params::param(param);
     let value = def.sanitize(value);
-    if def.kind.is_stepped() {
+    let value = if def.kind.is_stepped() {
         value.round()
     } else {
         value
+    };
+    params::choices(param).map_or(value, |choices| choices[place_in(choices, value)])
+}
+
+/// Which of the choices a value is. One that does nothing counts as the first, which is off.
+fn place_in(choices: &[f64], value: f64) -> usize {
+    let same = |choice: &f64| *choice == value.round();
+    choices.iter().position(same).unwrap_or(0)
+}
+
+/// Where a value is on the way of its knob, 0..=1. Choices are as far from each other as there is
+/// room for.
+fn position(param: usize, value: f64) -> f64 {
+    let def = params::param(param);
+    match params::choices(param) {
+        Some(choices) => {
+            place_in(choices, value) as f64 / choices.len().saturating_sub(1).max(1) as f64
+        }
+        None => (value - def.min) / (def.max - def.min),
     }
+}
+
+/// The value that lies so far from another one, as a share of the knob's way.
+fn turned(param: usize, start: f64, share: f64) -> f64 {
+    let def = params::param(param);
+    match params::choices(param) {
+        Some(choices) => {
+            let steps = share * choices.len().saturating_sub(1) as f64;
+            stepped(param, start, steps.round())
+        }
+        None => start + share * (def.max - def.min),
+    }
+}
+
+/// The value so many whole steps from another one.
+fn stepped(param: usize, start: f64, steps: f64) -> f64 {
+    let Some(choices) = params::choices(param) else {
+        return start + steps;
+    };
+    let last = choices.len().saturating_sub(1) as f64;
+    choices[(place_in(choices, start) as f64 + steps).clamp(0.0, last) as usize]
 }
 
 /// Adds a whole change of a parameter from `old`, unless that is the value already.
@@ -600,9 +638,13 @@ impl Controls {
         for knob in view.knobs().chain(sliders) {
             let id = knob.param(self.selected);
             let def = params::param(id);
+            let shown = match params::choices(id) {
+                Some(_) => settled(id, value(id)),
+                None => value(id),
+            };
             view.readouts[knob] = Readout {
-                position: ((value(id) - def.min) / (def.max - def.min)) as f32,
-                text: shown_by(self.rules, def.shown_as, value(id)),
+                position: position(id, shown) as f32,
+                text: shown_by(self.rules, def.shown_as, shown),
             };
         }
         // The host can take a knob off the screen, for example by fixing the frequency.
@@ -1160,16 +1202,16 @@ impl Controls {
         let def = params::param(param);
         // The host may have moved the value since the last notch.
         let old = settled(param, values(param));
-        let way = if def.kind.is_stepped() {
+        let new = if def.kind.is_stepped() {
             turn.rest += steps;
             // Ten tenths are a little less than one.
             let whole = (turn.rest + 1e-6 * turn.rest.signum()).trunc();
             turn.rest -= whole;
-            whole
+            stepped(param, old, whole)
         } else {
-            steps * (def.max - def.min) * NUDGE * if fine { FINE } else { 1.0 }
+            old + steps * (def.max - def.min) * NUDGE * if fine { FINE } else { 1.0 }
         };
-        let value = settled(param, old + way);
+        let value = settled(param, new);
         if value != old {
             if !turn.begun {
                 turn.begun = true;
@@ -1595,6 +1637,7 @@ impl Controls {
                 if !typing.selected
                     && typing.text != view.readouts[typing.knob].text
                     && let Some(value) = self.rules.parse_value(kind, &typing.text)
+                    && params::choices(param).is_none_or(|choices| choices.contains(&value))
                 {
                     change(edits, param, values(param), value);
                 }

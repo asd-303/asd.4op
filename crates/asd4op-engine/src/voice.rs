@@ -1,6 +1,7 @@
 //! One voice: a played note's operator phases, envelopes, feedback history and filter.
 
 use crate::algorithm::Routing;
+use crate::band_edge;
 use crate::env::{Env, EnvRates, EnvShape};
 use crate::filter::{self, Filter, Sweep};
 use crate::half_band::{DELAY_DOWN, Rest, Rows};
@@ -12,6 +13,7 @@ use crate::pitch_envelope::PitchLevel;
 use crate::rules::Rules;
 use crate::sine::sine_of_copy;
 use crate::song::Song;
+use crate::sync::{Cycles, HardSync};
 use crate::unison::{self, MAX_UNISON, Places};
 use crate::wave::{self, Bank, Shape};
 use crate::{
@@ -46,6 +48,8 @@ pub(crate) struct Block<'a> {
     pub(crate) routing: Routing,
     pub(crate) target: &'a Routing,
     pub(crate) ramp_step: f32,
+    /// Which operator restarts each of them, see [`Patch::leaders`].
+    pub(crate) leaders: [Option<usize>; NUM_OPS],
     /// Operators that are or are becoming carriers; see [`Voice::is_idle`].
     pub(crate) audible: u8,
     pub(crate) tap: Tap,
@@ -153,7 +157,7 @@ impl Block<'_> {
     }
 
     /// The place of the table of each operator that plays from tables and whose phase others move,
-    /// so that none of its partials goes faster than `limit`, in cycles per sample. The operators
+    /// so that none of its partials goes faster than its limit, in cycles per sample. The operators
     /// go from one of `ends` to the other, with their pitches times up to `detune` and their
     /// envelopes up to `heights`.
     fn moved_places(
@@ -161,7 +165,7 @@ impl Block<'_> {
         ends: [&Settings; 2],
         detune: f64,
         heights: [f32; NUM_OPS],
-        limit: f64,
+        limits: [f64; NUM_OPS],
     ) -> [Option<usize>; NUM_OPS] {
         let higher = |of: fn(&Settings, usize) -> f32, x| of(ends[0], x).max(of(ends[1], x));
         let index = f64::from(higher(|end, _| end.index, 0));
@@ -176,7 +180,7 @@ impl Block<'_> {
             }
             let slope = match (self.bank(x), self.patch.ops[x].wave.shape) {
                 (Some(bank), _) => {
-                    let most = rate.most_partials(limit);
+                    let most = rate.most_partials(limits[x]);
                     places[x] = most.map(|_| self.table_place(x, &bank, increment, most));
                     let of_pitch = || self.table_place(x, &bank, increment, None);
                     f64::from(bank.slope(places[x].unwrap_or_else(of_pitch)))
@@ -382,11 +386,15 @@ pub(crate) struct Voice {
     /// Whether the note has begun, and its tables stand somewhere.
     has_tables: bool,
     twice: Twice,
+    sync: HardSync,
+    /// Fading in, because it takes the place of what it was itself until now.
+    rise: Option<Fade>,
 }
 
 /// What a voice needs beside the rest of it to play its operators at twice the sample rate. Those
 /// notes do that in which operators move the phase of a wave with many partials: at twice the rate
-/// the partials have room to go up and down without folding, and few have to be left out.
+/// the partials have room to go up and down without folding, and few have to be left out. So do those
+/// in which an operator restarts another, see [`crate::sync`].
 #[derive(Clone, Copy, Debug, Default)]
 struct Twice {
     /// Whether it does so, from the start of its note to the end.
@@ -402,6 +410,8 @@ impl Twice {
     /// How many samples late the sound comes back.
     const DELAY: usize = Rest::whole(DELAY_DOWN);
     const REST: f32 = Rest::share(DELAY_DOWN);
+    /// The same with the end of the band taken away.
+    const REST_WITH_EDGE: f32 = Rest::share(DELAY_DOWN + band_edge::DELAY);
 
     /// The highest rate, in cycles per sample, that a partial may have and not be heard as another
     /// tone. At twice the rate those up to 1.5 fold to above the band, and go on the way back.
@@ -409,6 +419,13 @@ impl Twice {
         if self.is_on { 1.5 } else { 0.5 }
     }
 }
+
+/// The same for an operator that another one restarts: the jumps of a partial reach further than it does
+/// itself, and must not fold into the band.
+const SYNC_RATE: f64 = 0.75;
+
+// Notes with the end of the band taken away run ahead by as many samples as the others.
+const _: () = assert!(Rest::whole(DELAY_DOWN + band_edge::DELAY) == Twice::DELAY);
 
 /// How long a voice that a newer note takes the place of fades out for. Short, so that the
 /// note it gives way to is not late, and long enough not to click.
@@ -476,6 +493,7 @@ impl Voice {
             held[1] = held[0];
         }
         self.twice.back[1] = self.twice.back[0];
+        self.sync.split();
         self.filter.split();
         for [_, second] in self.gains.iter_mut().flatten() {
             *second = 0.0;
@@ -493,6 +511,36 @@ impl Voice {
 
     pub(crate) fn is_fading(&self) -> bool {
         self.fade.is_some()
+    }
+
+    /// Whether the voice has these leaders, or will have them when it begins.
+    pub(crate) fn has_leaders(&self, leaders: &[Option<usize>; NUM_OPS]) -> bool {
+        self.offsets.is_none() || *leaders == self.sync.leaders
+    }
+
+    /// Lets a note that has begun go on with other leaders, see [`Patch::leaders`], and gives back what
+    /// it was if that has to fade out over it: a new leader has the operator somewhere else in its
+    /// wave. `has_room` says whether there is a place for that. If not, or while it still fades in from
+    /// the change before, it stays as it is.
+    pub(crate) fn follow_leaders(
+        &mut self,
+        leaders: &[Option<usize>; NUM_OPS],
+        sample_rate: f32,
+        has_room: bool,
+    ) -> Option<Self> {
+        if !self.sync.lacks(leaders) {
+            self.sync.follow(leaders, |_| false);
+            return None;
+        }
+        if !has_room || self.rise.is_some() {
+            return None;
+        }
+        let mut before = *self;
+        before.fade_out(sample_rate);
+        self.sync.follow(leaders, |_| false);
+        let step = 1.0 / (FADE_S * sample_rate).max(1.0);
+        self.rise = Some(Fade { gain: 0.0, step });
+        Some(before)
     }
 
     /// How loud a voice that fades out still is, 1 for one that does not.
@@ -721,7 +769,11 @@ impl Voice {
             let heights = std::array::from_fn(|x| {
                 self.env[x].highest_within(&self.rates[x], samples.max(soon))
             });
-            b.moved_places(ends, detune, heights, self.twice.highest_rate())
+            let limits = self.sync.has_runs.map(|has_runs| match has_runs {
+                true => SYNC_RATE,
+                false => self.twice.highest_rate(),
+            });
+            b.moved_places(ends, detune, heights, limits)
         } else {
             [None; NUM_OPS]
         };
@@ -743,7 +795,7 @@ impl Voice {
     /// at twice the rate, and is twice as expensive.
     fn needs_twice(&self, b: &Block, start: &Settings, detune: f64) -> bool {
         let heights = std::array::from_fn(|x| self.rates[x].highest());
-        let places = b.moved_places([start; 2], detune, heights, 0.5);
+        let places = b.moved_places([start; 2], detune, heights, [0.5; NUM_OPS]);
         (0..NUM_OPS).any(|x| match (b.bank(x), places[x]) {
             (Some(bank), Some(place)) => {
                 place < b.table_place(x, &bank, start.increment[x] * detune, None)
@@ -859,21 +911,44 @@ impl Voice {
         }
         let limited = b.turns_tables(modulated);
         let turning = limited || self.tables.iter().any(Option::is_some);
-        if self.offsets.is_none() {
-            let ratio = pitch_ratio(self.bent.unwrap_or_default());
-            let first = now.bent(ratio, b.patch.pitch_envelope.target);
+        let is_new = self.offsets.is_none();
+        if is_new {
+            // A copy of unison is as if the note had started a little earlier.
+            let starts = |x: usize| b.patch.ops[x].retrigger && !self.in_unison;
+            self.sync.follow(&b.leaders, starts);
+        }
+        let bent = self.bent.unwrap_or_default();
+        let first = || now.bent(pitch_ratio(bent), b.patch.pitch_envelope.target);
+        if self.sync.is_on {
+            let increment = first().increment;
+            self.sync.begin(&b.patch.ops, &self.phase, &increment);
+        }
+        let turns_twice = self.sync.is_on && !self.twice.is_on;
+        if is_new || turns_twice {
+            let first = first();
             let detune = &placing.now.detune;
-            self.twice.is_on = limited
-                && (modulated
-                    || b.may_move_operators()
-                    || self.needs_twice(b, &first, placing.highest(copies, 0)));
-            let ahead = self.filter.delay() + if self.twice.is_on { Twice::DELAY } else { 0 };
+            self.twice.is_on = self.sync.is_on
+                || limited
+                    && (modulated
+                        || b.may_move_operators()
+                        || self.needs_twice(b, &first, placing.highest(copies, 0)));
+            // The filter of a note that has begun is ahead already.
+            let filter = if is_new { self.filter.delay() } else { 0 };
+            // Between the samples its feedback goes on from what it was on them.
+            self.twice.fb = self.fb;
+            let ahead = filter + if self.twice.is_on { Twice::DELAY } else { 0 };
             if ahead > 0 {
                 // All that moves it runs ahead with it.
                 offsets = self.next_offsets(b, clock, ahead);
                 let next = Settings::of(&note, b, &offsets, hz, 0);
                 let bend = self.next_bend(b, &offsets, ahead);
-                let (step, how) = (next.step_from(&now, ahead), (ahead, detune, limited));
+                let how = Ahead {
+                    samples: ahead,
+                    detune,
+                    limited,
+                    filter: is_new,
+                };
+                let step = next.step_from(&now, ahead);
                 match copies {
                     1 => self.run_ahead::<1>(b, now, &step, &bend, how),
                     2 => self.run_ahead::<2>(b, now, &step, &bend, how),
@@ -1042,23 +1117,28 @@ impl Voice {
         detune: &EachCopy<f64>,
         (sounds, sample): (&[Sound; NUM_OPS], usize),
     ) -> [f32; N] {
+        if self.sync.is_on {
+            return self.signal_of_two::<N, true>(tap, env, g, now, detune, (sounds, sample));
+        }
         if self.twice.is_on {
-            return self.signal_of_two(tap, env, g, now, detune, (sounds, sample));
+            return self.signal_of_two::<N, false>(tap, env, g, now, detune, (sounds, sample));
         }
         let mut play = Play {
             sounds,
             noise: &mut self.noise,
             noise_height: 1.0,
             sample,
+            detune,
         };
         let (phase, fb) = (&mut self.phase, &mut self.fb);
-        tapped(tap, g, operate(phase, fb, env, g, now, detune, &mut play))
+        let out = operate::<N, false>(phase, fb, env, g, now, &mut play, &mut self.sync);
+        tapped(tap, g, out)
     }
 
-    /// [`Self::signal`] at twice the sample rate, and back.
+    /// [`Self::signal`] at twice the sample rate, and back, where operators restart others if `SYNC`.
     // Not inlined, or the voices that do not need it would be slower.
     #[inline(never)]
-    fn signal_of_two<const N: usize>(
+    fn signal_of_two<const N: usize, const SYNC: bool>(
         &mut self,
         tap: Tap,
         env: &[f32; NUM_OPS],
@@ -1077,32 +1157,46 @@ impl Voice {
             // Half of its power is above the band and goes.
             noise_height: SQRT_2,
             sample,
+            detune,
         };
-        let phase = &mut self.phase;
+        let (phase, sync) = (&mut self.phase, &mut self.sync);
         // Each of the two has the feedback of its own last samples, which are as far apart as those
         // of a voice at the sample rate. So feedback bends a wave as it does there.
         let [early, late] = [&mut self.fb, &mut self.twice.fb].map(|fb| {
-            let out = operate::<N>(phase, fb, env, g, &now, detune, &mut play);
+            let out = operate::<N, SYNC>(phase, fb, env, g, &now, &mut play, sync);
             tapped(tap, g, out)
         });
-        std::array::from_fn(|copy| {
-            let (rows, rest) = &mut self.twice.back[copy];
-            let [late, early] = rows.next([late[copy], early[copy]]);
-            rest.next(0.5 * (late + early), Twice::REST)
-        })
+        let back = &mut self.twice.back;
+        let mut signal: [f32; N] = std::array::from_fn(|copy| {
+            let [late, early] = back[copy].0.next([late[copy], early[copy]]);
+            0.5 * (late + early)
+        });
+        let share = if SYNC {
+            signal = self.sync.edge.next(signal);
+            Twice::REST_WITH_EDGE
+        } else {
+            Twice::REST
+        };
+        std::array::from_fn(|copy| back[copy].1.next(signal[copy], share))
     }
 
-    /// Lets a new note run ahead by as many samples as what it goes through makes it late, so that
-    /// it is heard when it was played. Its settings go from `now` by `step` in each, and its pitch
-    /// as `bend` says.
+    /// Lets a note run ahead by as many samples as what it goes through makes it late, so that it is
+    /// heard when it was played: a new one, or one that goes through more from now on. Its settings go
+    /// from `now` by `step` in each, and its pitch as `bend` says.
     fn run_ahead<const N: usize>(
         &mut self,
         b: &Block,
         mut now: Settings,
         step: &Settings,
         bend: &Bend,
-        (samples, detune, limited): (usize, &EachCopy<f64>, bool),
+        how: Ahead,
     ) {
+        let Ahead {
+            samples,
+            detune,
+            limited,
+            filter,
+        } = how;
         let target = b.patch.pitch_envelope.target;
         let ratio = |n: usize| match bend {
             Bend::Still(ratio) => *ratio,
@@ -1116,7 +1210,9 @@ impl Voice {
             let playing = now.bent(ratio(n), target);
             let sound = (&sounds, n);
             let signal = self.signal::<N>(b.tap, &env, &b.routing, &playing, detune, sound);
-            self.filter.run_ahead(signal);
+            if filter {
+                self.filter.run_ahead(signal);
+            }
             now.advance(step);
         }
     }
@@ -1162,6 +1258,14 @@ impl Voice {
                             return false;
                         }
                         fading = fade.gain;
+                    }
+                    if let Some(rise) = &mut self.rise {
+                        rise.gain += rise.step;
+                        if rise.gain < 1.0 {
+                            fading *= rise.gain;
+                        } else {
+                            self.rise = None;
+                        }
                     }
                     let (gains, steps) = (&mut placing.now.gains, &placing.step.gains);
                     let mut sides = [0.0; 2];
@@ -1213,6 +1317,16 @@ struct Span<'a, 'b> {
     bend: Option<&'b [f64; SPAN]>,
 }
 
+/// How far a note runs ahead, and with what.
+struct Ahead<'a> {
+    samples: usize,
+    detune: &'a EachCopy<f64>,
+    /// See [`Voice::sounds`].
+    limited: bool,
+    /// Whether the filter does so too.
+    filter: bool,
+}
+
 /// What the operators play at one sample of a span.
 struct Play<'a, 'b> {
     sounds: &'a [Sound<'b>; NUM_OPS],
@@ -1220,6 +1334,8 @@ struct Play<'a, 'b> {
     noise_height: f32,
     /// Samples since the span began.
     sample: usize,
+    /// What the phase steps of each copy are multiplied by.
+    detune: &'a EachCopy<f64>,
 }
 
 impl Play<'_, '_> {
@@ -1261,20 +1377,45 @@ fn carriers<const N: usize>(g: &Routing, op_out: &[[f32; N]; NUM_OPS]) -> [f32; 
     sum
 }
 
-/// One sample of the operators of the first `N` copies of a note, whose phase steps are multiplied
-/// by `detune`. Returns what each operator puts out and the modulation that arrives at each.
+/// What an operator plays at some phases that are moved by modulation and by feedback, in a note of
+/// `N` copies.
 #[inline]
-fn operate<const N: usize>(
+fn wave_at<const N: usize, const M: usize>(
+    play: &mut Play,
+    x: usize,
+    phase: [f64; M],
+    moved: [f32; M],
+    held: [f32; M],
+) -> [f32; M] {
+    match play.sounds[x] {
+        // As it always was, so projects from before sound the same.
+        Sound::Sine => std::array::from_fn(|copy| {
+            sine_of_copy::<N>((TAU * phase[copy]) as f32 + moved[copy] + held[copy])
+        }),
+        // Phase modulation moves where a table is read, as it moves the sine.
+        _ => play.wave(
+            x,
+            std::array::from_fn(|copy| phase[copy] + f64::from((moved[copy] + held[copy]) / TAU32)),
+        ),
+    }
+}
+
+/// One sample of the operators of the first `N` copies of a note. Returns what each operator puts out
+/// and the modulation that arrives at each. Operators restart others only if `SYNC`.
+#[inline]
+fn operate<const N: usize, const SYNC: bool>(
     phase: &mut [EachCopy<f64>; NUM_OPS],
     fb: &mut [[EachCopy<f32>; 2]; NUM_OPS],
     env: &[f32; NUM_OPS],
     g: &Routing,
     now: &Settings,
-    detune: &EachCopy<f64>,
     play: &mut Play,
+    sync: &mut HardSync,
 ) -> ([[f32; N]; NUM_OPS], [[f32; N]; NUM_OPS]) {
     let mut op_out = [[0.0f32; N]; NUM_OPS];
     let mut modulation = [[0.0f32; N]; NUM_OPS];
+    let mut cycles = [Cycles::<N>::default(); NUM_OPS];
+    let detune = play.detune;
     // D first: every modulator is ready before the operators it modulates.
     for x in (0..NUM_OPS).rev() {
         let phase = &mut phase[x];
@@ -1294,19 +1435,22 @@ fn operate<const N: usize>(
             let feedback = Target::Feedback.moved(g.feedback[x], now.feedback) * PI * 0.5;
             let [last, before] = &mut fb[x];
             let held: [f32; N] = std::array::from_fn(|copy| feedback * (last[copy] + before[copy]));
-            let raw: [f32; N] = match play.sounds[x] {
-                // As it always was, so projects from before sound the same.
-                Sound::Sine => std::array::from_fn(|copy| {
-                    sine_of_copy::<N>((TAU * phase[copy]) as f32 + moved[copy] + held[copy])
-                }),
-                // Phase modulation moves where a table is read, as it moves the sine.
-                _ => play.wave(
-                    x,
+            let raw: [f32; N] =
+                if SYNC && sync.has_runs[x] && !matches!(play.sounds[x], Sound::Noise) {
+                    let runs = &sync.runs[x];
+                    let phase = std::array::from_fn(|copy| runs.phase[copy]);
+                    let newest = wave_at::<N, N>(play, x, phase, moved, held);
                     std::array::from_fn(|copy| {
-                        phase[copy] + f64::from((moved[copy] + held[copy]) / TAU32)
-                    }),
-                ),
-            };
+                        runs.heard(copy, newest[copy], |phase| {
+                            let [value] =
+                                wave_at::<N, 1>(play, x, [phase], [moved[copy]], [held[copy]]);
+                            value
+                        })
+                    })
+                } else {
+                    let phase = std::array::from_fn(|copy| phase[copy]);
+                    wave_at::<N, N>(play, x, phase, moved, held)
+                };
             for copy in 0..N {
                 before[copy] = last[copy];
                 last[copy] = raw[copy];
@@ -1317,6 +1461,16 @@ fn operate<const N: usize>(
             // Less than two cycles, so what is left of it is this and needs no call.
             let next = phase[copy] + now.increment[x] * detune[copy];
             phase[copy] = if next >= 1.0 { next - 1.0 } else { next };
+            if SYNC {
+                cycles[x].phase[copy] = phase[copy];
+                cycles[x].increment[copy] = now.increment[x] * detune[copy];
+                cycles[x].are_new[copy] = next >= 1.0;
+            }
+        }
+        if SYNC && sync.has_runs[x] {
+            // The leader comes before those it leads, so it is where they go to now.
+            let leader = sync.leaders[x].map(|leader| &cycles[leader]);
+            sync.runs[x].advance(&cycles[x].increment, sync.starts[x], leader);
         }
     }
     (op_out, modulation)

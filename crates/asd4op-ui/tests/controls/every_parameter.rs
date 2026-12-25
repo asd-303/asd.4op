@@ -5,7 +5,7 @@ use crate::lfo::{STEPS, SYNC, TARGET, TARGET_2};
 use crate::matrix::target_name;
 use crate::user::{FILTER, FIXED, GLOBAL, LFO, MAIN, MATRIX, OPERATORS, PITCH, User, changed, id};
 use crate::wave::{SHAPES, WAVE_TAB};
-use asd4op_engine::params::{PARAMS, param};
+use asd4op_engine::params::{PARAMS, choices, param};
 use asd4op_ui::{Edit, HEIGHT, Point, Vec2, WIDTH};
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
@@ -117,7 +117,9 @@ static CONTROLS: LazyLock<Vec<Control>> = LazyLock::new(|| {
 #[test]
 fn every_parameter_in_the_table_can_be_changed() {
     let reached: BTreeSet<usize> = CONTROLS.iter().flat_map(|c| c.changes.clone()).collect();
+    // No operator comes after D that could restart it, so there is nothing to set.
     let ids = PARAMS.iter().map(|def| def.id);
+    let ids = ids.filter(|id| choices(*id).is_none_or(|choices| choices.len() > 1));
     let missing = names(ids.filter(|id| !reached.contains(id)));
     assert!(missing.is_empty(), "no control for {missing:?}");
 }

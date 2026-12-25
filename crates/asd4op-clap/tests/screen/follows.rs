@@ -1,7 +1,7 @@
 //! The screen follows the host and the project, and draws nothing while nothing happens.
 
 use crate::rig::*;
-use asd4op_clap::params::{ALGORITHM, OP_BASE, OP_LEVEL_BY_KEY, PARAMS};
+use asd4op_clap::params::{ALGORITHM, OP_BASE, OP_LEVEL_BY_KEY, OP_SYNC, PARAMS};
 use asd4op_clap::preset_folder::PresetFolder;
 use asd4op_clap::settings::SettingsFile;
 use asd4op_ui::Point;
@@ -24,6 +24,33 @@ fn automation_reaches_the_picture() {
     host.block(&automation(ALGORITHM, 9.0));
     assert!(screen.update());
     assert_same_picture(&screen.pixels, &picture_of(&params, &untouched()));
+}
+
+/// The operator that restarts A is a value like any other: automated, saved, and there again.
+#[test]
+fn the_leader_of_an_operator_is_automated_saved_and_loaded() {
+    let (mut host, params) = playing();
+    let sync = OP_SYNC[0];
+    let mut screen = TestScreen::new(&params, SettingsFile::none(), FULL);
+    // The tab of A's wave.
+    screen.click(Point::new(424.0, 80.0));
+    screen.update();
+    let without = screen.pixels.clone();
+    assert_eq!(params.patch().leaders()[0], None);
+
+    host.block(&automation(sync, 3.0));
+    assert_eq!(params.patch().leaders()[0], Some(2));
+    assert!(screen.update());
+    assert_ne!(screen.pixels, without);
+    let project = host.save();
+
+    host.block(&automation(sync, 0.0));
+    assert_eq!(params.patch().leaders()[0], None);
+    assert!(screen.update());
+    assert_same_picture(&screen.pixels, &without);
+    host.load(&project);
+    assert_eq!(params.get(sync), 3.0);
+    assert_eq!(params.patch().leaders()[0], Some(2));
 }
 
 #[test]

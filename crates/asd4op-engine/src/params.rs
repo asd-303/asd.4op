@@ -92,6 +92,9 @@ pub enum Kind {
     Partials,
     /// The number of a [`Series`](crate::Series), stepped.
     Series,
+    /// Off (0) or the operator that restarts another one, from 1 for A, stepped. Of these only some
+    /// have a meaning for each operator, see [`choices`].
+    Sync,
 }
 
 impl Kind {
@@ -118,6 +121,7 @@ impl Kind {
                 | Kind::Harmonics
                 | Kind::Partials
                 | Kind::Series
+                | Kind::Sync
         )
     }
 }
@@ -366,8 +370,9 @@ use note_length::NOTE_LENGTHS;
 pub use note_length::note_beats;
 pub use operators::{
     ALGORITHM, GAIN, OP_BASE, OP_EXTRA_BASE, OP_EXTRA_PARAMS, OP_FEEDBACK, OP_LEVEL_BY_KEY,
-    OP_LEVEL_BY_VELOCITY, OP_PARAMS,
+    OP_LEVEL_BY_VELOCITY, OP_PARAMS, OP_SYNC, choices,
 };
+use operators::{SYNCS, leader};
 pub use pitch_envelope::{
     PITCH_AMOUNT, PITCH_ATTACK, PITCH_ATTACK_CURVE, PITCH_DECAY, PITCH_DECAY_CURVE, PITCH_END,
     PITCH_INITIAL, PITCH_LOOP, PITCH_LOOP_BEATS, PITCH_LOOP_STEP, PITCH_ON, PITCH_RELEASE,
@@ -447,7 +452,12 @@ pub fn operator_params(x: usize) -> impl Iterator<Item = usize> {
     let further = OP_EXTRA_BASE[x]..OP_EXTRA_BASE[x] + OP_EXTRA_PARAMS;
     let wave = OP_WAVE_BASE[x]..OP_WAVE_BASE[x] + OP_WAVE_PARAMS;
     let envelope = ENV_BASE[x]..ENV_BASE[x] + ENV_PARAMS;
-    let single = [OP_FEEDBACK[x], OP_LEVEL_BY_VELOCITY[x], OP_LEVEL_BY_KEY[x]];
+    let single = [
+        OP_FEEDBACK[x],
+        OP_LEVEL_BY_VELOCITY[x],
+        OP_LEVEL_BY_KEY[x],
+        OP_SYNC[x],
+    ];
     let rest = single.into_iter().chain(wave).chain(envelope);
     first.chain(further).chain(rest)
 }
@@ -577,6 +587,7 @@ fn format_by(rules: Rules, kind: Kind, v: f64) -> String {
         Kind::Harmonics => harmonics_count(v).to_string(),
         Kind::Partials => partials_count(v).to_string(),
         Kind::Series => Series::from_step(v).name().to_string(),
+        Kind::Sync => SYNCS[leader(v).map_or(0, |x| x + 1)].to_string(),
     }
 }
 
@@ -715,6 +726,11 @@ fn parse_by(rules: Rules, kind: Kind, text: &str) -> Option<f64> {
             let mut series = Series::ALL.iter();
             series.position(|s| s.name() == text).map(|n| n as f64)
         }
+        Kind::Sync => {
+            let mut names = SYNCS.iter();
+            let place = names.position(|name| name.to_lowercase() == text)?;
+            Some(place as f64)
+        }
     }
 }
 
@@ -746,6 +762,7 @@ fn patch_by(rules: Rules, value: impl Fn(usize) -> f64) -> Patch {
             on: switch(on),
             feedback: value(OP_FEEDBACK[x]) as f32,
             wave: wave::wave(&value, x),
+            sync: leader(value(OP_SYNC[x])),
         }
     };
     Patch {
