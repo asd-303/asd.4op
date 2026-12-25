@@ -13,6 +13,7 @@ mod lfo;
 mod lfo_steps;
 mod lfo_targets;
 mod limits;
+mod mac_host;
 mod matrix;
 mod newer_versions;
 mod note_levels;

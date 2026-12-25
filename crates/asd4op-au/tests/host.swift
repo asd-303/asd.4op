@@ -12,8 +12,9 @@ import CoreAudioKit
 let volume: AudioUnitParameterID = 0
 
 /// Places on asd.4op's screen, 960 x 560 at 100 %.
+/// `asd4op-ui/tests/controls/mac_host.rs` checks them on every system.
 let mainPage = NSPoint(x: 202, y: 522)
-let volumeKnob = NSPoint(x: 610, y: 494)
+let volumeKnob = NSPoint(x: 555, y: 494)
 let logo = NSPoint(x: 39, y: 29)
 let amber = NSPoint(x: 82, y: 24)
 
