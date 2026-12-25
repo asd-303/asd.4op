@@ -333,7 +333,8 @@ fn the_sounds_of_the_format_leave_nothing_out() {
     panic!(
         "No sound here uses:\n{}\n\nThese use it, or as much of it as was found. Put them into the \
          folder of the version that is not out yet, and take away its format/sounds.f32, which is \
-         then written again:\n{}",
+         then written again. If something is left out, nothing may be heard of it yet, or \
+         tests/saved_format has to play or make sounds in another way:\n{}",
         names.join("\n"),
         written.join("\n")
     );
