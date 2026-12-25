@@ -86,6 +86,10 @@ fn the_validator_finds_the_plugin_and_passes_it() {
         .env_remove("DISPLAY");
     let report = output_of(&mut validator);
     assert!(report.contains("name = asd.4op\n"), "{report}");
+    // Songs are saved with it, so it never changes. The wrapper makes it from the id of the CLAP
+    // plugin, and another version of the wrapper has to make the same.
+    let id = "cid = 83DB10F63B975A92863C08AAE6D60678\n";
+    assert!(report.contains(id), "{report}");
     assert!(report.contains(" 0 tests failed"), "{report}");
 }
 

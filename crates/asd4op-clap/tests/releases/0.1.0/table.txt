@@ -1,0 +1,423 @@
+# What songs and hosts depend on. Made and compared by tests/releases.rs, which says how.
+# Never edit it once its version is out: every later one has to have all of this, unchanged.
+#
+# Not here, because other tests hold it: the id of the CLAP plugin (asd4op-clap/tests/host.rs), of
+# the VST3 (asd4op-vst3/tests/bundle.rs) and of the Audio Unit (asd4op-au/tests/mac_plugins.rs), and
+# the names of the downloads (asd4op-vst3/tests/downloads.rs).
+
+[saved state]
+begins with | OPAL
+version | 1
+DRAW | a part after the values
+VIEW | a part after the values
+PRES | a part after the values
+
+[ports]
+notes in 1 | main
+sound out 1 | main | 2 channels
+
+[pages]
+1 | main
+2 | filter
+3 | lfo
+4 | pitch
+5 | matrix
+6 | global
+
+[parameters]
+# id | name | module | range | value of a sound that lacks it | kind | shown as | for hosts
+0 | Gain | - | -48 to 0 | -12 | decibels | decibels | smooth
+1 | A Coarse | Operator A | 0 to 16 | 1 | coarse ratio | coarse ratio | stepped
+2 | A Fine | Operator A | 0 to 1000 | 0 | fine ratio | fine ratio | smooth
+3 | A Level | Operator A | 0 to 1 | 1 | share | level in decibels | smooth
+4 | A Attack | Operator A | 0 to 1 | 0.1 | time | time | smooth
+5 | A Decay | Operator A | 0 to 1 | 0.416 | time | time | smooth
+6 | A Sustain | Operator A | 0 to 1 | 0.6 | share | share | smooth
+7 | A Release | Operator A | 0 to 1 | 0.35 | time | time | smooth
+8 | B Coarse | Operator B | 0 to 16 | 2 | coarse ratio | coarse ratio | stepped
+9 | B Fine | Operator B | 0 to 1000 | 0 | fine ratio | fine ratio | smooth
+10 | B Level | Operator B | 0 to 1 | 0.35 | share | level in decibels | smooth
+11 | B Attack | Operator B | 0 to 1 | 0.1 | time | time | smooth
+12 | B Decay | Operator B | 0 to 1 | 0.448 | time | time | smooth
+13 | B Sustain | Operator B | 0 to 1 | 0.2 | share | share | smooth
+14 | B Release | Operator B | 0 to 1 | 0.35 | time | time | smooth
+15 | B Feedback | Operator B | 0 to 1 | 0 | share | share | smooth
+16 | Algorithm | - | 1 to 11 | 4 | algorithm | algorithm | stepped
+17 | C Coarse | Operator C | 0 to 16 | 1 | coarse ratio | coarse ratio | stepped
+18 | C Fine | Operator C | 0 to 1000 | 0 | fine ratio | fine ratio | smooth
+19 | C Level | Operator C | 0 to 1 | 0 | share | level in decibels | smooth
+20 | C Attack | Operator C | 0 to 1 | 0.1 | time | time | smooth
+21 | C Decay | Operator C | 0 to 1 | 0.416 | time | time | smooth
+22 | C Sustain | Operator C | 0 to 1 | 0.6 | share | share | smooth
+23 | C Release | Operator C | 0 to 1 | 0.35 | time | time | smooth
+24 | D Coarse | Operator D | 0 to 16 | 1 | coarse ratio | coarse ratio | stepped
+25 | D Fine | Operator D | 0 to 1000 | 0 | fine ratio | fine ratio | smooth
+26 | D Level | Operator D | 0 to 1 | 0 | share | level in decibels | smooth
+27 | D Attack | Operator D | 0 to 1 | 0.1 | time | time | smooth
+28 | D Decay | Operator D | 0 to 1 | 0.416 | time | time | smooth
+29 | D Sustain | Operator D | 0 to 1 | 0.6 | share | share | smooth
+30 | D Release | Operator D | 0 to 1 | 0.35 | time | time | smooth
+31 | A On | Operator A | 0 to 1 | 1 | switch | switch | stepped
+32 | A Fixed | Operator A | 0 to 1 | 0 | switch | switch | stepped
+33 | A Fixed Freq | Operator A | 0 to 1 | 0.6666666666666666 | fixed frequency | fixed frequency | smooth
+34 | A Fixed Multi | Operator A | 0 to 4 | 1 | multiplier | multiplier | stepped
+35 | A Phase | Operator A | 0 to 360 | 0 | degrees | degrees | smooth
+36 | A Retrigger | Operator A | 0 to 1 | 1 | switch | switch | stepped
+37 | B On | Operator B | 0 to 1 | 1 | switch | switch | stepped
+38 | B Fixed | Operator B | 0 to 1 | 0 | switch | switch | stepped
+39 | B Fixed Freq | Operator B | 0 to 1 | 0.6666666666666666 | fixed frequency | fixed frequency | smooth
+40 | B Fixed Multi | Operator B | 0 to 4 | 1 | multiplier | multiplier | stepped
+41 | B Phase | Operator B | 0 to 360 | 0 | degrees | degrees | smooth
+42 | B Retrigger | Operator B | 0 to 1 | 1 | switch | switch | stepped
+43 | C On | Operator C | 0 to 1 | 1 | switch | switch | stepped
+44 | C Fixed | Operator C | 0 to 1 | 0 | switch | switch | stepped
+45 | C Fixed Freq | Operator C | 0 to 1 | 0.6666666666666666 | fixed frequency | fixed frequency | smooth
+46 | C Fixed Multi | Operator C | 0 to 4 | 1 | multiplier | multiplier | stepped
+47 | C Phase | Operator C | 0 to 360 | 0 | degrees | degrees | smooth
+48 | C Retrigger | Operator C | 0 to 1 | 1 | switch | switch | stepped
+49 | D On | Operator D | 0 to 1 | 1 | switch | switch | stepped
+50 | D Fixed | Operator D | 0 to 1 | 0 | switch | switch | stepped
+51 | D Fixed Freq | Operator D | 0 to 1 | 0.6666666666666666 | fixed frequency | fixed frequency | smooth
+52 | D Fixed Multi | Operator D | 0 to 4 | 1 | multiplier | multiplier | stepped
+53 | D Phase | Operator D | 0 to 360 | 0 | degrees | degrees | smooth
+54 | D Retrigger | Operator D | 0 to 1 | 1 | switch | switch | stepped
+55 | A Feedback | Operator A | 0 to 1 | 0 | share | share | smooth
+56 | C Feedback | Operator C | 0 to 1 | 0 | share | share | smooth
+57 | D Feedback | Operator D | 0 to 1 | 0 | share | share | smooth
+100 | Pitch On | Pitch | 0 to 1 | 1 | switch | switch | stepped
+101 | Pitch Amount | Pitch | -60 to 60 | 0 | semitones | semitones | smooth
+102 | Pitch Attack | Pitch | 0 to 1 | 0 | time | time | smooth
+103 | Pitch Decay | Pitch | 0 to 1 | 0.266 | time | time | smooth
+104 | Pitch Target | Pitch | 1 to 5 | 1 | pitches | pitches | stepped
+105 | Pitch Initial | Pitch | -96 to 96 | 0 | semitones | semitones | smooth
+106 | Pitch Sustain | Pitch | -96 to 96 | 0 | semitones | semitones | smooth
+107 | Pitch End | Pitch | -96 to 96 | 0 | semitones | semitones | smooth
+108 | Pitch Release | Pitch | 0 to 1 | 0.266 | time | time | smooth
+109 | Pitch Attack Curve | Pitch | -1 to 1 | 0 | share both ways | share both ways | smooth
+110 | Pitch Decay Curve | Pitch | -1 to 1 | 1 | share both ways | share both ways | smooth
+111 | Pitch Release Curve | Pitch | -1 to 1 | 1 | share both ways | share both ways | smooth
+112 | Pitch Loop | Pitch | 0 to 4 | 4 | loop | loop | stepped
+113 | Pitch Loop Beats | Pitch | 0 to 1 | 0.5 | beats | beats | smooth
+114 | Pitch Loop Step | Pitch | 0 to 21 | 12 | note length | note length | stepped
+115 | Pitch Time by Velocity | Pitch | -1 to 1 | 0 | share both ways | share both ways | smooth
+116 | Pitch Time by Key | Pitch | -1 to 1 | 0 | share both ways | share both ways | smooth
+120 | LFO On | LFO | 0 to 1 | 1 | switch | switch | stepped
+121 | LFO Shape | LFO | 0 to 3 | 0 | lfo shape | lfo shape | stepped
+122 | LFO Rate | LFO | 0 to 1 | 0.7993133362240125 | lfo rate | lfo rate | smooth
+123 | LFO Sync | LFO | 0 to 1 | 0 | switch | switch | stepped
+124 | LFO Synced Rate | LFO | 0 to 21 | 12 | note length | note length | stepped
+125 | LFO Amount | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
+126 | LFO Phase | LFO | 0 to 360 | 0 | degrees | degrees | smooth
+127 | LFO Fade In | LFO | 0 to 1 | 0 | time | time | smooth
+128 | LFO Target | LFO | 0 to 31 | 1 | target | target | stepped
+129 | LFO Steps On | LFO | 0 to 1 | 0 | switch | switch | stepped
+130 | LFO Step Count | LFO | 1 to 16 | 16 | count | count | stepped
+131 | LFO Step 1 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
+132 | LFO Step 2 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
+133 | LFO Step 3 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
+134 | LFO Step 4 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
+135 | LFO Step 5 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
+136 | LFO Step 6 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
+137 | LFO Step 7 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
+138 | LFO Step 8 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
+139 | LFO Step 9 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
+140 | LFO Step 10 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
+141 | LFO Step 11 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
+142 | LFO Step 12 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
+143 | LFO Step 13 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
+144 | LFO Step 14 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
+145 | LFO Step 15 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
+146 | LFO Step 16 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
+150 | Filter On | Filter | 0 to 1 | 0 | switch | switch | stepped
+151 | Filter Type | Filter | 0 to 3 | 0 | filter type | filter type | stepped
+152 | Filter Frequency | Filter | 0 to 1 | 0.566323334778673 | filter frequency | filter frequency | smooth
+153 | Filter Resonance | Filter | 0 to 1 | 0 | share | share | smooth
+154 | Filter Drive | Filter | 0 to 1 | 0 | share | share | smooth
+155 | Filter Envelope | Filter | -1 to 1 | 0 | share both ways | share both ways | smooth
+156 | Filter Attack | Filter | 0 to 1 | 0.1 | time | time | smooth
+157 | Filter Decay | Filter | 0 to 1 | 0.416 | time | time | smooth
+158 | Filter Sustain | Filter | 0 to 1 | 0.6 | share | share | smooth
+159 | Filter Release | Filter | 0 to 1 | 0.35 | time | time | smooth
+160 | Filter 24 dB | Filter | 0 to 1 | 0 | switch | switch | stepped
+200 | Velocity Target 1 | Matrix | 0 to 31 | 0 | target | target | stepped
+201 | Velocity Amount 1 | Matrix | -1 to 1 | 0 | share both ways | share both ways | smooth
+202 | Velocity Target 2 | Matrix | 0 to 31 | 0 | target | target | stepped
+203 | Velocity Amount 2 | Matrix | -1 to 1 | 0 | share both ways | share both ways | smooth
+204 | Key Target 1 | Matrix | 0 to 31 | 0 | target | target | stepped
+205 | Key Amount 1 | Matrix | -1 to 1 | 0 | share both ways | share both ways | smooth
+206 | Key Target 2 | Matrix | 0 to 31 | 0 | target | target | stepped
+207 | Key Amount 2 | Matrix | -1 to 1 | 0 | share both ways | share both ways | smooth
+208 | Aftertouch Target 1 | Matrix | 0 to 31 | 0 | target | target | stepped
+209 | Aftertouch Amount 1 | Matrix | -1 to 1 | 0 | share both ways | share both ways | smooth
+210 | Aftertouch Target 2 | Matrix | 0 to 31 | 0 | target | target | stepped
+211 | Aftertouch Amount 2 | Matrix | -1 to 1 | 0 | share both ways | share both ways | smooth
+212 | Bend Target 1 | Matrix | 0 to 31 | 0 | target | target | stepped
+213 | Bend Amount 1 | Matrix | -1 to 1 | 0 | share both ways | share both ways | smooth
+214 | Bend Target 2 | Matrix | 0 to 31 | 0 | target | target | stepped
+215 | Bend Amount 2 | Matrix | -1 to 1 | 0 | share both ways | share both ways | smooth
+216 | Mod Wheel Target 1 | Matrix | 0 to 31 | 0 | target | target | stepped
+217 | Mod Wheel Amount 1 | Matrix | -1 to 1 | 0 | share both ways | share both ways | smooth
+218 | Mod Wheel Target 2 | Matrix | 0 to 31 | 0 | target | target | stepped
+219 | Mod Wheel Amount 2 | Matrix | -1 to 1 | 0 | share both ways | share both ways | smooth
+250 | Voice Mode | Playing | 0 to 2 | 0 | voice mode | voice mode | stepped
+251 | Glide Time | Playing | 0 to 1 | 0 | glide time | glide time | smooth
+252 | Glide Always | Playing | 0 to 1 | 0 | switch | switch | stepped
+270 | A Shape | Operator A | 0 to 5 | 0 | shape | shape | stepped
+271 | A Harmonics | Operator A | 0 to 45 | 45 | harmonics | harmonics | stepped
+272 | A Partials | Operator A | 0 to 2 | 2 | partials | partials | stepped
+273 | A Series | Operator A | 0 to 2 | 0 | series | series | stepped
+274 | B Shape | Operator B | 0 to 5 | 0 | shape | shape | stepped
+275 | B Harmonics | Operator B | 0 to 45 | 45 | harmonics | harmonics | stepped
+276 | B Partials | Operator B | 0 to 2 | 2 | partials | partials | stepped
+277 | B Series | Operator B | 0 to 2 | 0 | series | series | stepped
+278 | C Shape | Operator C | 0 to 5 | 0 | shape | shape | stepped
+279 | C Harmonics | Operator C | 0 to 45 | 45 | harmonics | harmonics | stepped
+280 | C Partials | Operator C | 0 to 2 | 2 | partials | partials | stepped
+281 | C Series | Operator C | 0 to 2 | 0 | series | series | stepped
+282 | D Shape | Operator D | 0 to 5 | 0 | shape | shape | stepped
+283 | D Harmonics | Operator D | 0 to 45 | 45 | harmonics | harmonics | stepped
+284 | D Partials | Operator D | 0 to 2 | 2 | partials | partials | stepped
+285 | D Series | Operator D | 0 to 2 | 0 | series | series | stepped
+300 | Envelope Time | - | 0 to 1 | 0.6666666666666666 | envelope time | envelope time | smooth
+304 | A Initial | Operator A | 0 to 1 | 0 | share | share | smooth
+305 | A Peak | Operator A | 0 to 1 | 1 | share | share | smooth
+306 | A End | Operator A | 0 to 1 | 0 | share | share | smooth
+307 | A Attack Curve | Operator A | -1 to 1 | 0 | share both ways | share both ways | smooth
+308 | A Decay Curve | Operator A | -1 to 1 | 1 | share both ways | share both ways | smooth
+309 | A Release Curve | Operator A | -1 to 1 | 1 | share both ways | share both ways | smooth
+310 | A Loop | Operator A | 0 to 4 | 0 | loop | loop | stepped
+311 | A Loop Beats | Operator A | 0 to 1 | 0.5 | beats | beats | smooth
+312 | A Loop Step | Operator A | 0 to 21 | 12 | note length | note length | stepped
+313 | A Time by Velocity | Operator A | -1 to 1 | 0 | share both ways | share both ways | smooth
+314 | A Time by Key | Operator A | -1 to 1 | 0 | share both ways | share both ways | smooth
+320 | B Initial | Operator B | 0 to 1 | 0 | share | share | smooth
+321 | B Peak | Operator B | 0 to 1 | 1 | share | share | smooth
+322 | B End | Operator B | 0 to 1 | 0 | share | share | smooth
+323 | B Attack Curve | Operator B | -1 to 1 | 0 | share both ways | share both ways | smooth
+324 | B Decay Curve | Operator B | -1 to 1 | 1 | share both ways | share both ways | smooth
+325 | B Release Curve | Operator B | -1 to 1 | 1 | share both ways | share both ways | smooth
+326 | B Loop | Operator B | 0 to 4 | 0 | loop | loop | stepped
+327 | B Loop Beats | Operator B | 0 to 1 | 0.5 | beats | beats | smooth
+328 | B Loop Step | Operator B | 0 to 21 | 12 | note length | note length | stepped
+329 | B Time by Velocity | Operator B | -1 to 1 | 0 | share both ways | share both ways | smooth
+330 | B Time by Key | Operator B | -1 to 1 | 0 | share both ways | share both ways | smooth
+336 | C Initial | Operator C | 0 to 1 | 0 | share | share | smooth
+337 | C Peak | Operator C | 0 to 1 | 1 | share | share | smooth
+338 | C End | Operator C | 0 to 1 | 0 | share | share | smooth
+339 | C Attack Curve | Operator C | -1 to 1 | 0 | share both ways | share both ways | smooth
+340 | C Decay Curve | Operator C | -1 to 1 | 1 | share both ways | share both ways | smooth
+341 | C Release Curve | Operator C | -1 to 1 | 1 | share both ways | share both ways | smooth
+342 | C Loop | Operator C | 0 to 4 | 0 | loop | loop | stepped
+343 | C Loop Beats | Operator C | 0 to 1 | 0.5 | beats | beats | smooth
+344 | C Loop Step | Operator C | 0 to 21 | 12 | note length | note length | stepped
+345 | C Time by Velocity | Operator C | -1 to 1 | 0 | share both ways | share both ways | smooth
+346 | C Time by Key | Operator C | -1 to 1 | 0 | share both ways | share both ways | smooth
+352 | D Initial | Operator D | 0 to 1 | 0 | share | share | smooth
+353 | D Peak | Operator D | 0 to 1 | 1 | share | share | smooth
+354 | D End | Operator D | 0 to 1 | 0 | share | share | smooth
+355 | D Attack Curve | Operator D | -1 to 1 | 0 | share both ways | share both ways | smooth
+356 | D Decay Curve | Operator D | -1 to 1 | 1 | share both ways | share both ways | smooth
+357 | D Release Curve | Operator D | -1 to 1 | 1 | share both ways | share both ways | smooth
+358 | D Loop | Operator D | 0 to 4 | 0 | loop | loop | stepped
+359 | D Loop Beats | Operator D | 0 to 1 | 0.5 | beats | beats | smooth
+360 | D Loop Step | Operator D | 0 to 21 | 12 | note length | note length | stepped
+361 | D Time by Velocity | Operator D | -1 to 1 | 0 | share both ways | share both ways | smooth
+362 | D Time by Key | Operator D | -1 to 1 | 0 | share both ways | share both ways | smooth
+368 | Filter Initial | Filter | 0 to 1 | 0 | share | share | smooth
+369 | Filter Peak | Filter | 0 to 1 | 1 | share | share | smooth
+370 | Filter End | Filter | 0 to 1 | 0 | share | share | smooth
+371 | Filter Attack Curve | Filter | -1 to 1 | 0 | share both ways | share both ways | smooth
+372 | Filter Decay Curve | Filter | -1 to 1 | 1 | share both ways | share both ways | smooth
+373 | Filter Release Curve | Filter | -1 to 1 | 1 | share both ways | share both ways | smooth
+374 | Filter Loop | Filter | 0 to 4 | 0 | loop | loop | stepped
+375 | Filter Loop Beats | Filter | 0 to 1 | 0.5 | beats | beats | smooth
+376 | Filter Loop Step | Filter | 0 to 21 | 12 | note length | note length | stepped
+377 | Filter Time by Velocity | Filter | -1 to 1 | 0 | share both ways | share both ways | smooth
+378 | Filter Time by Key | Filter | -1 to 1 | 0 | share both ways | share both ways | smooth
+400 | Spread | Global | 0 to 1 | 0 | share | share | smooth
+401 | Tone | Global | -1 to 1 | 0 | share both ways | share both ways | smooth
+402 | Transpose | Global | -48 to 48 | 0 | whole semitones | whole semitones | stepped
+403 | Pan | Global | -1 to 1 | 0 | pan | pan | smooth
+404 | Pan by Key | Global | -1 to 1 | 0 | share both ways | share both ways | smooth
+405 | Random Pan | Global | 0 to 1 | 0 | share | share | smooth
+406 | Shaper On | Global | 0 to 1 | 0 | switch | switch | stepped
+407 | Shaper Curve | Global | 0 to 2 | 0 | shaper curve | shaper curve | stepped
+408 | Shaper Drive | Global | 0 to 1 | 0.5 | share | share | smooth
+409 | Shaper Dry/Wet | Global | 0 to 1 | 1 | share | share | smooth
+410 | Voices | Global | 1 to 32 | 16 | count | count | stepped
+411 | Unison Voices | Global | 1 to 8 | 1 | count | count | stepped
+412 | Unison Detune | Global | 0 to 100 | 20 | cents | cents | smooth
+413 | Unison Width | Global | 0 to 1 | 1 | share | share | smooth
+
+[in a new sound]
+# The parameters that have another value there than above. These alone may change.
+
+[amounts]
+# What the engine makes of some values of each kind: a gain, seconds, Hz, a factor, a count.
+decibels by rules 0 | -48 = 0.0039811, -24 = 0.063096, -12 = 0.25119, -6 = 0.50119, 0 = 1
+coarse ratio by rules 0 | 0 = 0.5, 1 = 1, 2 = 2, 3 = 3, 4 = 4, 5 = 5, 6 = 6, 7 = 7, 8 = 8, 9 = 9, 10 = 10, 11 = 11, 12 = 12, 13 = 13, 14 = 14, 15 = 15, 16 = 16
+fine ratio by rules 0 | 0 = 1, 1 = 1.001, 498 = 1.498, 1000 = 2
+share by rules 0 | 0 = 0, 0.3 = 0.3, 1 = 1
+time by rules 0 | 0 = 0, 0.125 = 0.0048828, 0.25 = 0.078125, 0.375 = 0.39551, 0.5 = 1.25, 0.625 = 3.0518, 0.75 = 6.3281, 0.875 = 11.724, 1 = 20
+switch by rules 0 | 0 = 0, 0.4 = 0, 0.6 = 1, 1 = 1
+fixed frequency by rules 0 | 0 = 1, 0.125 = 2.3714, 0.25 = 5.6234, 0.375 = 13.335, 0.5 = 31.623, 0.625 = 74.989, 0.75 = 177.83, 0.875 = 421.7, 1 = 1000
+multiplier by rules 0 | 0 = 0.1, 1 = 1, 2 = 10, 3 = 100, 4 = 1000
+degrees by rules 0 | 0 = 0, 90 = 90, 360 = 360
+semitones by rules 0 | -60 = -60, 0 = 0, 12 = 12, 60 = 60
+share both ways by rules 0 | -1 = -1, 0 = 0, 0.3 = 0.3, 1 = 1
+beats by rules 0 | 0 = 0.0625, 0.125 = 0.125, 0.25 = 0.25, 0.375 = 0.5, 0.5 = 1, 0.625 = 2, 0.75 = 4, 0.875 = 8, 1 = 16
+lfo rate by rules 0 | 0 = 0.02, 0.125 = 0.047427, 0.25 = 0.11247, 0.375 = 0.2667, 0.5 = 0.63246, 0.625 = 1.4998, 0.75 = 3.5566, 0.875 = 8.4339, 1 = 20
+count by rules 0 | 1 = 1, 8 = 8, 32 = 32
+filter frequency by rules 0 | 0 = 20, 0.125 = 47.427, 0.25 = 112.47, 0.375 = 266.7, 0.5 = 632.46, 0.625 = 1499.8, 0.75 = 3556.6, 0.875 = 8433.9, 1 = 20000
+glide time by rules 0 | 0 = 0, 0.125 = 0.00048828, 0.25 = 0.0078125, 0.375 = 0.039551, 0.5 = 0.125, 0.625 = 0.30518, 0.75 = 0.63281, 0.875 = 1.1724, 1 = 2
+harmonics by rules 0 | 0 = 1, 1 = 2, 2 = 3, 3 = 4, 4 = 5, 5 = 6, 6 = 7, 7 = 8, 8 = 9, 9 = 10, 10 = 11, 11 = 12, 12 = 13, 13 = 14, 14 = 15, 15 = 16, 16 = 18, 17 = 20, 18 = 23, 19 = 25, 20 = 29, 21 = 32, 22 = 36, 23 = 40, 24 = 45, 25 = 51, 26 = 57, 27 = 64, 28 = 72, 29 = 81, 30 = 91, 31 = 102, 32 = 114, 33 = 128, 34 = 144, 35 = 161, 36 = 181, 37 = 203, 38 = 228, 39 = 256, 40 = 287, 41 = 323, 42 = 362, 43 = 406, 44 = 456, 45 = 512
+partials by rules 0 | 0 = 16, 1 = 32, 2 = 64
+envelope time by rules 0 | 0 = 0.01, 0.125 = 0.023714, 0.25 = 0.056234, 0.375 = 0.13335, 0.5 = 0.31623, 0.625 = 0.74989, 0.75 = 1.7783, 0.875 = 4.217, 1 = 10
+whole semitones by rules 0 | -48 = -48, 0 = 0, 12 = 12, 48 = 48
+pan by rules 0 | -1 = -1, 0 = 0, 0.3 = 0.3, 1 = 1
+cents by rules 0 | 0 = 0, 20 = 20, 100 = 100
+
+[pitches]
+1 | all | moves pitch
+2 | A | moves A pitch
+3 | B | moves B pitch
+4 | C | moves C pitch
+5 | D | moves D pitch
+
+[loop]
+0 | off
+1 | free
+2 | beats
+3 | sync
+4 | one shot
+
+[note length]
+0 | 4 bars | 16 beats
+1 | 2 bars D | 12 beats
+2 | 4 bars T | 10.667 beats
+3 | 2 bars | 8 beats
+4 | 1 bar D | 6 beats
+5 | 2 bars T | 5.3333 beats
+6 | 1 bar | 4 beats
+7 | 1/2 D | 3 beats
+8 | 1 bar T | 2.6667 beats
+9 | 1/2 | 2 beats
+10 | 1/4 D | 1.5 beats
+11 | 1/2 T | 1.3333 beats
+12 | 1/4 | 1 beats
+13 | 1/8 D | 0.75 beats
+14 | 1/4 T | 0.66667 beats
+15 | 1/8 | 0.5 beats
+16 | 1/16 D | 0.375 beats
+17 | 1/8 T | 0.33333 beats
+18 | 1/16 | 0.25 beats
+19 | 1/32 D | 0.1875 beats
+20 | 1/16 T | 0.16667 beats
+21 | 1/32 | 0.125 beats
+
+[lfo shape]
+0 | sine | goes through 0.38268, 0.92388, 0.92388, 0.38268, -0.38268, -0.92388, -0.92388, -0.38268
+1 | triangle | goes through -0.75, -0.25, 0.25, 0.75, 0.75, 0.25, -0.25, -0.75
+2 | square | goes through 1, 1, 1, 1, -1, -1, -1, -1
+3 | saw | goes through 0.875, 0.625, 0.375, 0.125, -0.125, -0.375, -0.625, -0.875
+
+[filter type]
+0 | low
+1 | high
+2 | band
+3 | notch
+
+[voice mode]
+0 | poly
+1 | mono
+2 | legato
+
+[shape]
+0 | sine
+1 | saw
+2 | square
+3 | triangle
+4 | noise
+5 | drawn
+
+[series]
+0 | all | of the first 6 partials 1, 2, 3, 4, 5, 6
+1 | odd | of the first 6 partials 1, 3, 5
+2 | even | of the first 6 partials 2, 4, 6
+
+[shaper curve]
+0 | soft | bends 0.3, 0.8, 1.4, 2.5 to 0.29131, 0.66404, 0.88535, 0.98661
+1 | hard | bends 0.3, 0.8, 1.4, 2.5 to 0.3, 0.8, 1, 1
+2 | fold | bends 0.3, 0.8, 1.4, 2.5 to 0.29552, 0.71736, 0.98545, 0.59847
+
+[algorithms]
+# number | which operator modulates which | which are heard
+1 | B>A C>B D>C | A
+2 | B>A C>B D>B | A
+3 | B>A C>A D>C | A
+4 | B>A C>A D>A | A
+5 | C>A C>B D>C | AB
+6 | B>A D>C | AC
+7 | C>B D>C | AB
+8 | C>B D>B | AB
+9 | D>A D>B D>C | ABC
+10 | D>C | ABC
+11 | - | ABCD
+
+[targets]
+1 | pitch
+2 | A pitch
+3 | B pitch
+4 | C pitch
+5 | D pitch
+6 | A level
+7 | B level
+8 | C level
+9 | D level
+10 | feedback
+11 | fm depth
+12 | volume
+13 | filter freq
+14 | resonance
+15 | lfo rate
+16 | lfo amount
+17 | pitch amount
+18 | unison detune
+19 | unison width
+20 | A ratio
+21 | B ratio
+22 | C ratio
+23 | D ratio
+
+[how far targets go]
+# target | from | where sources lead it that add up to -200, -100, -30, 30, 100 and 200 %
+pitch by rules 0 | 440 | 110, 220, 357.39, 541.7, 880, 1760
+A pitch by rules 0 | 440 | 110, 220, 357.39, 541.7, 880, 1760
+B pitch by rules 0 | 440 | 110, 220, 357.39, 541.7, 880, 1760
+C pitch by rules 0 | 440 | 110, 220, 357.39, 541.7, 880, 1760
+D pitch by rules 0 | 440 | 110, 220, 357.39, 541.7, 880, 1760
+A level by rules 0 | 0.4 | 0, 0, 0.1, 0.7, 1, 1
+B level by rules 0 | 0.4 | 0, 0, 0.1, 0.7, 1, 1
+C level by rules 0 | 0.4 | 0, 0, 0.1, 0.7, 1, 1
+D level by rules 0 | 0.4 | 0, 0, 0.1, 0.7, 1, 1
+feedback by rules 0 | 0.4 | 0, 0, 0.1, 0.7, 1, 1
+fm depth by rules 0 | 1 | 0, 0, 0.7, 1.3, 2, 2
+volume by rules 0 | 0.25 | 0, 0, 0, 0.55, 1, 1
+filter freq by rules 0 | 700 | 20, 21.875, 247.49, 1979.9, 20000, 20000
+resonance by rules 0 | 0.4 | 0, 0, 0.1, 0.7, 1, 1
+lfo rate by rules 0 | 3 | 0.02, 0.09375, 1.0607, 8.4853, 20, 20
+lfo amount by rules 0 | 0 | -1, -1, -0.6, 0.6, 1, 1
+pitch amount by rules 0 | 0 | -60, -60, -36, 36, 60, 60
+unison detune by rules 0 | 20 | 0, 0, 0, 50, 100, 100
+unison width by rules 0 | 0.4 | 0, 0, 0.1, 0.7, 1, 1
+A ratio by rules 0 | 3 | 1, 1, 1, 8, 16, 16
+B ratio by rules 0 | 3 | 1, 1, 1, 8, 16, 16
+C ratio by rules 0 | 3 | 1, 1, 1, 8, 16, 16
+D ratio by rules 0 | 3 | 1, 1, 1, 8, 16, 16
+
+[sources]
+velocity | sets the targets 200, 202, each by the amount after it | 0 to 1
+key | sets the targets 204, 206, each by the amount after it | -1 to 1
+aftertouch | sets the targets 208, 210, each by the amount after it | 0 to 1
+bend | sets the targets 212, 214, each by the amount after it | -1 to 1
+mod wheel | sets the targets 216, 218, each by the amount after it | 0 to 1
