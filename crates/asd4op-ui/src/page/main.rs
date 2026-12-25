@@ -182,6 +182,23 @@ mod tests {
         }
     }
 
+    /// Two cycles of the silent leader, in each of which the wave starts again.
+    #[test]
+    fn an_operator_that_another_one_restarts_is_drawn_so() {
+        let mut patch = Patch::default();
+        patch.ops[OP_A].ratio = 1.5;
+        patch.ops[OP_B].ratio = 1.0;
+        patch.ops[OP_B].level = 0.0;
+        let furthest = |wave: &[f32]| {
+            let (first, second) = wave.split_at(STEPS_PER_CYCLE);
+            let apart = first.iter().zip(second).map(|(a, b)| (a - b).abs());
+            apart.fold(0.0, f32::max)
+        };
+        assert!(furthest(&summed_wave(&patch)) > 1.0);
+        patch.ops[OP_A].sync = Some(OP_B);
+        assert!(furthest(&summed_wave(&patch)) < 0.02);
+    }
+
     #[test]
     fn the_wave_is_that_of_a_note_back_on_its_pitch() {
         let mut patch = Patch::default();

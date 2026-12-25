@@ -26,6 +26,7 @@ mod range;
 mod redraw;
 mod save_panel;
 mod screen_keyboard;
+mod sync;
 mod target_sheet;
 mod user;
 mod wave;

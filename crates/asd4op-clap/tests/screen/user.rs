@@ -69,7 +69,7 @@ fn closing_or_losing_the_focus_ends_a_drag() {
 fn a_turn_of_the_wheel_is_one_gesture_for_the_host() {
     let (mut host, params) = playing();
     let mut screen = TestScreen::new(&params, SettingsFile::none(), FULL);
-    // A's phase, the only upper knob beside the wave of a sine.
+    // A's phase, the first of the two upper knobs beside the wave of a sine.
     screen.click(Point::new(424.0, 80.0));
     let phase = OP_EXTRA_BASE[0] + 4;
     let start = Instant::now();
@@ -77,7 +77,7 @@ fn a_turn_of_the_wheel_is_one_gesture_for_the_host() {
     for notch in 0..5 {
         let time = start + Duration::from_millis(100 * notch);
         screen.live.handle(Input::Scroll {
-            at: Point::new(610.0, 372.0),
+            at: Point::new(447.0, 372.0),
             steps: 1.0,
             modifiers: Modifiers::default(),
             time,
