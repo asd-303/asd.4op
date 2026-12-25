@@ -559,6 +559,37 @@ fn fm_into_the_follower_stays_as_clean() {
     }
 }
 
+/// A restarted operator with feedback, and one that modulates another by up to two radians, whose phase
+/// its jumps then throw.
+#[test]
+fn feedback_and_a_restarted_modulator_fold_nothing() {
+    for key in KEYS {
+        let bin = bin_of(key, SR, LEN);
+        let hz = bin as f64 * f64::from(SR) / LEN as f64;
+        // All the way up feedback is noise, with sync or without.
+        for feedback in [0.1, 0.3] {
+            let mut patch = at_bin(&synced(Shape::Sine, 1.4), bin, SR, LEN);
+            patch.ops[OP_A].feedback = feedback;
+            let with = energy_off_partials(&held(&patch, SR, key, LEN), bin);
+            println!("feedback {feedback}, key {key}: {with:.1} dB");
+            assert!(with < -70.0, "feedback {feedback}, key {key}: {with}");
+        }
+        for level in [0.05, 0.2] {
+            // C restarts B, which modulates A.
+            let mut patch = at_bin(&synced(Shape::Sine, 1.0), bin, SR, LEN);
+            patch.algorithm = 1;
+            patch.ops[OP_A].sync = None;
+            patch.ops[OP_B].sync = Some(OP_C);
+            patch.ops[OP_B].level = level;
+            fix(&mut patch.ops[OP_B], 1.4 * hz);
+            fix(&mut patch.ops[OP_C], hz);
+            let with = energy_off_partials(&held(&patch, SR, key, LEN), bin);
+            println!("modulator at {level}, key {key}: {with:.1} dB");
+            assert!(with < -70.0, "modulator at {level}, key {key}: {with}");
+        }
+    }
+}
+
 fn route(patch: &Patch, target: Target, amount: f32) -> Patch {
     let mut patch = *patch;
     patch.matrix.0[MatrixSource::ModWheel as usize][0] = Route { target, amount };
