@@ -24,6 +24,8 @@ pub const OP_LEVEL_BY_VELOCITY: [usize; NUM_OPS] = [58, 60, 62, 64];
 ///
 /// [`OpPatch::level_by_key`]: crate::OpPatch::level_by_key
 pub const OP_LEVEL_BY_KEY: [usize; NUM_OPS] = [59, 61, 63, 65];
+/// Which operator restarts each of them, see [`OpPatch::sync`](crate::OpPatch::sync).
+pub const OP_SYNC: [usize; NUM_OPS] = [66, 67, 68, 69];
 
 /// 1000^(2/3) = 100 Hz exactly.
 const FIXED_FREQ_100_HZ: f64 = 2.0 / 3.0;
@@ -143,7 +145,31 @@ pub(super) const PARAMS: &[ParamDef] = &[
     by_note(63, "C Level by Key", "Operator C"),
     by_note(64, "D Level by Velocity", "Operator D"),
     by_note(65, "D Level by Key", "Operator D"),
+    // All letters have a number, also those that cannot lead, which leave the operator as it is: the
+    // range can never change. So D has one too.
+    p!(66, "A Sync", "Operator A", 0.0, 4.0, 0.0, Sync),
+    p!(67, "B Sync", "Operator B", 0.0, 4.0, 0.0, Sync),
+    p!(68, "C Sync", "Operator C", 0.0, 4.0, 0.0, Sync),
+    p!(69, "D Sync", "Operator D", 0.0, 4.0, 0.0, Sync),
 ];
+
+/// What a value of Sync is called, from 0 on.
+pub(super) const SYNCS: [&str; NUM_OPS + 1] = ["off", "A", "B", "C", "D"];
+
+/// The values that a parameter can be set to if its range has others too, which do nothing: for an
+/// operator's Sync off and the operators after it.
+pub fn choices(id: usize) -> Option<&'static [f64]> {
+    const CHOICES: [&[f64]; NUM_OPS] =
+        [&[0.0, 2.0, 3.0, 4.0], &[0.0, 3.0, 4.0], &[0.0, 4.0], &[0.0]];
+    let operator = OP_SYNC.iter().position(|own| *own == id)?;
+    Some(CHOICES[operator])
+}
+
+/// The operator that a value of Sync stands for.
+pub(super) fn leader(value: f64) -> Option<usize> {
+    let place = (value.round().max(0.0) as usize).min(NUM_OPS);
+    place.checked_sub(1)
+}
 
 const fn by_note(id: usize, name: &'static str, module: &'static str) -> ParamDef {
     ParamDef {

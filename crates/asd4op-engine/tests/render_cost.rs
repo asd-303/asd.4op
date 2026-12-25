@@ -265,6 +265,42 @@ fn cost_of_all_voices() {
     measure_played("envelope time turned", &looping(), None, time_turned);
 }
 
+/// Eight notes of one operator that another, silent one starts again, and all four operators where
+/// three do so.
+#[test]
+#[ignore = "measures, checks nothing"]
+fn cost_of_sync() {
+    let still = |_: &mut Engine, _: usize| {};
+    for shape in [Shape::Sine, Shape::Saw] {
+        for voices in [1, 8] {
+            let mut two = stack();
+            two.algorithm = 11;
+            two.global.unison.voices = voices;
+            two.ops[0].ratio = 2.7;
+            two.ops[0].wave.shape = shape;
+            for op in &mut two.ops[1..] {
+                op.level = 0.0;
+            }
+            let mut four = two;
+            for (op, ratio) in four.ops.iter_mut().zip([2.7, 3.3, 1.4, 1.0]) {
+                op.level = 0.5;
+                op.ratio = ratio;
+                op.wave.shape = shape;
+            }
+            for (name, patch, followers) in [("one operator", two, 1), ("four", four, 3)] {
+                let mut synced = patch;
+                for (x, op) in synced.ops.iter_mut().enumerate().take(followers) {
+                    op.sync = Some(x + 1);
+                }
+                for (with, patch) in [("without", patch), ("with", synced)] {
+                    let name = format!("{name}, {}, {voices} copies, {with} sync", shape.name());
+                    measure_engine(&name, playing(&patch, 8), still);
+                }
+            }
+        }
+    }
+}
+
 /// Eight notes with four operators and the filter.
 #[test]
 #[ignore = "measures, checks nothing"]

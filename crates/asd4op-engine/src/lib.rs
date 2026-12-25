@@ -6,6 +6,7 @@
 //! nothing about plugin formats; the CLAP crate drives it.
 
 pub mod algorithm;
+mod band_edge;
 mod drawn;
 mod drive;
 pub mod env;
@@ -28,6 +29,7 @@ mod shaper;
 mod sine;
 mod song;
 mod steps;
+mod sync;
 mod target;
 mod tone;
 mod unison;
@@ -155,7 +157,9 @@ pub enum Tap {
 
 pub struct Engine {
     sample_rate: f32,
-    voices: [Voice; SLOTS],
+    /// Always [`SLOTS`] of them. Not in the engine itself, or it would take much of a thread's stack
+    /// wherever it is made or moved.
+    voices: Box<[Voice]>,
     next_age: u64,
     patch: Patch,
     /// Goes up with every change of the patch, so voices know to work out their envelopes again.
@@ -221,11 +225,12 @@ impl Engine {
     pub fn with_drawn_waves(sample_rate: f32, drawn: Arc<DrawnWaves>) -> Self {
         wave::prepare();
         DrawnWaves::prepare();
+        sync::prepare();
         let patch = Patch::default();
         let routing = Routing::of(&patch);
         Self {
             sample_rate,
-            voices: [Voice::default(); SLOTS],
+            voices: vec![Voice::default(); SLOTS].into_boxed_slice(),
             next_age: 0,
             serial: 0,
             filter: filter::Shared::new(&patch.filter, patch.rules),
@@ -605,7 +610,7 @@ impl Engine {
     }
 
     pub fn reset(&mut self) {
-        self.voices = [Voice::default(); SLOTS];
+        self.voices.fill(Voice::default());
         self.held.clear();
         self.last_key = None;
         self.random = RANDOM_SEED;
@@ -639,6 +644,24 @@ impl Engine {
         }
     }
 
+    /// Lets the sounding notes go over to these leaders. Without a free voice for what a note was it
+    /// waits for another block, until those of other notes have faded out.
+    fn follow_leaders(&mut self, leaders: &[Option<usize>; NUM_OPS]) {
+        let audible = self.audible();
+        for idx in 0..SLOTS {
+            let v = &self.voices[idx];
+            if v.is_idle(audible) || v.is_fading() || v.has_leaders(leaders) {
+                continue;
+            }
+            let free = self.voices.iter().position(|v| v.is_idle(audible));
+            let v = &mut self.voices[idx];
+            let before = v.follow_leaders(leaders, self.sample_rate, free.is_some());
+            if let (Some(before), Some(free)) = (before, free) {
+                self.voices[free] = before;
+            }
+        }
+    }
+
     /// Overwrite `left` and `right` with the next samples. They must be as long as each other.
     pub fn render_stereo(&mut self, left: &mut [f32], right: &mut [f32]) {
         debug_assert_eq!(left.len(), right.len());
@@ -662,7 +685,10 @@ impl Engine {
         let ramp_step = 1.0 / (0.5 * ROUTING_RAMP_S * self.sample_rate).max(1.0);
         self.take_drawn();
         let fade_len = self.fade_len();
+        let leaders = self.patch.leaders();
+        self.follow_leaders(&leaders);
         let block = Block {
+            leaders,
             drawn: &self.drawn,
             fading: self.fading,
             fade_len,

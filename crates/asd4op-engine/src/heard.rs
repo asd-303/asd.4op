@@ -83,6 +83,9 @@ pub struct Heard<'a> {
     patch: &'a Patch,
     algorithm: &'static Algorithm,
     operators: [bool; NUM_OPS],
+    /// The operators that restart one that is heard. Of them the frequency is heard in that one,
+    /// whatever their own level is.
+    leaders: [bool; NUM_OPS],
 }
 
 impl<'a> Heard<'a> {
@@ -91,17 +94,23 @@ impl<'a> Heard<'a> {
             patch,
             algorithm: algorithm(patch.algorithm),
             operators: [false; NUM_OPS],
+            leaders: [false; NUM_OPS],
         };
         // Operators only modulate those before them, which are known by then.
         for x in 0..NUM_OPS {
             heard.operators[x] = heard.sounds(x) && heard.leads(x);
         }
+        for (follower, leader) in patch.leaders().into_iter().enumerate() {
+            if let Some(leader) = leader {
+                heard.leaders[leader] |= heard.operators[follower];
+            }
+        }
         heard
     }
 
-    /// Whether an operator is heard, by itself or in what it modulates.
+    /// Whether an operator is heard, by itself, in what it modulates or in what it restarts.
     pub fn operator(&self, x: usize) -> bool {
-        self.operators[x]
+        self.operators[x] || self.leaders[x]
     }
 
     /// Whether an operator reaches the output by itself.
@@ -237,6 +246,9 @@ impl<'a> Heard<'a> {
         let own = |x: usize| one.is_none_or(|one| one == x);
         if one.is_some_and(|x| !self.patch.ops[x].on) {
             return Some(Obstacle::Off);
+        }
+        if one.is_some_and(|x| self.leaders[x]) {
+            return None;
         }
         let mut heard = (0..NUM_OPS).filter(|x| own(*x) && self.operators[*x]);
         if heard.clone().next().is_none() {

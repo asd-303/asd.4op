@@ -39,6 +39,9 @@ pub struct OpPatch {
     /// Self-modulation, 0..=1.
     pub feedback: f32,
     pub wave: Wave,
+    /// The operator that starts the wave of this one again in each of its own cycles. Not every one
+    /// can, see [`Patch::leaders`](crate::Patch::leaders).
+    pub sync: Option<usize>,
 }
 
 impl Default for OpPatch {
@@ -59,6 +62,7 @@ impl Default for OpPatch {
             on: true,
             feedback: 0.0,
             wave: Wave::default(),
+            sync: None,
         }
     }
 }
@@ -132,15 +136,19 @@ impl OpPatch {
         }
     }
 
+    /// Phase, in cycles, at which the wave starts, and at which another operator starts it again.
+    pub(crate) fn start(&self) -> f64 {
+        self.phase as f64 / 360.0
+    }
+
     /// Phase, in cycles (0..1), at which a new note starts. A free-running operator starts
     /// where it would be had it run since sample 0 of the engine's clock.
     pub(crate) fn start_phase(&self, key_hz: f32, clock: u64, sample_rate: f32) -> f64 {
-        let start = self.phase as f64 / 360.0;
         let since = if self.retrigger {
             0.0
         } else {
             self.hz(key_hz) * clock as f64 / sample_rate as f64
         };
-        (start + since).rem_euclid(1.0)
+        (self.start() + since).rem_euclid(1.0)
     }
 }
