@@ -117,6 +117,8 @@ it, and our next plugins will use it too. What goes into the engine has to work 
 
 Today the code is still tied to asd.4op, so there is nothing separate to use yet.
 
+The story behind asd.4op is on the blog: [And now for something completely different](https://discoinferno.dev/p/and-now-for-something-completely).
+
 ## Build it yourself
 
 You need [Rust](https://rustup.rs), and a C++ compiler for VST3 and AU.
