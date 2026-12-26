@@ -534,6 +534,29 @@ mod tests {
     }
 
     #[test]
+    fn without_phases_a_drawn_table_is_the_sum_of_sines_to_the_bit() {
+        let levels = starting_levels(Shape::Saw);
+        let data: Vec<AtomicU32> = drawn_tables(&levels, &[0.0; MAX_PARTIALS])
+            .into_iter()
+            .map(|value| AtomicU32::new(value.to_bits()))
+            .collect();
+        let bank = Bank::drawn(&data, Series::All);
+        let table = bank.table(bank.place(16));
+        let len = table.len();
+        for (n, value) in table.iter().enumerate() {
+            let mut sum = 0.0;
+            for partial in 1..=16 {
+                let x = PI * partial as f64 / len as f64;
+                let amplitude = f64::from(levels[partial - 1]) * (x / x.sin()).powi(2);
+                // In whole steps of a sine of 4096.
+                let step = (partial * n * (4096 / len)) % 4096;
+                sum += amplitude * (2.0 * PI * step as f64 / 4096.0).sin();
+            }
+            assert_eq!(value.load(Ordering::Relaxed), (sum as f32).to_bits(), "{n}");
+        }
+    }
+
+    #[test]
     fn starting_levels_and_limits() {
         assert_eq!(starting_levels(Shape::Sine), sine_levels());
         assert_eq!(starting_levels(Shape::Saw)[3], 0.25);
