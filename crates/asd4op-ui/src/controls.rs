@@ -7,6 +7,7 @@ use crate::fm_switch;
 use crate::geometry::{Point, Vec2};
 use crate::graph::{Stepper, algorithm_at, operator_at, stepper_at};
 use crate::input::{Button, Edit, Input, Key, Modifiers, Redraw, Response};
+use crate::instant::Instant;
 use crate::knob::number_area;
 use crate::layout::{Part, area, knob_centre};
 use crate::operator_tabs::tab_at;
@@ -37,7 +38,7 @@ use asd4op_engine::params::{
 use asd4op_engine::reach::Mover;
 use asd4op_engine::wave::{self, MAX_PARTIALS, starting_levels};
 use asd4op_engine::{FilterType, Levels, NUM_ALGORITHMS, NUM_OPS, Phases, Rules};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// How far the pointer may move during a click. Beyond it, it drags.
 const CLICK_REACH: f64 = 3.0;

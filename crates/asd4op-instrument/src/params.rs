@@ -44,11 +44,11 @@ pub struct Params {
     pub(crate) values: Box<[EditableValue]>,
     /// No parameter, and not in [`Self::save`]. It is here because the window and the project
     /// share it in the same way as the values.
-    pub(crate) selection: SharedSelection,
+    pub selection: SharedSelection,
     /// Shared like the selection, and no parameter either.
-    pub(crate) preset: SharedPresetName,
+    pub preset: SharedPresetName,
     /// What is played on the screen. No part of the project.
-    pub(crate) keyboard: SharedKeyboard,
+    pub keyboard: SharedKeyboard,
     replacements: Replacements,
     /// The number of the [`Rules`] of the sound. Part of it, but no parameter: hosts neither see
     /// nor automate it. It is replaced together with the values.
@@ -105,12 +105,12 @@ impl Params {
 
     /// Whether drawn levels have changed since the last call. For the main thread, which tells
     /// the host.
-    pub(crate) fn take_drawing_done(&self) -> bool {
+    pub fn take_drawing_done(&self) -> bool {
         self.drawing_unreported.swap(false, Ordering::Relaxed)
     }
 
     /// Whether values have other texts since the last call. For the main thread, as above.
-    pub(crate) fn take_texts_changed(&self) -> bool {
+    pub fn take_texts_changed(&self) -> bool {
         self.texts_unreported.swap(false, Ordering::Relaxed)
     }
 
@@ -154,7 +154,7 @@ impl Params {
     }
 
     /// The parameter with an id, if there is one.
-    pub(crate) fn find(&self, id: usize) -> Option<(&'static ParamDef, &EditableValue)> {
+    pub fn find(&self, id: usize) -> Option<(&'static ParamDef, &EditableValue)> {
         let place = position(self.table, id)?;
         Some((&self.table[place], &self.values[place]))
     }
@@ -171,7 +171,7 @@ impl Params {
     }
 
     /// Every value, in the order of the table.
-    pub(crate) fn all(&self) -> impl Iterator<Item = f64> {
+    pub fn all(&self) -> impl Iterator<Item = f64> {
         self.values.iter().map(EditableValue::get)
     }
 
@@ -189,7 +189,7 @@ impl Params {
 
     /// The patch, or `None` while another thread replaces all of the sound. It would be a mixture
     /// of both then. Never waits.
-    pub(crate) fn whole_patch(&self) -> Option<Patch> {
+    pub fn whole_patch(&self) -> Option<Patch> {
         self.replacements.read(|| self.patch())
     }
 
@@ -622,7 +622,7 @@ mod tests {
     // AC17: a state saved by the 16-parameter prototype.
     #[test]
     fn prototype_state_loads_and_resets_new_params() {
-        let blob = include_bytes!("../tests/fixtures/prototype-moved.state");
+        let blob = include_bytes!("../../asd4op-clap/tests/fixtures/prototype-moved.state");
         assert_eq!(blob.len(), 140);
         let p = moved_new_params();
         p.load(blob).unwrap();
@@ -701,7 +701,7 @@ mod tests {
         assert_eq!(b.sound_of(&a.save()).unwrap().drawn, levels(&a));
 
         // A state from before there were drawn waves gives each operator a sine again.
-        let before = include_bytes!("../tests/fixtures/untouched.state");
+        let before = include_bytes!("../../asd4op-clap/tests/fixtures/untouched.state");
         b.load(before).unwrap();
         assert_eq!(levels(&b), [sine_levels(); NUM_OPS]);
 

@@ -22,13 +22,13 @@ const WAVE: u8 = 0x80;
 /// All of it is one atomic, so the window's thread always sees a whole one: a byte each for the
 /// operator with [`WAVE`] and the page, then two for the number of projects loaded.
 #[derive(Default)]
-pub(crate) struct SharedSelection(AtomicU32);
+pub struct SharedSelection(AtomicU32);
 
 /// A selection at one time. After a project was loaded it is another one, even if the project
 /// has the same operator and page.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Remembered {
-    pub(crate) selection: Selection,
+pub struct Remembered {
+    pub selection: Selection,
     loads: u16,
 }
 
@@ -72,13 +72,13 @@ fn from_bytes([operator, page, wave]: [u8; 3]) -> Option<Selection> {
 }
 
 impl SharedSelection {
-    pub(crate) fn get(&self) -> Remembered {
+    pub fn get(&self) -> Remembered {
         Remembered::from_bits(self.0.load(Ordering::Relaxed))
     }
 
     /// The user selects something while `seen` is shown. Returns what is remembered from now
     /// on, or `seen` if a project was loaded meanwhile: then the project's selection stays.
-    pub(crate) fn select(&self, seen: Remembered, selection: Selection) -> Remembered {
+    pub fn select(&self, seen: Remembered, selection: Selection) -> Remembered {
         let new = Remembered { selection, ..seen };
         let (old, relaxed) = (seen.to_bits(), Ordering::Relaxed);
         match self
@@ -90,7 +90,7 @@ impl SharedSelection {
         }
     }
 
-    pub(crate) fn save(&self) -> Vec<u8> {
+    pub fn save(&self) -> Vec<u8> {
         let bytes = to_bytes(self.get().selection);
         // Only the wave needs the third byte, so the views of other projects stay as they were.
         let len = if bytes[2] == 0 { 2 } else { 3 };
@@ -99,7 +99,7 @@ impl SharedSelection {
 
     /// Takes the selection from what follows the sound in a state, or the default if there is
     /// none that can be read.
-    pub(crate) fn load(&self, parts: &[u8]) {
+    pub fn load(&self, parts: &[u8]) {
         let selection = parse(parts).unwrap_or_default();
         let relaxed = Ordering::Relaxed;
         let mut current = self.0.load(relaxed);

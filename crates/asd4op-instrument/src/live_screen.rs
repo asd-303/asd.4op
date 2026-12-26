@@ -9,12 +9,12 @@ use crate::selection::Remembered;
 use crate::settings::{Settings, SettingsFile};
 use crate::system_opener::{Opening, Progress, SystemOpener};
 use asd4op_ui::{
-    Controls, DOWNLOADS, Edit, HEIGHT, Input, KEYBOARD_HEIGHT, PixelArea, Point, Redraw, Screen,
-    View, WIDTH,
+    Controls, DOWNLOADS, Edit, HEIGHT, Input, Instant, KEYBOARD_HEIGHT, PixelArea, Point, Redraw,
+    Screen, View, WIDTH,
 };
 use std::ffi::OsStr;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// Around the picture, in a window of another shape. The top byte is opacity: on X11 baseview
 /// opens windows with an alpha channel, and at zero the host's window would show through.
@@ -140,7 +140,8 @@ impl LiveScreen {
             (width > 0 && height > 0).then(|| Picture::filling((width, height), keyboard));
     }
 
-    fn show_keyboard(&mut self, shown: bool) {
+    /// Shows or hides the keyboard. The window should have the size for it.
+    pub fn show_keyboard(&mut self, shown: bool) {
         self.controls.show_keyboard(shown);
         if shown {
             self.params.keyboard.open();

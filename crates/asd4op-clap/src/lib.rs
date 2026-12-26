@@ -3,11 +3,8 @@
 #![deny(unsafe_code)]
 //! asd.4op as a CLAP plugin. Other formats (VST3, AU, stand-alone) come from clap-wrapper.
 
-mod drawn_levels;
-mod drawn_phases;
-mod edits;
+mod edit_events;
 pub mod entry;
-pub mod factory_sounds;
 mod flush_timer;
 mod gui;
 #[cfg(all(test, target_os = "linux"))]
@@ -15,21 +12,7 @@ mod held_key_on_x11;
 #[cfg(target_os = "linux")]
 pub mod key_events;
 pub mod keyboard_focus;
-pub mod live_screen;
-pub mod params;
-mod preset_browser;
-pub mod preset_folder;
-pub mod preset_library;
-mod preset_name;
-mod project_parts;
-mod replacements;
-mod screen_keyboard;
-mod selection;
-pub mod settings;
-mod sound_rules;
-pub mod system_opener;
 mod transport;
-mod user_files;
 mod window;
 mod window_focus;
 mod window_input;
@@ -39,6 +22,10 @@ mod x11_focus;
 mod x11_keycodes;
 
 use asd4op_engine::Engine;
+use asd4op_instrument::screen_keyboard::Players;
+pub use asd4op_instrument::{
+    factory_sounds, live_screen, params, preset_folder, preset_library, settings, system_opener,
+};
 use clack_extensions::gui::PluginGui;
 use clack_extensions::state::{PluginState, PluginStateImpl};
 use clack_extensions::timer::PluginTimer;
@@ -48,12 +35,12 @@ use clack_plugin::events::event_types::{NoteExpressionEvent, NoteExpressionType}
 use clack_plugin::events::spaces::CoreEventSpace;
 use clack_plugin::prelude::*;
 use clack_plugin::stream::{InputStream, OutputStream};
+use edit_events::report_edits;
 use entry::SynthEntry;
 use gui::Gui;
 use params::Params;
 use preset_folder::PresetFolder;
 use preset_library::PresetLibrary;
-use screen_keyboard::Players;
 use settings::SettingsFile;
 use std::ffi::CStr;
 use std::fmt::Write as _;
@@ -223,7 +210,7 @@ impl<'a> PluginAudioProcessor<'a, SynthShared, SynthMain<'a>> for SynthAudio<'a>
 
         // At the last frame, so that a host which sorts by time also ends up at the edit.
         let last_frame = audio.frames_count().saturating_sub(1);
-        self.shared.params.report_edits(last_frame, events.output);
+        report_edits(&self.shared.params, last_frame, events.output);
 
         // A key on the screen may be pressed at any time, and has to sound at once.
         let may_play = self.shared.params.keyboard.is_open();
@@ -267,7 +254,7 @@ impl SynthAudio<'_> {
             },
             Some(CoreEventSpace::NoteChoke(_)) => players.silence(keyboard, engine),
             Some(CoreEventSpace::NoteExpression(e)) => self.handle_expression(e),
-            Some(CoreEventSpace::Midi(e)) => self.handle_midi(e.data()),
+            Some(CoreEventSpace::Midi(e)) => players.midi(e.data(), keyboard, engine),
             Some(CoreEventSpace::Transport(e)) => {
                 engine.set_transport(&transport(Some(e)));
             }
@@ -291,32 +278,6 @@ impl SynthAudio<'_> {
             }
         }
     }
-
-    fn handle_midi(&mut self, [status, d1, d2]: [u8; 3]) {
-        let (engine, players) = (&mut self.engine, &mut self.players);
-        let keyboard = &self.shared.params.keyboard;
-        let share = |value: u8| f32::from(value) / 127.0;
-        match (status & 0xF0, d1, d2) {
-            (0x90, key, vel) if vel > 0 => players.press(key, share(vel), keyboard, engine),
-            (0x80, key, _) | (0x90, key, 0) => players.release(key, keyboard, engine),
-            (0xA0, key, pressure) => engine.key_aftertouch(key, share(pressure)),
-            (0xD0, pressure, _) => engine.aftertouch(share(pressure)),
-            (0xE0, low, high) => players.bend(bend(low, high), keyboard, engine),
-            (0xB0, 1, position) => players.mod_wheel(share(position), keyboard, engine),
-            // All sound off / all notes off.
-            (0xB0, 120, _) => players.silence(keyboard, engine),
-            (0xB0, 123, _) => players.release_all(keyboard, engine),
-            (0xB0, 121, _) => players.reset_wheels(keyboard, engine),
-            _ => {}
-        }
-    }
-}
-
-/// The position of the bend wheel, -1..=1, from the two halves of its 14 bits. The middle is
-/// 8192, so there is one step less above it than below.
-fn bend(low: u8, high: u8) -> f32 {
-    let steps = f32::from(u16::from(high & 0x7F) << 7 | u16::from(low & 0x7F)) - 8192.0;
-    steps / if steps > 0.0 { 8191.0 } else { 8192.0 }
 }
 
 impl PluginAudioPortsImpl for SynthMain<'_> {
@@ -411,7 +372,7 @@ impl PluginMainThreadParams for SynthMain<'_> {
                 self.shared.params.set(u32::from(id) as usize, e.value())
             }
         }
-        self.shared.params.report_edits(0, output);
+        report_edits(&self.shared.params, 0, output);
     }
 }
 
@@ -420,7 +381,7 @@ impl PluginAudioProcessorParams for SynthAudio<'_> {
         for event in input {
             self.handle_event(event)
         }
-        self.shared.params.report_edits(0, output);
+        report_edits(&self.shared.params, 0, output);
     }
 }
 
