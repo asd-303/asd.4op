@@ -12,7 +12,7 @@ const OLD: &[u8] = include_bytes!("../fixtures/volume-routes.state");
 /// Offers the sound that a preset replaced.
 const WAY_BACK: Point = Point::new(640.0, 30.0);
 /// The first tile of the sheet of presets.
-const NEW_SOUND: Point = Point::new(365.0, 143.0);
+const NEW_SOUND: Point = Point::new(365.0, 187.0);
 const PART: &[u8] = b"RULE\x04\0\0\0";
 const NEWEST: u32 = Rules::NEWEST.number();
 

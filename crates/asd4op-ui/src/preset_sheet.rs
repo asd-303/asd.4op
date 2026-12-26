@@ -1,9 +1,11 @@
 //! The sheet of presets: a page of their names to load one, before them the sound of a new asd.4op,
-//! and above them a search.
+//! and above them a search and the categories.
 
 use crate::canvas::{Align, Canvas};
+use crate::category_words;
 use crate::geometry::{Point, Rect};
 use crate::layout::display_panel;
+use crate::preset_category::PresetCategory;
 use crate::preset_field;
 use crate::presets::PresetSheet;
 use crate::sheet::{Sheet, TILE_TEXT};
@@ -16,7 +18,8 @@ const COLUMNS: usize = 4;
 const ROWS: usize = 3;
 pub(crate) const PER_PAGE: usize = COLUMNS * ROWS;
 
-const HEADER_HEIGHT: f64 = 54.0;
+/// With the two lines of categories.
+const HEADER_HEIGHT: f64 = 106.0;
 const BASELINE: f64 = 88.0;
 const TOP: f64 = 68.0;
 const BOTTOM: f64 = 98.0;
@@ -39,6 +42,7 @@ pub(crate) enum SheetPart {
     PreviousPage,
     NextPage,
     Search,
+    Category(PresetCategory),
 }
 
 fn tiles(view: &View) -> Sheet {
@@ -63,6 +67,9 @@ pub(crate) fn part_at(at: Point, view: &View) -> Option<SheetPart> {
         .find(|(area, _, shown)| *shown && area.contains(at));
     if let Some((_, part, _)) = button {
         return Some(part);
+    }
+    if let Some(category) = category_words::category_at(at, &view.presets.sheet) {
+        return Some(SheetPart::Category(category));
     }
     let tile = tiles(view).tile_at(at)?;
     let before = usize::from(view.presets.sheet.new_sound);
@@ -131,6 +138,7 @@ fn draw_header(canvas: &mut Canvas, view: &View, sheet: &PresetSheet) {
 
     let accent = view.accent.colour();
     preset_field::draw(canvas, SEARCH, &sheet.search, "search", accent);
+    category_words::draw(canvas, sheet, accent);
 }
 
 #[cfg(test)]

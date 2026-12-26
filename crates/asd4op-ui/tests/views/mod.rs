@@ -15,8 +15,8 @@ use asd4op_engine::{
 };
 use asd4op_ui::{
     Accent, Button, Controls, Copying, Deletion, Display, Input, KeyboardView, Knob, Modifiers,
-    Page, Played, Point, PointedBar, PointedKnob, PresetField, PresetProblem, PresetSheet,
-    PresetView, Readout, Readouts, SavePanel, Selection, TextField, View,
+    Page, Played, Point, PointedBar, PointedKnob, PresetCategory, PresetField, PresetProblem,
+    PresetSheet, PresetView, Readout, Readouts, SavePanel, Selection, TextField, View,
 };
 use std::time::Instant;
 
@@ -724,6 +724,7 @@ pub fn presets() -> View {
         names: names.map(String::from).to_vec(),
         page: 1,
         pages: 3,
+        has_own: true,
         ..PresetSheet::default()
     };
     view
@@ -750,6 +751,42 @@ pub fn presets_first_page() -> View {
     view
 }
 
+/// All presets of one kind, for a user without any of their own.
+pub fn presets_kind() -> View {
+    let names = [
+        "lead analog",
+        "lead gliding saws",
+        "lead hopping fm riff",
+        "lead nasal reed",
+        "lead stabs",
+        "lead talking growl",
+        "lead talking vowels",
+        "lead wide buzz",
+        "lead wild saws",
+    ];
+    let mut view = presets();
+    view.presets.current = Some("lead stabs".to_string());
+    let sheet = &mut view.presets.sheet;
+    sheet.names = names.map(String::from).to_vec();
+    sheet.factory = sheet.names.clone();
+    sheet.category = PresetCategory::Kind("lead");
+    sheet.has_own = false;
+    (sheet.page, sheet.pages) = (0, 1);
+    view
+}
+
+/// The presets that the user has saved.
+pub fn presets_mine() -> View {
+    let mut view = presets();
+    let sheet = &mut view.presets.sheet;
+    sheet.names = ["bass for the drop", "glass bell", "kick"]
+        .map(String::from)
+        .to_vec();
+    sheet.category = PresetCategory::Mine;
+    (sheet.page, sheet.pages) = (0, 1);
+    view
+}
+
 /// A preset has just replaced a sound with changes.
 pub fn way_back() -> View {
     let mut view = envelope();
@@ -767,6 +804,8 @@ fn searched(text: &str, names: &[&str]) -> View {
         factory: Vec::new(),
         page: 0,
         pages: 1,
+        category: PresetCategory::All,
+        has_own: !names.is_empty(),
         search: PresetField {
             text: text.to_string(),
             typing: true,
@@ -1010,7 +1049,7 @@ pub fn copying() -> View {
     view
 }
 
-pub fn all() -> [(&'static str, View); 56] {
+pub fn all() -> [(&'static str, View); 58] {
     [
         ("envelope", envelope()),
         ("wave", wave()),
@@ -1053,6 +1092,8 @@ pub fn all() -> [(&'static str, View); 56] {
         ("presets", presets()),
         ("presets-factory", presets_factory()),
         ("presets-first-page", presets_first_page()),
+        ("presets-kind", presets_kind()),
+        ("presets-mine", presets_mine()),
         ("way-back", way_back()),
         ("presets-found", presets_found()),
         ("presets-not-found", presets_not_found()),

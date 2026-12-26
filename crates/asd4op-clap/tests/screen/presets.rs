@@ -28,9 +28,9 @@ pub const SAVE: Point = Point::new(748.0, 103.0);
 /// On the sheet.
 pub const SEARCH: Point = Point::new(778.0, 83.0);
 /// The first that a search finds.
-pub const FIRST_FOUND: Point = Point::new(365.0, 143.0);
+pub const FIRST_FOUND: Point = Point::new(365.0, 187.0);
 /// The first without a search, after "new sound".
-pub const FIRST: Point = Point::new(528.0, 143.0);
+pub const FIRST: Point = Point::new(528.0, 187.0);
 
 /// B's level.
 pub const LEVEL: usize = OP_BASE[1] + 2;

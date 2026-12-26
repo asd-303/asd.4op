@@ -203,6 +203,13 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   gives the keyboard back, with what was found still there to click on; Esc empties the search, and
   an empty one closes the list. Nothing typed or pressed there saves or deletes; the arrows in the
   top bar still go through all presets
+- ✅ Categories on the preset page: one for each kind of factory sound, which is the first word of its
+  name (bass, brass, chord, clap, crash, fm, fx, hat, keys, kick, lead, pad, perc, pluck, ride,
+  snare, strings, wind), before them "all", and "mine" with the presets of the user once there is
+  one. A preset of the user whose name starts with a kind, whatever the case, stands there too.
+  Nothing about it is saved in a preset or a project. Typing a search goes back to "all", and
+  choosing a category empties the search. The one chosen stays until the window is closed; "mine"
+  goes back to "all" when the last preset of the user is deleted
 - ✅ "save" in the top bar, on every page, opens a small panel with the name to save under, "replace"
   when a preset has it, and "delete" for the current one. Esc or a click elsewhere closes it and
   changes nothing

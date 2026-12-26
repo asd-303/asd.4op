@@ -21,6 +21,7 @@ mod page_kept;
 mod pages;
 mod playing;
 mod pointer;
+mod preset_categories;
 mod preset_search;
 mod presets;
 mod range;

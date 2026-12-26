@@ -20,8 +20,8 @@ pub const PREVIOUS_PAGE: Point = Point::new(511.0, 83.0);
 pub const NEXT_PAGE: Point = Point::new(591.0, 83.0);
 pub const SEARCH: Point = Point::new(778.0, 83.0);
 
-/// The first tile, unless something is searched for.
-pub const NEW_SOUND: Point = Point::new(365.5, 143.0);
+/// The first tile, unless something is searched for or a category is chosen.
+pub const NEW_SOUND: Point = Point::new(365.5, 187.0);
 
 /// The tile of a preset on the first page, where "new sound" comes before them.
 pub fn preset(index: usize) -> Point {
@@ -31,10 +31,7 @@ pub fn preset(index: usize) -> Point {
 /// The middle of a tile, counted from the top left.
 pub fn place(index: usize) -> Point {
     let (column, row) = ((index % 4) as f64, (index / 4) as f64);
-    Point::new(
-        284.0 + 163.0 * (column + 0.5),
-        110.0 + 202.0 / 3.0 * (row + 0.5),
-    )
+    Point::new(284.0 + 163.0 * (column + 0.5), 162.0 + 50.0 * (row + 0.5))
 }
 
 pub fn names(names: &[&str]) -> Vec<String> {

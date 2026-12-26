@@ -5,6 +5,7 @@ use asd4op_clap::factory_sounds::{FACTORY_SOUNDS, FactorySound};
 use asd4op_clap::params::{PARAMS, Params};
 use asd4op_clap::preset_folder::PresetFolder;
 use asd4op_engine::Engine;
+use asd4op_ui::{PRESET_KINDS, preset_kind};
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -62,6 +63,40 @@ fn every_file_of_the_folder_is_built_in() {
     let mut letters: Vec<String> = names.iter().map(|name| name.to_lowercase()).collect();
     letters.dedup();
     assert_eq!(letters.len(), names.len(), "names differ only in capitals");
+}
+
+#[test]
+fn every_kind_on_the_preset_page_has_its_sounds() {
+    let counts = PRESET_KINDS.map(|kind| {
+        let kinds = FACTORY_SOUNDS.iter().map(|sound| preset_kind(sound.name));
+        (kind, kinds.filter(|other| *other == Some(kind)).count())
+    });
+    let expected = [
+        ("bass", 9),
+        ("brass", 2),
+        ("chord", 2),
+        ("clap", 2),
+        ("crash", 1),
+        ("fm", 5),
+        ("fx", 4),
+        ("hat", 2),
+        ("keys", 5),
+        ("kick", 4),
+        ("lead", 9),
+        ("pad", 4),
+        ("perc", 3),
+        ("pluck", 4),
+        ("ride", 1),
+        ("snare", 2),
+        ("strings", 2),
+        ("wind", 2),
+    ];
+    assert_eq!(counts, expected);
+    check_all(|sound| {
+        let kind = preset_kind(sound.name);
+        let first = sound.name.split(' ').next();
+        (kind != first).then(|| format!("is shown as {kind:?}"))
+    });
 }
 
 #[test]

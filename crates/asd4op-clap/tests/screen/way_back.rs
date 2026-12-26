@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 const WAY_BACK: Point = Point::new(640.0, 30.0);
 /// The first tile of the sheet, and the one after it.
-const NEW_SOUND: Point = Point::new(365.0, 143.0);
-const FIRST_PRESET: Point = Point::new(528.0, 143.0);
+const NEW_SOUND: Point = Point::new(365.0, 187.0);
+const FIRST_PRESET: Point = Point::new(528.0, 187.0);
 const MAIN: Point = Point::new(202.0, 522.0);
 const WAVE_TAB: Point = Point::new(424.0, 80.0);
 /// On the bars of a drawn wave, half as high as the first one stands.

@@ -161,7 +161,8 @@ mod tests {
     use crate::range::PointedKnob;
     use crate::screen_keyboard::{KeyboardView, Played};
     use crate::view::{Copying, Knob, Readout, Readouts, Typing};
-    use crate::{Accent, Deletion, PresetField, PresetSheet, PresetView, Rect, SavePanel};
+    use crate::{Accent, Deletion, Rect, SavePanel};
+    use crate::{PresetCategory, PresetField, PresetSheet, PresetView};
     use asd4op_engine::params::matrix_amount;
     use asd4op_engine::reach::Mover;
     use asd4op_engine::wave::MAX_PARTIALS;
@@ -333,6 +334,8 @@ mod tests {
                     factory: Vec::new(),
                     page: 9,
                     pages: 10,
+                    category: PresetCategory::Mine,
+                    has_own: true,
                     search: field.clone(),
                     problem: None,
                 },

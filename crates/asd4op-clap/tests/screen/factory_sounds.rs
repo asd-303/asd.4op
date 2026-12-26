@@ -7,7 +7,7 @@ use asd4op_clap::params::{PARAMS, Params};
 use asd4op_clap::preset_folder::PresetFolder;
 use asd4op_clap::preset_library::PresetLibrary;
 use asd4op_clap::settings::SettingsFile;
-use asd4op_ui::{Button, Controls, Input, Key, Modifiers, Point, PresetProblem};
+use asd4op_ui::{Button, Controls, Input, Key, Modifiers, PRESET_KINDS, Point, PresetProblem};
 use std::fs;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -200,6 +200,76 @@ fn a_preset_of_the_user_wins_over_a_factory_sound_with_its_name() {
         assert_eq!(name_in(&host.save()).as_deref(), Some("kick"));
         assert_eq!(params.get(LEVEL), f64::from(0.2f32));
     }
+}
+
+/// The word of a category for a user who has presets: "all" first, then "mine" and the kinds.
+fn word(index: usize) -> Point {
+    let (column, line) = ((index % 10) as f64, (index / 10) as f64);
+    Point::new(314.0 + 61.2 * column, 117.0 + 27.0 * line)
+}
+
+#[test]
+fn choosing_a_category_changes_no_file_and_no_sound() {
+    let folder = TestFolder::new();
+    for name in ["bass dirty", "fog", "kick firm"] {
+        folder.write(&format!("{name}.4op"), sound(0.75));
+    }
+    let before = snapshot(&folder);
+    let library = PresetLibrary::new(folder.presets(), FACTORY_SOUNDS);
+    let (mut host, params) = playing();
+    let mut screen = open(&params, library);
+    params.edit(LEVEL, 0.5);
+    let project = host.save();
+    screen.click(NAME);
+    for index in 0..2 + PRESET_KINDS.len() {
+        screen.click(SEARCH);
+        screen.key(Key::Text("fog".to_string()));
+        screen.click(word(index));
+        screen.click(word(index));
+        for key in [Key::Backspace, Key::Delete, Key::Tab, Key::Enter] {
+            assert!(!screen.key(key), "for the host");
+        }
+        assert!(snapshot(&folder) == before, "{index}");
+        assert!(host.save() == project, "{index}");
+    }
+}
+
+#[test]
+fn mine_shows_the_presets_of_the_user_until_the_last_is_deleted() {
+    let mine = word(1);
+    let folder = TestFolder::new();
+    folder.write("kick.4op", sound(0.75));
+    let bank = factory(&[("bass", 0.1), ("kick", 0.2)]);
+    let (mut host, params) = playing();
+    let mut screen = open(&params, PresetLibrary::new(folder.presets(), bank));
+    screen.click(NAME);
+    screen.click(mine);
+    screen.click(FIRST_FOUND);
+    assert_eq!(name_in(&host.save()).as_deref(), Some("kick"));
+    assert_eq!(params.get(LEVEL), 0.75, "not the factory sound");
+
+    save_as(&mut screen, "fog");
+    screen.click(FIRST_FOUND);
+    assert_eq!(name_in(&host.save()).as_deref(), Some("fog"), "it is there");
+    for name in ["fog", "kick"] {
+        screen.click(FIRST_FOUND);
+        assert_eq!(name_in(&host.save()).as_deref(), Some(name));
+        screen.click(STRIP_SAVE);
+        screen.click(DELETE);
+        screen.click(DELETE);
+        screen.key(Key::Escape);
+    }
+    assert!(folder.files().is_empty());
+
+    // Among all, the new sound comes first.
+    screen.click(FIRST);
+    assert_eq!(name_in(&host.save()).as_deref(), Some("bass"));
+    screen.click(FIRST_FOUND);
+    assert_eq!(name_in(&host.save()), None);
+    // The kinds have moved up to where "mine" was.
+    screen.click(mine);
+    screen.click(FIRST_FOUND);
+    assert_eq!(name_in(&host.save()).as_deref(), Some("bass"));
 }
 
 #[test]
