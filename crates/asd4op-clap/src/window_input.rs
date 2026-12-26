@@ -84,14 +84,19 @@ impl WindowInput {
         }
     }
 
-    /// Whether a key event stays here instead of going back to the host. `used` says whether
-    /// the screen had a use for it. The release of a key goes where its press went, so that no
-    /// one sees half of a keystroke.
-    pub(crate) fn keeps(&mut self, event: &KeyboardEvent, used: bool) -> bool {
+    /// Whether a key event stays here instead of going back to the host. `used` says whether the
+    /// screen had a use for it. The release of a key goes where its press went, so that no one sees
+    /// half of a keystroke. `repeated` events, of a key that is held, therefore change nothing: also
+    /// if a text field has opened or closed since the press.
+    pub(crate) fn keeps(&mut self, event: &KeyboardEvent, used: bool, repeated: bool) -> bool {
+        if repeated {
+            return true;
+        }
         let held = self.kept_keys.iter().position(|code| *code == event.code);
         match (event.state.is_down(), held) {
             (true, None) if used => self.kept_keys.push(event.code),
-            // Repeats of a key count as presses, and the first may have closed a text field.
+            // Where repeats are not told apart they count as presses, and the first may have closed
+            // a text field.
             (true, Some(_)) => return true,
             (true, None) => {}
             (false, Some(index)) => {
@@ -341,12 +346,33 @@ mod tests {
         let event =
             |state, code| keyboard(state, keyboard_types::Key::Named(NamedKey::Enter), code);
         // Enter closes the text field. While it is still held, the screen has no use for it.
-        assert!(input.keeps(&event(KeyState::Down, Code::Enter), true));
-        assert!(input.keeps(&event(KeyState::Down, Code::Enter), false));
-        assert!(input.keeps(&event(KeyState::Up, Code::Enter), false));
+        assert!(input.keeps(&event(KeyState::Down, Code::Enter), true, false));
+        assert!(input.keeps(&event(KeyState::Down, Code::Enter), false, false));
+        assert!(input.keeps(&event(KeyState::Up, Code::Enter), false, false));
         // A key the screen has no use for is the host's, both ways.
-        assert!(!input.keeps(&event(KeyState::Down, Code::Space), false));
-        assert!(!input.keeps(&event(KeyState::Up, Code::Space), false));
-        assert!(!input.keeps(&event(KeyState::Up, Code::Enter), false));
+        assert!(!input.keeps(&event(KeyState::Down, Code::Space), false, false));
+        assert!(!input.keeps(&event(KeyState::Up, Code::Space), false, false));
+        assert!(!input.keeps(&event(KeyState::Up, Code::Enter), false, false));
+    }
+
+    #[test]
+    fn repeats_do_not_change_whose_a_held_key_is() {
+        let event = |state| {
+            keyboard(
+                state,
+                keyboard_types::Key::Character("z".into()),
+                Code::KeyZ,
+            )
+        };
+        let [down, up] = [KeyState::Down, KeyState::Up].map(event);
+        // A text field closes, or opens, while the key is held.
+        for (typed, typed_later) in [(true, false), (false, true)] {
+            let mut input = WindowInput::default();
+            assert_eq!(input.keeps(&down, typed, false), typed);
+            assert!(input.keeps(&up, false, true));
+            assert!(input.keeps(&down, typed_later, true));
+            let who = "the last release belongs to whoever has the press";
+            assert_eq!(input.keeps(&up, false, false), typed, "{who}");
+        }
     }
 }

@@ -244,6 +244,7 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   or of the wave, and the output
 - 🟡 The computer's keyboard stays with the host, for playing notes, except while something is typed:
   a number, a search from the click into its field, or a name for as long as the panel to save is open. On
+  Linux a key held with the pointer over the window is a single press for the host, without repeats. On
   Windows the user has to click elsewhere afterwards to give it back, and until then the host gets no
   keys at all: the window library can take the keyboard there, but not return it
 - 🟡 Tried by hand on Linux, and in GarageBand on a Mac. There, a small test host also opens the window, turns a knob and takes
