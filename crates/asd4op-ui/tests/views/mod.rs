@@ -9,8 +9,8 @@ use asd4op_engine::params::{
 use asd4op_engine::reach::Mover;
 use asd4op_engine::wave::{sine_levels, starting_levels};
 use asd4op_engine::{
-    FilterPatch, FilterType, Global, Lfo, LfoRate, LfoShape, Matrix, MatrixSource, NUM_OPS, OP_A,
-    OP_B, OP_C, OpPatch, Patch, PitchEnvelope, Playing, Random, Route, Rules, Series, Shape,
+    FilterPatch, FilterType, FmKind, Global, Lfo, LfoRate, LfoShape, Matrix, MatrixSource, NUM_OPS,
+    OP_A, OP_B, OP_C, OpPatch, Patch, PitchEnvelope, Playing, Random, Route, Rules, Series, Shape,
     Shaper, ShaperCurve, Steps, Target, Unison, VoiceMode, Wave,
 };
 use asd4op_ui::{
@@ -55,6 +55,7 @@ pub fn envelope() -> View {
         (Knob::Feedback, 0.2, "20 %"),
         (Knob::Phase, 0.0, "0°"),
         (Knob::Sync, 0.0, "off"),
+        (Knob::Fm, 0.0, "phase"),
         (Knob::VOLUME, 0.72, "−13.4 dB"),
         (Knob::VOLUME_BY_VELOCITY, 1.0, "100 %"),
         (Knob::GLIDE, 0.0, "0.0 ms"),
@@ -958,6 +959,21 @@ pub fn sine_off() -> View {
     view
 }
 
+/// B raises the frequency of A.
+pub fn fm_up() -> View {
+    let mut view = wave();
+    view.patch.ops[OP_B].fm = FmKind::Up;
+    view.readouts[Knob::Fm].text = "up".to_string();
+    view
+}
+
+/// B acts on A in a way that only a newer asd.4op knows, in the fullest row of knobs.
+pub fn fm_unknown() -> View {
+    let mut view = drawn();
+    view.readouts[Knob::Fm].text = "phase (3)".to_string();
+    view
+}
+
 /// The screen of a new asd.4op after some values were changed, as its controls show it.
 fn changed(selection: Selection, values: &[(usize, f64)]) -> (Controls, impl Fn(usize) -> f64) {
     let values = values.to_vec();
@@ -1076,11 +1092,13 @@ pub fn copying() -> View {
     view
 }
 
-pub fn all() -> [(&'static str, View); 60] {
+pub fn all() -> [(&'static str, View); 63] {
     [
         ("envelope", envelope()),
         ("wave", wave()),
         ("synced", synced()),
+        ("fm-up", fm_up()),
+        ("fm-unknown", fm_unknown()),
         ("drawn", drawn()),
         ("drawn-typed", drawn_typed()),
         ("drawn-phases", drawn_phases()),
@@ -1106,6 +1124,7 @@ pub fn all() -> [(&'static str, View); 60] {
         ("filter", filter()),
         ("filter-off", filter_off()),
         ("global", global()),
+        ("soft-top", soft_top()),
         ("spread-in-unison", spread_in_unison()),
         ("filter-envelope", filter_envelope()),
         ("range", range()),
@@ -1184,6 +1203,14 @@ pub fn global() -> View {
             text: text.to_string(),
         };
     }
+    view
+}
+
+/// The soft top is on, and the shaper is not.
+pub fn soft_top() -> View {
+    let mut view = global();
+    view.patch.global.soft_top = true;
+    view.patch.global.shaper.on = false;
     view
 }
 

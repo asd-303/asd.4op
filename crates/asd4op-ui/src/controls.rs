@@ -3,6 +3,7 @@
 use crate::envelope::{
     Corner, EnvelopeKnobs, Owner, Switch, corner_at, loop_at, loop_param, owner_shown, switch_at,
 };
+use crate::fm_switch;
 use crate::geometry::{Point, Vec2};
 use crate::graph::{Stepper, algorithm_at, operator_at, stepper_at};
 use crate::input::{Button, Edit, Input, Key, Modifiers, Redraw, Response};
@@ -658,8 +659,9 @@ impl Controls {
             let id = knob.param(self.selected);
             let def = params::param(id);
             let shown = match params::choices(id) {
-                Some(_) => settled(id, value(id)),
-                None => value(id),
+                // A kind of FM from a newer asd.4op is kept, and says so.
+                Some(_) if knob != Knob::Fm => settled(id, value(id)),
+                _ => value(id),
             };
             view.readouts[knob] = Readout {
                 position: position(id, shown) as f32,
@@ -1322,6 +1324,11 @@ impl Controls {
             && let Some(end) = end_at(at, view, knob)
         {
             self.press_end(press, knob, end, view, values, edits);
+        } else if knob == Some(Knob::Fm) {
+            if let Some(kind) = fm_switch::kind_at(at, view, &self.fonts) {
+                let param = Knob::Fm.param(self.selected);
+                change(edits, param, values(param), kind as f64);
+            }
         } else if let Some(knob) = knob {
             let param = knob.param(self.selected);
             let spot = if on_number {

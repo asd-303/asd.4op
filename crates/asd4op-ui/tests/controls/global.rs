@@ -1,4 +1,4 @@
-//! The global page: the shaper, unison, transpose, voices and pan; and tone and spread on the main
+//! The global page: the soft top, the shaper, unison, transpose, voices and pan; and tone and spread on the main
 //! page.
 
 use crate::target_sheet::target_tile;
@@ -8,6 +8,9 @@ use asd4op_ui::{Knob, Part, Point, Redraw};
 
 /// Soft, hard, fold and the shaper's own switch.
 const SWITCHES: [Point; 4] = [at(710.0), at(765.0), at(822.0), at(880.0)];
+
+/// Beside the title.
+const SOFT_TOP: Point = at(400.0);
 
 const fn at(x: f64) -> Point {
     Point::new(x, 80.0)
@@ -44,6 +47,22 @@ fn a_click_turns_the_shaper_on_and_off() {
         assert_one_change(&user.edits, "Shaper On");
         assert_eq!(user.view().patch.global.shaper.on, on);
     }
+}
+
+#[test]
+fn a_click_turns_the_soft_top_on_and_off() {
+    let mut user = on_the_page();
+    for on in [true, false] {
+        user.edits.clear();
+        user.click(SOFT_TOP);
+        assert_one_change(&user.edits, "Soft Top");
+        assert_eq!(changed(&user.edits), ["Soft Top"]);
+        assert_eq!(user.view().patch.global.soft_top, on);
+    }
+    // Between its name and the shaper's switches there is nothing.
+    user.edits.clear();
+    user.click(at(560.0));
+    assert_eq!(user.edits, []);
 }
 
 #[test]
@@ -164,6 +183,10 @@ fn the_detune_and_the_width_can_be_picked_as_targets() {
 #[test]
 fn the_page_follows_the_host() {
     let mut user = on_the_page();
+    let before = user.view();
+    user.automate("Soft Top", 1.0);
+    let display = Redraw::Parts(vec![Part::Display]);
+    assert_eq!(Redraw::between(&before, &user.view()), display);
     user.automate("Shaper On", 1.0);
     user.automate("Shaper Curve", 2.0);
     user.automate("Transpose", 7.0);

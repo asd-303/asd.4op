@@ -50,7 +50,8 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 - 🟡 A second kind of FM for each modulator, "FM": ✅ "up" raises the frequency of the operators it
   modulates: that is multiplied by 1 + 16 × level × envelope × (1 + wave) / 2. So one amount moves the
   depth and the mean pitch together, and whatever moves the level or the FM depth does so. "Phase", as
-  it always was, is what a new and every old sound has; ⬜ on the screen: until then hosts set it
+  it always was, is what a new and every old sound has. Its switch is on the wave page of an operator, while
+  that modulates another one
   - Several modulators of one operator add up what they raise it by, and those of the other kind move its
     phase beside that. A fixed frequency is raised as others are. Feedback stays phase modulation; on a
     modulator, strong feedback takes its wave more below 0, and the pitch with it
@@ -167,9 +168,9 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   note's envelopes, LFO and voice, and have their own phases, feedback and filter. A new number is for
   the notes after it; detune and width move while a note sounds, by any source
 - ✅ Tone: tilts the whole sound around 1 kHz, up to 6 dB less lows and more highs or the other way
-- 🟡 Soft Top, off in a new sound: rounds off the highest partials of the waves before the filter, by 2 dB
-  at 14.6 kHz and 6 at 18.6, the same at every sample rate. Noise passes as it is. ⬜ Its control on the
-  screen
+- ✅ Soft Top, off in a new sound: rounds off the highest partials of the waves before the filter, by 2 dB
+  at 14.6 kHz and 6 at 18.6, the same at every sample rate. Noise passes as it is. Its switch is
+  beside the title of the global page
 - ✅ Pan, pan by key (from middle C) and random pan for each note · ✅ volume, up to +6 dB · ✅ Time
 - ✅ Volume by velocity, beside the volume: at 100 %, as in a new sound, half the velocity is half the
   height; at 50 % it takes half as many decibels, and at 0 % every note is as loud as the hardest

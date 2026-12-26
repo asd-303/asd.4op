@@ -13,6 +13,7 @@ mod controls;
 mod coverage;
 mod envelope;
 mod flatten;
+mod fm_switch;
 mod font;
 mod geometry;
 mod glow;

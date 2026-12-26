@@ -6,6 +6,7 @@ mod envelope_readout;
 mod every_parameter;
 mod factory_presets;
 mod filter;
+mod fm_kind;
 mod global;
 mod harmonics;
 mod keyboard;
