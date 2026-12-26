@@ -849,15 +849,7 @@ mod tests {
     #[test]
     fn the_readout_of_every_point_fits_before_the_switches() {
         let fonts = Fonts::new();
-        let filter = [
-            "envelope",
-            "low",
-            "high",
-            "band",
-            "notch",
-            "ladder (15)",
-            "on",
-        ];
+        let filter = ["envelope", "low", "high", "band", "notch", "ladder", "on"];
         for (owner, end) in [
             (
                 Owner::Operator(0),
