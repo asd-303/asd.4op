@@ -165,7 +165,7 @@ fn an_end_of_a_knobs_range_sets_the_amount_of_its_source() {
     let mut screen = TestScreen::new(&params, SettingsFile::none(), FULL);
     screen.click(Point::new(40.0, 522.0));
     // Without an amount the end is where the knob stands: straight up, in the middle of its way.
-    let dial = Point::new(365.5, 494.0);
+    let dial = Point::new(349.2, 494.0);
     let on_arc = |angle: f64| dial + Vec2::from_angle(angle.to_radians()) * 29.0;
     assert!(host.block(&EventBuffer::new()).1.is_empty());
 

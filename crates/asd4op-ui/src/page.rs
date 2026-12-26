@@ -15,9 +15,9 @@ use crate::geometry::{Point, Rect};
 use crate::text::Fonts;
 use crate::theme::{Colour, LABEL, TEXT};
 use crate::view::{Knob, View};
-use asd4op_engine::Target;
 use asd4op_engine::heard::Obstacle;
 use asd4op_engine::reach::Mover;
+use asd4op_engine::{FilterType, Target};
 pub use lfo_steps::step_bars;
 pub(crate) use lfo_steps::{step_level, step_param};
 
@@ -55,6 +55,9 @@ pub(crate) struct Content {
     pub(crate) on: Option<usize>,
     /// The knobs in the large panel itself, which `draw` draws.
     pub(crate) sliders: fn(&View) -> Vec<Slider>,
+    /// The switches there with a number that this asd.4op may not know, which `draw` then shows by the text
+    /// of its readout.
+    pub(crate) switches: &'static [Knob],
     /// Draws what is in the large panel, the panel itself included.
     pub(crate) draw: fn(&mut Canvas, &View),
     /// Whether two views differ in what `draw` shows, apart from the sliders.
@@ -63,7 +66,7 @@ pub(crate) struct Content {
     pub(crate) envelope: fn(&View) -> Option<Owner>,
     /// What a press at a point of the large panel does, apart from the switch [`ON_SWITCH`] and
     /// the envelope.
-    pub(crate) press: fn(Point, &Fonts) -> Option<Press>,
+    pub(crate) press: fn(Point, &View, &Fonts) -> Option<Press>,
 }
 
 /// A press on a page's own controls. The parameters are given by their ids.
@@ -71,9 +74,14 @@ pub(crate) struct Content {
 pub(crate) enum Press {
     /// Turns a switch.
     Flip(usize),
+    /// Chooses a number. One that is not known here is no choice, so any other takes its place.
     Set(usize, f64),
     /// Sets several that belong together.
     SetAll(Vec<(usize, f64)>),
+    /// Has the filter be one of its types and no ladder.
+    FilterType(FilterType),
+    /// Has it be the ladder, with the poles it had last.
+    Ladder,
     /// Opens the sheet of targets.
     ChooseTarget(usize),
     /// Shows the envelope of the page's part of the sound instead of what the page shows, or

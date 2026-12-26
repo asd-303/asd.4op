@@ -34,6 +34,7 @@ pub(super) const CONTENT: Content = Content {
     targets: &[],
     on: None,
     sliders: |_| Vec::new(),
+    switches: &[],
     draw,
     differs,
     envelope: |_| None,
@@ -51,7 +52,7 @@ fn differs(before: &View, after: &View) -> bool {
 const SWITCHES: [&str; 4] = ["poly", "mono", "legato", "glide always"];
 const ALWAYS: usize = VoiceMode::ALL.len();
 
-fn press(at: Point, fonts: &Fonts) -> Option<Press> {
+fn press(at: Point, _: &View, fonts: &Fonts) -> Option<Press> {
     match switch_at(at, fonts, SWITCHES)? {
         ALWAYS => Some(Press::Flip(GLIDE_ALWAYS)),
         number => Some(Press::Set(VOICE_MODE, number as f64)),

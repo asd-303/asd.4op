@@ -127,6 +127,14 @@ impl View {
         }
     }
 
+    /// The switches in the large panel whose value it shows as text, too.
+    pub(crate) fn switches(&self) -> &'static [Knob] {
+        match self.display {
+            Display::Page(page) => page.content().switches,
+            _ => &[],
+        }
+    }
+
     /// The knobs in the large panel.
     pub(crate) fn sliders(&self) -> Vec<Slider> {
         match (self.targets, self.display) {
@@ -432,6 +440,20 @@ impl Knob {
     pub const FILTER_DRIVE: Knob = Knob::OfPage {
         param: params::FILTER_DRIVE,
         name: "drive",
+    };
+    /// How much each note is bent after the filter, whether that is on or not.
+    pub const FILTER_SATURATION: Knob = Knob::OfPage {
+        param: params::FILTER_SATURATION,
+        name: "saturation",
+    };
+    /// The poles of the ladder, and the curve of the saturation. Both are switches rather than knobs.
+    pub const FILTER_LADDER: Knob = Knob::OfPage {
+        param: params::FILTER_LADDER,
+        name: "ladder",
+    };
+    pub const FILTER_SATURATION_CURVE: Knob = Knob::OfPage {
+        param: params::FILTER_SATURATION_CURVE,
+        name: "curve",
     };
     /// How far the filter's envelope moves the frequency.
     pub const FILTER_ENVELOPE: Knob = Knob::OfPage {

@@ -17,10 +17,11 @@ pub(super) const CONTENT: Content = Content {
     targets: &[],
     on: Some(PITCH_ON),
     sliders: |view| envelope::sliders(view, Owner::Pitch),
+    switches: &[],
     draw,
     differs,
     envelope: |_| Some(Owner::Pitch),
-    press: |_, _| None,
+    press: |_, _, _| None,
 };
 
 const ENVELOPE: &[Knob] = &[

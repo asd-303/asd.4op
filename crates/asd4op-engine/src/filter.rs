@@ -8,7 +8,8 @@
 use crate::bending::{self, Bending, Place};
 use crate::drive::{Drive, bend_at_once};
 use crate::env::{Env, EnvParams, EnvRates, EnvShape};
-use crate::ladder::{self, STAGES};
+use crate::ladder::STAGES;
+use crate::ladder_response;
 use crate::laws::{feedback, push};
 use crate::modulation::Offsets;
 use crate::note_volume::Weights;
@@ -129,21 +130,31 @@ impl Default for FilterPatch {
 impl FilterPatch {
     /// How much louder or quieter the filter makes a frequency. Without drive, and without what
     /// a sample rate does to frequencies close to half of it. Of the ladder, for a sound too quiet for
-    /// its limit.
+    /// its limit, also beside the tone that it makes by itself.
     pub fn response(&self, hz: f32) -> f32 {
-        if self.ladder > 0 {
+        self.responses()(hz)
+    }
+
+    /// [`Self::response`] for many frequencies.
+    pub fn responses(&self) -> impl Fn(f32) -> f32 + use<> {
+        let filter = *self;
+        let ladder = (self.ladder > 0).then(|| {
             let poles = usize::from(self.ladder).min(STAGES);
             let around = feedback(self.resonance.clamp(0.0, 1.0), self.hz);
-            let [into, _] = push(0.0);
-            let through = ladder::response(hz.into(), self.hz.into(), around.into(), poles);
-            return into * through as f32;
-        }
-        let mix = self.filter_type.mix();
-        let one = mix.response(hz / self.hz, damping(self.resonance));
-        if self.steep {
-            one * mix.response(hz / self.hz, SECOND_DAMPING)
-        } else {
-            one
+            ladder_response::Response::new(self.hz.into(), around.into(), poles)
+        });
+        move |hz| {
+            if let Some(ladder) = &ladder {
+                let [into, _] = push(0.0);
+                return into * ladder.at(hz.into()) as f32;
+            }
+            let mix = filter.filter_type.mix();
+            let one = mix.response(hz / filter.hz, damping(filter.resonance));
+            if filter.steep {
+                one * mix.response(hz / filter.hz, SECOND_DAMPING)
+            } else {
+                one
+            }
         }
     }
 

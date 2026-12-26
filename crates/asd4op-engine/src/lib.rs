@@ -18,6 +18,7 @@ mod global;
 mod half_band;
 pub mod heard;
 mod ladder;
+mod ladder_response;
 mod laws;
 mod lfo;
 mod matrix;

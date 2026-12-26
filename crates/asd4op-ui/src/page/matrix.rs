@@ -22,6 +22,7 @@ pub(super) const CONTENT: Content = Content {
     on: None,
     sliders,
     press,
+    switches: &[],
     draw,
     differs,
     envelope: |_| None,
@@ -111,7 +112,7 @@ fn differs(before: &View, after: &View) -> bool {
 }
 
 /// A press on the line with a target's name picks another one.
-fn press(at: Point, _: &Fonts) -> Option<Press> {
+fn press(at: Point, _: &View, _: &Fonts) -> Option<Press> {
     let mut slots = slots();
     let (source, route, _) = slots.find(|(.., corner)| name_line(*corner).contains(at))?;
     Some(Press::ChooseTarget(matrix_target(source, route)))

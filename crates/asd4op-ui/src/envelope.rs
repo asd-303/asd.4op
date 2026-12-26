@@ -29,8 +29,8 @@ use asd4op_engine::{NUM_OPS, OpPatch, Rules};
 
 pub(crate) const PLOT_LEFT: f64 = 308.0;
 pub(crate) const PLOT_RIGHT: f64 = 912.0;
-const BASELINE: f64 = 246.0;
-const HEIGHT: f64 = 136.0;
+pub(crate) const BASELINE: f64 = 246.0;
+pub(crate) const HEIGHT: f64 = 136.0;
 /// Where the key is let go and the release starts.
 const NOTE_OFF: f64 = 714.0;
 
@@ -707,7 +707,7 @@ fn axis_labels() -> [(f64, &'static str); 7] {
 
 /// The row of the loop, at the bottom of the panel: the ways to loop, and how long the loop is
 /// when it follows the song.
-const LOOP_BASELINE: f64 = 296.0;
+pub(crate) const LOOP_BASELINE: f64 = 296.0;
 /// The length's line, between its name and its number.
 const LENGTH_LEFT: f64 = 640.0;
 /// The room for the length's name before its line.
@@ -849,7 +849,7 @@ mod tests {
     #[test]
     fn the_readout_of_every_point_fits_before_the_switches() {
         let fonts = Fonts::new();
-        let filter = ["envelope", "low", "high", "band", "notch", "24 dB", "on"];
+        let filter = ["envelope", "low", "high", "band", "notch", "ladder", "on"];
         for (owner, end) in [
             (
                 Owner::Operator(0),

@@ -1,14 +1,25 @@
 //! The filter's page.
 
+use crate::envelope::FILTER_ENVELOPE as ENVELOPE_SWITCH;
 use crate::user::*;
-use asd4op_engine::FilterType;
-use asd4op_ui::{Knob, Point};
+use asd4op_engine::{FilterType, SaturationCurve, Target};
+use asd4op_ui::{Edit, Knob, Part, Point, Redraw};
 
-/// Low, high, band, notch and 24 dB.
-pub const SWITCHES: [Point; 5] = [at(600.0), at(655.0), at(715.0), at(780.0), at(840.0)];
+/// Low, high, band and notch.
+pub const SWITCHES: [Point; 4] = [at(600.0), at(655.0), at(715.0), at(780.0)];
+pub const LADDER: Point = at(840.0);
+/// Under the plot: 12 and 24 dB, or the poles of the ladder in their place.
+pub const SLOPES: [Point; 2] = [under(320.0), under(390.0)];
+pub const POLES: [Point; 4] = [under(313.0), under(350.0), under(387.0), under(440.0)];
+/// Soft, warm, hard and fold, while the saturation does something.
+pub const CURVES: [Point; 4] = [under(705.0), under(770.0), under(830.0), under(890.0)];
 
 const fn at(x: f64) -> Point {
     Point::new(x, 80.0)
+}
+
+const fn under(x: f64) -> Point {
+    Point::new(x, 291.0)
 }
 
 fn on_the_page() -> User {
@@ -52,9 +63,9 @@ fn a_click_picks_a_type() {
 #[test]
 fn a_click_changes_the_slope() {
     let mut user = on_the_page();
-    for steep in [true, false] {
+    for (steep, slope) in [(true, SLOPES[1]), (false, SLOPES[0])] {
         user.edits.clear();
-        user.click(SWITCHES[4]);
+        user.click(slope);
         assert_one_change(&user.edits, "Filter 24 dB");
         assert_eq!(user.view().patch.filter.steep, steep);
     }
@@ -72,6 +83,7 @@ fn every_knob_can_be_typed() {
         (Knob::FILTER_RESONANCE, "70 %", "Filter Resonance", "70 %"),
         (Knob::FILTER_DRIVE, "40", "Filter Drive", "40 %"),
         (Knob::FILTER_ENVELOPE, "-50", "Filter Envelope", "−50 %"),
+        (Knob::FILTER_SATURATION, "35 %", "Filter Saturation", "35 %"),
     ] {
         user.edits.clear();
         user.enter(knob, typed);
@@ -89,4 +101,181 @@ fn the_page_follows_the_host() {
     assert_eq!(user.text(Knob::FILTER_FREQUENCY), "20.0 kHz");
     assert_eq!(user.text(Knob::FILTER_ENVELOPE), "−100 %");
     assert_eq!(user.view().patch.filter.filter_type, FilterType::Notch);
+}
+
+/// Every setting of the page that is not about the ladder.
+const OF_THE_OTHER_KINDS: [&str; 5] = [
+    "Filter Type",
+    "Filter 24 dB",
+    "Filter Frequency",
+    "Filter Resonance",
+    "Filter Drive",
+];
+
+#[test]
+fn the_ladder_takes_the_place_of_the_other_kinds_and_leaves_their_settings() {
+    let mut user = on_the_page();
+    user.click(SWITCHES[2]);
+    user.click(SLOPES[1]);
+    let before = OF_THE_OTHER_KINDS.map(|name| user.value(name));
+
+    user.edits.clear();
+    user.click(LADDER);
+    assert_eq!(changed(&user.edits), ["Filter Ladder"]);
+    assert_one_change(&user.edits, "Filter Ladder");
+    assert_eq!(user.view().patch.filter.ladder, 4);
+    user.edits.clear();
+    user.click(LADDER);
+    assert_eq!(user.edits, [], "it is chosen already");
+
+    // Back to the kind it was, and to another one.
+    for (kind, changes) in [
+        (2, &["Filter Ladder"][..]),
+        (1, &["Filter Ladder", "Filter Type"]),
+    ] {
+        user.automate("Filter Ladder", 4.0);
+        user.edits.clear();
+        user.click(SWITCHES[kind]);
+        assert_eq!(changed(&user.edits), changes);
+        assert_eq!(user.view().patch.filter.ladder, 0);
+        assert_eq!(user.value("Filter Type"), kind as f64);
+        if kind == 2 {
+            assert_eq!(OF_THE_OTHER_KINDS.map(|name| user.value(name)), before);
+        }
+    }
+}
+
+/// The host makes one step to undo of what is held at the same time.
+#[test]
+fn leaving_the_ladder_for_another_type_is_one_change() {
+    let mut user = on_the_page();
+    user.click(LADDER);
+    user.edits.clear();
+    user.click(SWITCHES[3]);
+    let steps = user.edits.iter().map(|edit| match edit {
+        Edit::Begin(_) => 'b',
+        Edit::Set(..) => 's',
+        Edit::End(_) => 'e',
+    });
+    assert_eq!(steps.collect::<String>(), "bbssee");
+}
+
+#[test]
+fn the_ladder_has_one_to_four_poles_where_the_others_have_their_slope() {
+    let mut user = on_the_page();
+    user.click(LADDER);
+    for poles in [1, 2, 3, 4u8] {
+        user.edits.clear();
+        user.click(POLES[usize::from(poles) - 1]);
+        assert_eq!(changed(&user.edits), ["Filter Ladder"]);
+        assert_eq!(user.view().patch.filter.ladder, poles);
+        user.edits.clear();
+        user.click(POLES[usize::from(poles) - 1]);
+        assert_eq!(user.edits, []);
+    }
+}
+
+#[test]
+fn the_ladder_comes_back_with_the_poles_it_had() {
+    let mut user = on_the_page();
+    user.click(LADDER);
+    user.click(POLES[1]);
+    user.click(SWITCHES[0]);
+    assert_eq!(user.value("Filter Ladder"), 0.0);
+    user.click(LADDER);
+    assert_eq!(user.value("Filter Ladder"), 2.0);
+}
+
+#[test]
+fn the_curve_is_there_while_the_saturation_does_something() {
+    let click_all = |user: &mut User| {
+        user.edits.clear();
+        for curve in CURVES {
+            user.click(curve);
+        }
+        changed(&user.edits)
+    };
+    // The filter is off in a new sound, and the saturation works without it.
+    let mut user = on_the_page();
+    assert!(!user.view().patch.filter.on);
+    assert_eq!(click_all(&mut user), [""; 0]);
+    user.drag(user.dial(Knob::FILTER_SATURATION), (0.0, -90.0));
+    assert!(user.value("Filter Saturation") > 0.4);
+    for (number, curve) in SaturationCurve::ALL.into_iter().enumerate() {
+        user.automate("Filter Saturation Curve", ((number + 1) % 4) as f64);
+        user.edits.clear();
+        user.click(CURVES[number]);
+        assert_eq!(changed(&user.edits), ["Filter Saturation Curve"]);
+        assert_one_change(&user.edits, "Filter Saturation Curve");
+        assert_eq!(user.view().patch.filter.saturation_curve, curve);
+        user.edits.clear();
+        user.click(CURVES[number]);
+        assert_eq!(user.edits, []);
+    }
+    user.automate("Filter Saturation", 0.0);
+    assert_eq!(click_all(&mut user), [""; 0]);
+
+    // A source raises it from 0.
+    user.automate("Mod Wheel Target 1", Target::Saturation.number().into());
+    user.automate("Mod Wheel Amount 1", 0.5);
+    assert!(!click_all(&mut user).is_empty());
+}
+
+/// A sound of a newer asd.4op may have numbers that are not known here. The ladder is off with one, and the
+/// saturation warm.
+#[test]
+fn unknown_numbers_are_shown_as_such_and_kept_until_another_is_chosen() {
+    let unknown = || {
+        let mut user = on_the_page();
+        user.automate("Filter Type", 1.0);
+        user.automate("Filter Saturation", 0.5);
+        user.automate("Filter Ladder", 7.0);
+        user.automate("Filter Saturation Curve", 9.0);
+        user.edits.clear();
+        user
+    };
+    let mut user = unknown();
+    assert_eq!(user.text(Knob::FILTER_LADDER), "off (7)");
+    assert_eq!(user.text(Knob::FILTER_SATURATION_CURVE), "warm (9)");
+    user.move_to(LADDER);
+    user.move_to(CURVES[0]);
+    for place in [ENVELOPE_SWITCH, ENVELOPE_SWITCH, SLOPES[1], GLOBAL, FILTER] {
+        user.click(place);
+    }
+    assert_eq!(changed(&user.edits), ["Filter 24 dB"]);
+    assert_eq!(user.value("Filter Ladder"), 7.0);
+    assert_eq!(user.value("Filter Saturation Curve"), 9.0);
+
+    for (at, name, value) in [
+        // The type that it plays with is a choice too.
+        (SWITCHES[1], "Filter Ladder", 0.0),
+        (LADDER, "Filter Ladder", 4.0),
+        (CURVES[0], "Filter Saturation Curve", 0.0),
+        (CURVES[1], "Filter Saturation Curve", 1.0),
+    ] {
+        let mut user = unknown();
+        user.click(at);
+        assert_eq!(changed(&user.edits), [name]);
+        assert_eq!(user.value(name), value);
+    }
+}
+
+#[test]
+fn what_the_host_changes_is_drawn_again() {
+    let mut user = on_the_page();
+    user.automate("Filter Saturation", 0.5);
+    for (name, value) in [
+        ("Filter Ladder", 4.0),
+        ("Filter Ladder", 7.0),
+        ("Filter Ladder", 8.0),
+        ("Filter Saturation Curve", 0.0),
+        ("Filter Saturation Curve", 7.0),
+        ("Filter Saturation Curve", 8.0),
+    ] {
+        let before = user.view();
+        user.automate(name, value);
+        let after = user.view();
+        let panel = Redraw::Parts(vec![Part::Display]);
+        assert_eq!(Redraw::between(&before, &after), panel, "{name} {value}");
+    }
 }

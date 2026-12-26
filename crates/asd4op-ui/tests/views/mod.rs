@@ -3,8 +3,10 @@
 
 use asd4op_engine::env::{EnvParams, EnvShape, Looping};
 use asd4op_engine::params::{
-    ENV_BASE, FILTER_ENV, LFO_AMOUNT, LFO_TARGET, LFO_TARGET_2, OP_BASE, OP_SYNC, OP_WAVE_BASE,
-    PITCH_LOOP_STEP, matrix_amount, matrix_target, param, time_to_ms,
+    ENV_BASE, FILTER_DRIVE, FILTER_ENV, FILTER_ENVELOPE, FILTER_FREQUENCY, FILTER_LADDER,
+    FILTER_ON, FILTER_RESONANCE, FILTER_SATURATION, FILTER_SATURATION_CURVE, FILTER_TYPE,
+    LFO_AMOUNT, LFO_TARGET, LFO_TARGET_2, OP_BASE, OP_SYNC, OP_WAVE_BASE, PITCH_LOOP_STEP,
+    matrix_amount, matrix_target, param, time_to_ms,
 };
 use asd4op_engine::reach::Mover;
 use asd4op_engine::wave::{sine_levels, starting_levels};
@@ -359,6 +361,7 @@ pub fn filter() -> View {
         (Knob::FILTER_FREQUENCY, 0.68, "2.19 kHz"),
         (Knob::FILTER_RESONANCE, 0.35, "35 %"),
         (Knob::FILTER_DRIVE, 0.1, "10 %"),
+        (Knob::FILTER_SATURATION, 0.0, "0 %"),
         (Knob::FILTER_ENVELOPE, 0.65, "+30 %"),
         (Knob::FILTER_BY_VELOCITY, 0.5, "0 %"),
         (Knob::FILTER_BY_KEY, 0.5, "0 %"),
@@ -674,6 +677,49 @@ pub fn filter_off() -> View {
         text: "0 %".to_string(),
     };
     view
+}
+
+/// The filter page with these values, as the controls show it.
+fn filter_with(values: &[(usize, f64)]) -> View {
+    let values = [values, &[(FILTER_ON, 1.0)]].concat();
+    let (controls, value) = changed(on_page(Page::Filter), &values);
+    controls.view(&value)
+}
+
+/// A ladder of four poles, below where it would sound by itself, and an envelope that opens it.
+pub fn ladder() -> View {
+    filter_with(&[
+        (FILTER_LADDER, 4.0),
+        (FILTER_FREQUENCY, 0.52),
+        (FILTER_RESONANCE, 0.5),
+        (FILTER_DRIVE, 0.25),
+        (FILTER_ENVELOPE, 0.3),
+    ])
+}
+
+/// So much resonance that the ladder makes a tone of its own.
+pub fn ladder_sounding() -> View {
+    filter_with(&[
+        (FILTER_LADDER, 4.0),
+        (FILTER_FREQUENCY, 0.56),
+        (FILTER_RESONANCE, 0.9),
+    ])
+}
+
+/// The saturation with its curve, which works while the filter is off.
+pub fn saturation() -> View {
+    filter_with(&[(FILTER_ON, 0.0), (FILTER_SATURATION, 0.45)])
+}
+
+/// Poles and a curve that only a newer asd.4op knows. The filter plays as a high-pass, and the curve is
+/// warm.
+pub fn filter_unknown() -> View {
+    filter_with(&[
+        (FILTER_TYPE, 1.0),
+        (FILTER_LADDER, 7.0),
+        (FILTER_SATURATION, 0.3),
+        (FILTER_SATURATION_CURVE, 9.0),
+    ])
 }
 
 /// The sheet of targets over a page.
@@ -1092,7 +1138,7 @@ pub fn copying() -> View {
     view
 }
 
-pub fn all() -> [(&'static str, View); 63] {
+pub fn all() -> [(&'static str, View); 67] {
     [
         ("envelope", envelope()),
         ("wave", wave()),
@@ -1123,6 +1169,10 @@ pub fn all() -> [(&'static str, View); 63] {
         ("lfo-choosing", lfo_choosing()),
         ("filter", filter()),
         ("filter-off", filter_off()),
+        ("ladder", ladder()),
+        ("ladder-sounding", ladder_sounding()),
+        ("saturation", saturation()),
+        ("filter-unknown", filter_unknown()),
         ("global", global()),
         ("soft-top", soft_top()),
         ("spread-in-unison", spread_in_unison()),
