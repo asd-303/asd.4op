@@ -7,6 +7,7 @@
 
 pub mod algorithm;
 mod band_edge;
+mod bending;
 mod detour;
 mod drawn;
 mod drive;
@@ -16,9 +17,12 @@ mod fm;
 mod global;
 mod half_band;
 pub mod heard;
+mod ladder;
+mod laws;
 mod lfo;
 mod matrix;
 mod modulation;
+mod note_volume;
 pub mod operator;
 pub mod params;
 mod phase_rate;
@@ -27,6 +31,7 @@ mod playing;
 mod random;
 pub mod reach;
 mod rules;
+mod saturation;
 mod shaper;
 mod sine;
 mod soft_top;
@@ -57,6 +62,7 @@ use playing::HeldKeys;
 pub use playing::{Playing, VoiceMode};
 pub use random::Random;
 pub use rules::Rules;
+pub use saturation::SaturationCurve;
 use shaper::Shaping;
 pub use shaper::{SHAPER_DELAY, Shaper, ShaperCurve};
 use soft_top::Curve;
@@ -240,7 +246,7 @@ impl Engine {
             voices: vec![Voice::default(); SLOTS].into_boxed_slice(),
             next_age: 0,
             serial: 0,
-            filter: filter::Shared::new(&patch.filter, patch.rules),
+            filter: filter::Shared::new(&patch),
             unison: unison::Settings::new(&patch.global.unison),
             patch,
             routing,
@@ -284,7 +290,7 @@ impl Engine {
         if *patch != self.patch {
             self.patch = *patch;
             self.serial += 1;
-            self.filter = filter::Shared::new(&patch.filter, patch.rules);
+            self.filter = filter::Shared::new(patch);
             self.target = Routing::of(patch);
             self.controllers.set_matrix(&patch.matrix, self.sample_rate);
             self.by_share.send(share_of(patch.rules), self.sample_rate);

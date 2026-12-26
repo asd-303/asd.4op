@@ -5,11 +5,17 @@
 //! mix of these two with the input. The filter being off is one more such mix, and so another
 //! type, another slope and the switch are all glided to in the same way.
 
+use crate::bending::{self, Bending, Place};
 use crate::drive::{Drive, bend_at_once};
 use crate::env::{Env, EnvParams, EnvRates, EnvShape};
+use crate::ladder::{self, STAGES};
+use crate::laws::{feedback, push};
 use crate::modulation::Offsets;
+use crate::note_volume::Weights;
+use crate::reach::may_move;
+use crate::saturation::SaturationCurve;
 use crate::unison::MAX_UNISON;
-use crate::{Rules, Target};
+use crate::{Patch, Rules, Tap, Target};
 use std::f32::consts::{FRAC_1_SQRT_2, LOG2_10, PI};
 
 /// The frequencies it can be set and moved to, in Hz.
@@ -84,16 +90,21 @@ pub struct FilterPatch {
     pub filter_type: FilterType,
     /// Two filters in a row, so it falls off by 24 dB for each octave instead of 12.
     pub steep: bool,
+    /// The poles of the ladder, 1..=4, in place of the type and the slope, or 0 for those.
+    pub ladder: u8,
     pub hz: f32,
     /// 0..=1.
     pub resonance: f32,
-    /// 0..=1. How much what goes into the filter is bent.
+    /// 0..=1. How much what goes into the filter is bent, or how hard the ladder is driven.
     pub drive: f32,
     /// -1..=1. How far, and which way, the envelope moves the frequency.
     pub envelope: f32,
     pub env: EnvParams,
     /// The envelope's levels, curves, loop and time scaling.
     pub env_shape: EnvShape,
+    /// 0..=1. How much each note is bent after the filter, whether that is on or not.
+    pub saturation: f32,
+    pub saturation_curve: SaturationCurve,
 }
 
 impl Default for FilterPatch {
@@ -102,20 +113,31 @@ impl Default for FilterPatch {
             on: false,
             filter_type: FilterType::Low,
             steep: false,
+            ladder: 0,
             hz: 1000.0,
             resonance: 0.0,
             drive: 0.0,
             envelope: 0.0,
             env: EnvParams::default(),
             env_shape: EnvShape::default(),
+            saturation: 0.0,
+            saturation_curve: SaturationCurve::default(),
         }
     }
 }
 
 impl FilterPatch {
     /// How much louder or quieter the filter makes a frequency. Without drive, and without what
-    /// a sample rate does to frequencies close to half of it.
+    /// a sample rate does to frequencies close to half of it. Of the ladder, for a sound too quiet for
+    /// its limit.
     pub fn response(&self, hz: f32) -> f32 {
+        if self.ladder > 0 {
+            let poles = usize::from(self.ladder).min(STAGES);
+            let around = feedback(self.resonance.clamp(0.0, 1.0), self.hz);
+            let [into, _] = push(0.0);
+            let through = ladder::response(hz.into(), self.hz.into(), around.into(), poles);
+            return into * through as f32;
+        }
         let mix = self.filter_type.mix();
         let one = mix.response(hz / self.hz, damping(self.resonance));
         if self.steep {
@@ -242,13 +264,18 @@ struct Settings {
     second: Mix,
 }
 
+/// Where the filter's frequency is, in Hz.
+fn frequency(position: &Position, envelope_level: f32, offsets: &Offsets, sample_rate: f32) -> f32 {
+    let octave = position.octave + position.envelope * envelope_level * ENVELOPE_OCTAVES;
+    // The limits come last, so that what goes down meets what goes up.
+    let hz = offsets.moved(Target::FilterFrequency, octave.exp2());
+    let highest = FILTER_HZ_MAX.min(0.49 * sample_rate);
+    hz.min(highest).max(FILTER_HZ_MIN)
+}
+
 impl Settings {
     fn of(position: &Position, envelope_level: f32, offsets: &Offsets, sample_rate: f32) -> Self {
-        let octave = position.octave + position.envelope * envelope_level * ENVELOPE_OCTAVES;
-        // The limits come last, so that what goes down meets what goes up.
-        let hz = offsets.moved(Target::FilterFrequency, octave.exp2());
-        let highest = FILTER_HZ_MAX.min(0.49 * sample_rate);
-        let hz = hz.min(highest).max(FILTER_HZ_MIN);
+        let hz = frequency(position, envelope_level, offsets, sample_rate);
         Self {
             tuning: (PI * hz / sample_rate).tan(),
             damping: damping(offsets.moved(Target::Resonance, position.resonance)),
@@ -314,20 +341,22 @@ pub(crate) struct Shared {
     target: Position,
     /// Whether drive bends at twice the sample rate, see [`Rules::drive_is_clean`].
     is_clean: bool,
+    bending: bending::Shared,
 }
 
 impl Shared {
-    pub(crate) fn new(patch: &FilterPatch, rules: Rules) -> Self {
+    pub(crate) fn new(patch: &Patch) -> Self {
         Self {
-            on: patch.on,
-            is_clean: rules.drive_is_clean(),
-            target: Position::of(patch),
+            on: patch.filter.on,
+            is_clean: patch.rules.drive_is_clean(),
+            target: Position::of(&patch.filter),
+            bending: bending::Shared::new(&patch.filter, may_move(Target::Saturation, patch)),
         }
     }
 }
 
-/// The filter of one voice. The copies of a note share its envelope and settings, and each has
-/// samples of its own.
+/// The filter of one voice, and the saturation after it. The copies of a note share its envelope and
+/// settings, and each has samples of its own.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Filter {
     env: Env,
@@ -339,10 +368,19 @@ pub(crate) struct Filter {
     begun: bool,
     row: [TwoPoles; 2],
     drive: Drive,
+    bending: Bending,
+    /// How many samples after their envelopes the operators' sound comes in.
+    pub(crate) late: usize,
 }
 
 /// The settings through a few samples, on a straight line.
 pub(crate) struct Sweep {
+    /// Of the filter that is not a ladder, or `None` while it is off.
+    plain: Option<PlainSweep>,
+    bending: Option<bending::Sweep>,
+}
+
+struct PlainSweep {
     now: Settings,
     step: Settings,
     /// Whether the second filter in the row does anything.
@@ -351,6 +389,34 @@ pub(crate) struct Sweep {
     bends: bool,
     /// Whether anything goes through [`Filter::drive`].
     is_driven: bool,
+}
+
+/// What a voice tells its filter for a block or a few samples of it.
+pub(crate) struct Moves<'a, W> {
+    pub(crate) offsets: &'a Offsets,
+    pub(crate) sample_rate: f32,
+    /// Gives how much the envelope of each operator counts in the volume of the note.
+    pub(crate) weights: W,
+}
+
+impl<W: Fn() -> Weights> Moves<'_, W> {
+    /// Where the filter is for the ladder and the saturation.
+    fn place(&self, position: Option<&Position>, envelope_level: f32) -> impl Fn(f32) -> Place {
+        let offsets = *self.offsets;
+        // Without a filter there is no ladder, and it does not matter.
+        let still = Position::of(&FilterPatch::default());
+        let position = position.unwrap_or(&still);
+        let place = Place {
+            hz: frequency(position, envelope_level, &offsets, self.sample_rate),
+            resonance: offsets.moved(Target::Resonance, position.resonance),
+            drive: position.drive,
+            saturation: 0.0,
+        };
+        move |amount| Place {
+            saturation: offsets.moved(Target::Saturation, amount),
+            ..place
+        }
+    }
 }
 
 impl Filter {
@@ -380,7 +446,18 @@ impl Filter {
 
     /// Gets ready for a block of samples. Returns whether the filter does anything in it. If so,
     /// [`Self::sweep`] has to be called for every few samples, and otherwise [`Self::rest`] once.
-    pub(crate) fn begin(&mut self, shared: &Shared, offsets: &Offsets, sample_rate: f32) -> bool {
+    pub(crate) fn begin(
+        &mut self,
+        shared: &Shared,
+        moves: Moves<'_, impl Fn() -> Weights>,
+        tap: Tap,
+    ) -> bool {
+        let &Moves {
+            offsets,
+            sample_rate,
+            ..
+        } = &moves;
+        let is_new = !self.begun;
         let is_off = |(now, _): (Position, _)| now == now.off() && self.drive.is_out();
         if !shared.on && self.now.is_none_or(is_off) {
             self.now = None;
@@ -393,12 +470,24 @@ impl Filter {
                 self.env.advance(&self.rates, 1);
                 shared.target
             };
-            self.drive = Drive::new(start.drive > 0.0 && shared.is_clean);
+            let is_driven = start.drive > 0.0 && !shared.bending.is_ladder();
+            self.drive = Drive::new(is_driven && shared.is_clean);
             let settings = Settings::of(&start, self.env.level(), offsets, sample_rate);
             self.now = Some((start, settings));
         }
         self.begun = true;
-        self.now.is_some()
+        if tap != Tap::Mix {
+            // Nothing goes through it.
+            self.bending = Bending::default();
+            return self.now.is_some();
+        }
+        let bending = shared.bending.moved(offsets);
+        let position = self.now.as_ref().map(|(position, _)| position);
+        let place = moves.place(position, self.env.level());
+        let bends = self
+            .bending
+            .begin(&bending, is_new, place, &moves.weights, sample_rate);
+        bends || self.now.is_some()
     }
 
     /// Lets the envelope go on through samples that the filter does nothing to.
@@ -406,41 +495,88 @@ impl Filter {
         self.env.advance(&self.rates, samples);
     }
 
-    /// The settings through the next few samples. `offsets` are those at their end.
+    /// The settings through the next few samples. The offsets of `moves` are those at their end.
     pub(crate) fn sweep(
         &mut self,
         shared: &Shared,
-        offsets: &Offsets,
-        sample_rate: f32,
+        moves: Moves<'_, impl Fn() -> Weights>,
         samples: usize,
     ) -> Option<Sweep> {
-        let (position, start) = self.now?;
+        if self.now.is_none() && !self.bending.is_in_use() {
+            return None;
+        }
         self.env.advance(&self.rates, samples);
-        let share = (samples as f32 / (GLIDE_S * sample_rate)).min(1.0);
-        let next = position.towards(shared.target, share);
-        let end = Settings::of(&next, self.env.level(), offsets, sample_rate);
-        self.now = Some((next, end));
-        let steep = position.second != Mix::THROUGH || next.second != Mix::THROUGH;
-        if !steep {
-            self.row[1] = TwoPoles::default();
-        }
-        for two_poles in &mut self.row {
-            two_poles.settle();
-        }
-        let per_sample = 1.0 / samples as f32;
-        let bends = position.drive > 0.0 || next.drive > 0.0;
-        Some(Sweep {
-            now: start,
-            step: end.zip(start, |end, start| (end - start) * per_sample),
-            steep,
-            bends,
-            is_driven: self.drive.sweep(bends && shared.is_clean, share, samples),
-        })
+        let share = (samples as f32 / (GLIDE_S * moves.sample_rate)).min(1.0);
+        let next = self
+            .now
+            .map(|(position, _)| position.towards(shared.target, share));
+        let place = moves.place(next.as_ref(), self.env.level());
+        let bending = self.bending.sweep(
+            &shared.bending.moved(moves.offsets),
+            place,
+            &moves.weights,
+            moves.sample_rate,
+            (share, samples),
+        );
+        // While all of the sound goes through the ladder.
+        let is_heard = bending.is_none_or(|sweep| sweep.needs_plain());
+        let plain = self.now.zip(next).map(|((position, start), next)| {
+            let end = Settings::of(&next, self.env.level(), moves.offsets, moves.sample_rate);
+            self.now = Some((next, end));
+            let steep = position.second != Mix::THROUGH || next.second != Mix::THROUGH;
+            if !is_heard {
+                self.row[0] = TwoPoles::default();
+            }
+            if !steep || !is_heard {
+                self.row[1] = TwoPoles::default();
+            }
+            for two_poles in &mut self.row {
+                two_poles.settle();
+            }
+            let per_sample = 1.0 / samples as f32;
+            let bends = is_heard && (position.drive > 0.0 || next.drive > 0.0);
+            PlainSweep {
+                now: start,
+                step: end.zip(start, |end, start| (end - start) * per_sample),
+                steep,
+                bends,
+                is_driven: self.drive.sweep(bends && shared.is_clean, share, samples),
+            }
+        });
+        Some(Sweep { plain, bending })
     }
 
-    /// The next sample of the first `N` copies.
+    /// The next sample of the first `N` copies, whose operators have these envelopes and are `heard` by so
+    /// much.
     #[inline]
-    pub(crate) fn next<const N: usize>(&mut self, input: [f32; N], sweep: &mut Sweep) -> [f32; N] {
+    pub(crate) fn next<const N: usize>(
+        &mut self,
+        input: [f32; N],
+        (envelopes, heard): (&Weights, &Weights),
+        sweep: &mut Sweep,
+    ) -> [f32; N] {
+        let Some(bending) = &mut sweep.bending else {
+            return self.next_plain(input, &mut sweep.plain);
+        };
+        let into = self.bending.before(envelopes, heard, self.late, bending);
+        let input = input.map(|x| x * into);
+        let plain = if bending.needs_plain() {
+            self.next_plain(input, &mut sweep.plain)
+        } else {
+            [0.0; N]
+        };
+        self.bending.next(input, plain, bending)
+    }
+
+    #[inline]
+    fn next_plain<const N: usize>(
+        &mut self,
+        input: [f32; N],
+        sweep: &mut Option<PlainSweep>,
+    ) -> [f32; N] {
+        let Some(sweep) = sweep else {
+            return input;
+        };
         let input = if sweep.is_driven {
             self.drive.next(input, sweep.now.drive)
         } else if sweep.bends {
@@ -455,12 +591,36 @@ impl Filter {
 
     /// How late a note that has just begun comes out of it, in samples.
     pub(crate) fn delay(&self) -> usize {
-        self.drive.ahead()
+        self.drive.ahead() + self.bending.ahead()
     }
 
-    /// Lets a sample of a new note go into the drive before the first that is heard.
-    pub(crate) fn run_ahead<const N: usize>(&mut self, input: [f32; N]) {
-        if let Some((_, settings)) = &self.now
+    /// Whether it can still be heard after the operators are silent.
+    pub(crate) fn sounds(&self) -> bool {
+        self.bending.sounds()
+    }
+
+    /// Lets a sample of a new note go into it before the first that is heard. What it holds without
+    /// drive, ladder or saturation is only what is heard.
+    pub(crate) fn run_ahead<const N: usize>(
+        &mut self,
+        input: [f32; N],
+        carriers: (&Weights, &Weights),
+        sample_rate: f32,
+    ) {
+        if let Some(bending) = self.bending.still(sample_rate) {
+            let plain = self.now.map(|(position, settings)| PlainSweep {
+                now: settings,
+                step: settings.zip(settings, |_, _| 0.0),
+                steep: position.second != Mix::THROUGH,
+                bends: position.drive > 0.0,
+                is_driven: !self.drive.is_out(),
+            });
+            let mut sweep = Sweep {
+                plain,
+                bending: Some(bending),
+            };
+            self.next(input, carriers, &mut sweep);
+        } else if let Some((_, settings)) = &self.now
             && !self.drive.is_out()
         {
             self.drive.next(input, settings.drive);
@@ -473,10 +633,11 @@ impl Filter {
             held[1] = held[0];
         }
         self.drive.split();
+        self.bending.split();
     }
 }
 
-impl Sweep {
+impl PlainSweep {
     #[inline]
     fn filter<const N: usize>(&self, row: &mut [TwoPoles; 2], input: [f32; N]) -> [f32; N] {
         let now = &self.now;

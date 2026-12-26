@@ -3,12 +3,13 @@
 use crate::algorithm::Routing;
 use crate::band_edge;
 use crate::env::{Env, EnvRates, EnvShape};
-use crate::filter::{self, Filter, Sweep};
+use crate::filter::{self, Filter, Moves, Sweep};
 use crate::fm::{self, Raised, Upward, Waves};
 use crate::half_band::{DELAY_DOWN, Rest, Rows};
 use crate::lfo::RunningLfo;
 use crate::matrix::{Controllers, Glide, key_position, octaves_from_middle_c};
 use crate::modulation::{Moment, OWN_RATIO, Offsets, SPAN, Source};
+use crate::note_volume::{self, Weights};
 use crate::phase_rate::{PhaseRate, Pull};
 use crate::pitch_envelope::PitchLevel;
 use crate::rules::Rules;
@@ -263,6 +264,24 @@ impl Block<'_> {
         (places, rooms)
     }
 
+    /// What the voice tells its filter, while its sources ask for `offsets` and its operators play as in
+    /// `now`.
+    fn moves<'a>(
+        &'a self,
+        offsets: &'a Offsets,
+        now: &'a Settings,
+    ) -> Moves<'a, impl Fn() -> Weights> {
+        let weights = || {
+            let levels = std::array::from_fn(|x| now.level[x] * self.target.on[x]);
+            note_volume::weights(&levels, &self.target.carrier)
+        };
+        Moves {
+            offsets,
+            sample_rate: self.sample_rate,
+            weights,
+        }
+    }
+
     /// Whether a source, or the next note of the one voice of a solo mode, may move the operators in
     /// the course of a voice.
     fn may_move_operators(&self) -> bool {
@@ -274,7 +293,11 @@ impl Block<'_> {
             route.amount != 0.0
                 && !matches!(
                     route.target,
-                    Target::None | Target::Volume | Target::FilterFrequency | Target::Resonance
+                    Target::None
+                        | Target::Volume
+                        | Target::FilterFrequency
+                        | Target::Resonance
+                        | Target::Saturation
                 )
         };
         self.patch.matrix.0.as_flattened().iter().any(moves)
@@ -698,9 +721,11 @@ impl Voice {
         self.fade.map_or(1.0, |fade| fade.gain)
     }
 
-    /// Idle when every operator in `audible` (a bitmask) has an idle envelope.
+    /// Idle when every operator in `audible` (a bitmask) has an idle envelope, and what the filter still
+    /// makes of them has faded.
     pub(crate) fn is_idle(&self, audible: u8) -> bool {
         (0..NUM_OPS).all(|x| audible & (1 << x) == 0 || self.env[x].is_idle())
+            && !self.filter.sounds()
     }
 
     pub(crate) fn is_gated(&self, audible: u8) -> bool {
@@ -1092,7 +1117,7 @@ impl Voice {
             || !self.bend_rests(b, &offsets)
             || turned;
         let samples = out.len() as u32;
-        let filtered = self.filter.begin(b.filter, &offsets, b.sample_rate);
+        let filtered = self.filter.begin(b.filter, b.moves(&offsets, &now), b.tap);
         if !filtered {
             self.filter.rest(out.len());
         }
@@ -1130,6 +1155,8 @@ impl Voice {
             // Between the samples its feedback goes on from what it was on them.
             self.twice.fb = self.fb;
             let twice = if self.twice.is_on { Twice::DELAY } else { 0 };
+            // It may turn to twice the rate later than it begins.
+            self.filter.late += top + twice;
             let ahead = filter + top + twice;
             if ahead > 0 {
                 // All that moves it runs ahead with it.
@@ -1188,7 +1215,7 @@ impl Voice {
             };
             let sweep = self
                 .filter
-                .sweep(b.filter, &next_offsets, b.sample_rate, samples);
+                .sweep(b.filter, b.moves(&next_offsets, &now), samples);
             let next_hz = if gliding {
                 self.hz_after((clock - b.clock) as u32, transpose)
             } else {
@@ -1443,7 +1470,8 @@ impl Voice {
             let sound = (&sounds, n);
             let signal = self.signal::<N>(b, &env, &b.routing, &playing, detune, sound);
             if filter {
-                self.filter.run_ahead(signal);
+                let carriers = (&env, &b.routing.carrier);
+                self.filter.run_ahead(signal, carriers, b.sample_rate);
             }
             now.advance(step);
         }
@@ -1481,7 +1509,7 @@ impl Voice {
             let [to_left, to_right] = match b.tap {
                 Tap::Mix => {
                     if let Some(sweep) = &mut sweep {
-                        mix = self.filter.next(mix, sweep);
+                        mix = self.filter.next(mix, (&env, &g.carrier), sweep);
                     }
                     let mut fading = 1.0;
                     if let Some(fade) = &mut self.fade {

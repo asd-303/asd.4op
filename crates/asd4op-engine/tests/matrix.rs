@@ -189,6 +189,7 @@ fn every_source_moves_every_target_by_its_amount_both_ways() {
                 Target::RatioA => patch.ops[0].ratio = 5.0,
                 Target::RatioB => patch.ops[1].ratio = 5.0,
                 Target::RatioC => patch.ops[2].ratio = 5.0,
+                Target::Saturation => patch.filter.saturation = 0.5,
                 _ => {}
             }
             let still = sound(&patch, Target::None, 0.0);

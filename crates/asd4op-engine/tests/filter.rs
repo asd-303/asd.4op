@@ -2,8 +2,8 @@
 
 use asd4op_engine::env::{EnvParams, EnvShape, Looping};
 use asd4op_engine::{
-    Engine, FilterPatch, FilterType, Moment, NUM_ALGORITHMS, NUM_OPS, Patch, Shape, Source, Target,
-    key_to_hz,
+    Engine, FilterPatch, FilterType, Moment, NUM_ALGORITHMS, NUM_OPS, Patch, SaturationCurve,
+    Shape, Source, Target, key_to_hz,
 };
 use std::f64::consts::{PI, TAU};
 
@@ -548,6 +548,7 @@ fn unusual() -> FilterPatch {
         on: false,
         filter_type: FilterType::Notch,
         steep: true,
+        ladder: 4,
         hz: 50.0,
         resonance: 1.0,
         drive: 1.0,
@@ -558,6 +559,9 @@ fn unusual() -> FilterPatch {
             sustain: 0.1,
             release_s: 1.0,
         },
+        // On without the filter, so not here.
+        saturation: 0.0,
+        saturation_curve: SaturationCurve::Fold,
         env_shape: EnvShape {
             initial: 0.8,
             peak: 0.3,

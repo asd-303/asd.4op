@@ -1,10 +1,10 @@
 //! How far sources move parameters: the reach that the screen shows is the one that sounds.
 
 use asd4op_engine::params::{
-    FILTER_FREQUENCY, FILTER_ON, FILTER_RESONANCE, GAIN, Kind, LFO_AMOUNT, LFO_AMOUNT_2, LFO_ON,
-    LFO_PHASE, LFO_RATE, LFO_SHAPE, LFO_STEP_BASE, LFO_STEP_COUNT, LFO_STEPS_ON, LFO_TARGET,
-    OP_BASE, OP_FEEDBACK, PARAMS, PITCH_AMOUNT, PITCH_SUSTAIN, UNISON_DETUNE, UNISON_VOICES,
-    UNISON_WIDTH, matrix_amount, matrix_target, param, patch,
+    FILTER_FREQUENCY, FILTER_ON, FILTER_RESONANCE, FILTER_SATURATION, GAIN, Kind, LFO_AMOUNT,
+    LFO_AMOUNT_2, LFO_ON, LFO_PHASE, LFO_RATE, LFO_SHAPE, LFO_STEP_BASE, LFO_STEP_COUNT,
+    LFO_STEPS_ON, LFO_TARGET, OP_BASE, OP_FEEDBACK, PARAMS, PITCH_AMOUNT, PITCH_SUSTAIN,
+    UNISON_DETUNE, UNISON_VOICES, UNISON_WIDTH, matrix_amount, matrix_target, param, patch,
 };
 use asd4op_engine::reach::{self, Mover};
 use asd4op_engine::{Engine, LfoShape, MatrixSource, Patch, Rules, Target};
@@ -164,6 +164,7 @@ fn the_targets_with_a_knob_are_these() {
         (Target::RatioB, vec![OP_BASE[1]]),
         (Target::RatioC, vec![OP_BASE[2]]),
         (Target::RatioD, vec![OP_BASE[3]]),
+        (Target::Saturation, vec![FILTER_SATURATION]),
     ];
     assert_eq!(found, expected);
 }

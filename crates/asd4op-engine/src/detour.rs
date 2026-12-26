@@ -89,6 +89,11 @@ impl<const DELAY: usize> Detour<DELAY> {
         self.share == 0.0 && self.step == 0.0
     }
 
+    /// Whether the share does not move in the next samples.
+    pub(crate) fn is_still(&self) -> bool {
+        self.step == 0.0
+    }
+
     #[inline]
     pub(crate) fn advance(&mut self) {
         self.share += self.step;

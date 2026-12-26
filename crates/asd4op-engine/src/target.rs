@@ -1,8 +1,8 @@
 //! What modulation can move: the one list of targets, shared by every source.
 
 use crate::params::{
-    FILTER_FREQUENCY, FILTER_RESONANCE, GAIN, LFO_AMOUNT, LFO_AMOUNT_2, LFO_RATE, OP_BASE,
-    OP_FEEDBACK, PITCH_AMOUNT, UNISON_DETUNE, UNISON_WIDTH,
+    FILTER_FREQUENCY, FILTER_RESONANCE, FILTER_SATURATION, GAIN, LFO_AMOUNT, LFO_AMOUNT_2,
+    LFO_RATE, OP_BASE, OP_FEEDBACK, PITCH_AMOUNT, UNISON_DETUNE, UNISON_WIDTH,
 };
 use crate::unison::MOST_DETUNE;
 use crate::{FILTER_HZ_MAX, FILTER_HZ_MIN, OP_A, OP_B, OP_C, OP_D};
@@ -42,6 +42,8 @@ pub enum Target {
     RatioB = 21,
     RatioC = 22,
     RatioD = 23,
+    /// How much each note is bent after the filter.
+    Saturation = 24,
 }
 
 /// How far a source at 100 % moves a target.
@@ -179,10 +181,11 @@ static ROWS: [Row; Target::COUNT] = [
     row(Target::RatioB, "B ratio", Whole(16.0), FIRST_RATIOS, true).of(&[OP_BASE[OP_B]]),
     row(Target::RatioC, "C ratio", Whole(16.0), FIRST_RATIOS, true).of(&[OP_BASE[OP_C]]),
     row(Target::RatioD, "D ratio", Whole(16.0), FIRST_RATIOS, true).of(&[OP_BASE[OP_D]]),
+    row(Target::Saturation, "saturation", Amount(1.0), SHARE, true).of(&[FILTER_SATURATION]),
 ];
 
 impl Target {
-    pub const COUNT: usize = Target::RatioD as usize + 1;
+    pub const COUNT: usize = Target::Saturation as usize + 1;
 
     fn row(self) -> &'static Row {
         &ROWS[self as usize]

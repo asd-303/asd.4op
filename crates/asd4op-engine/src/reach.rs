@@ -104,6 +104,18 @@ impl Mover {
     }
 }
 
+/// Whether any source may move a target of this patch, however little.
+pub(crate) fn may_move(target: Target, patch: &Patch) -> bool {
+    let is_led = |target: Target| {
+        Mover::all()
+            .any(|mover| mover.moved_target(patch) == target && mover.route(patch).amount != 0.0)
+    };
+    // Another source may give the LFO an amount.
+    let lfo = [Mover::Lfo, Mover::LfoSecond];
+    let is_set = lfo.iter().any(|mover| mover.moved_target(patch) == target);
+    is_led(target) || is_set && is_led(Target::LfoAmount)
+}
+
 /// The movers that are set to the parameter with an id, each with its amount, which may be 0.
 pub fn movers(id: usize, patch: &Patch) -> impl Iterator<Item = (Mover, f32)> {
     let target = Target::of_param(id);

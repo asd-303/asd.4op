@@ -237,6 +237,33 @@ fn the_filters_parameters_never_change() {
         ),
         (FILTER_RELEASE, 159, "Filter Release", 0.0, 1.0, 0.35, Time),
         (FILTER_STEEP, 160, "Filter 24 dB", 0.0, 1.0, 0.0, Switch),
+        (
+            FILTER_LADDER,
+            161,
+            "Filter Ladder",
+            0.0,
+            LAST_LADDER,
+            0.0,
+            Ladder,
+        ),
+        (
+            FILTER_SATURATION,
+            162,
+            "Filter Saturation",
+            0.0,
+            1.0,
+            0.0,
+            Percent,
+        ),
+        (
+            FILTER_SATURATION_CURVE,
+            163,
+            "Filter Saturation Curve",
+            0.0,
+            LAST_SATURATION_CURVE,
+            1.0,
+            SaturationCurve,
+        ),
     ];
     for (constant, id, name, min, max, default, kind) in expected {
         let def = param(id);
