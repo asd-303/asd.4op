@@ -56,7 +56,7 @@ impl Fonts {
             regular: font(include_bytes!("../fonts/DMSans-Regular.ttf")),
             medium: font(include_bytes!("../fonts/DMSans-Medium.ttf")),
             bold: font(include_bytes!("../fonts/DMSans-Bold.ttf")),
-            maker: font(include_bytes!("../fonts/FiraSans-Bold.ttf")),
+            maker: font(include_bytes!("../fonts/MakerName-Bold.ttf")),
         }
     }
 
