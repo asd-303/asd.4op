@@ -10,7 +10,7 @@ use crate::theme::Accent;
 use asd4op_engine::algorithm::algorithm;
 use asd4op_engine::heard::{Heard, Obstacle};
 use asd4op_engine::params::{
-    self, ENV_BASE, FILTER_ENV, GAIN, OP_BASE, OP_EXTRA_BASE, OP_FEEDBACK, OP_LEVEL_BY_KEY,
+    self, ENV_BASE, FILTER_ENV, GAIN, OP_BASE, OP_EXTRA_BASE, OP_FEEDBACK, OP_FM, OP_LEVEL_BY_KEY,
     OP_LEVEL_BY_VELOCITY, OP_SYNC, OP_WAVE_BASE,
 };
 use asd4op_engine::reach::Mover;
@@ -91,6 +91,12 @@ impl View {
         }
     }
 
+    /// Whether the selected operator modulates another one in the chosen algorithm.
+    fn modulates(&self) -> bool {
+        let own = 1 << self.operator();
+        self.algorithm().mods.iter().any(|mods| mods & own != 0)
+    }
+
     /// Whether the selected operator has a wave to restart, and if one is chosen to do that, whether it
     /// is on.
     fn can_restart(&self) -> bool {
@@ -152,14 +158,21 @@ impl View {
             Display::Page(page) => (page.content().knob_rows)(self),
             Display::Envelope | Display::Algorithms | Display::Presets => [ENVELOPE, operator],
             Display::Wave => {
-                let wave: &[Knob] = match op.wave.shape {
-                    Shape::Saw | Shape::Square | Shape::Triangle => &[Harmonics, Phase, Sync],
-                    Shape::Drawn => &[Partials, Series, Phase, Sync],
-                    Shape::Sine | Shape::Noise => &[Phase, Sync],
-                };
                 // No operator can restart the last one.
                 let has_leader = self.operator() + 1 < NUM_OPS;
-                let shown = wave.len() - usize::from(!has_leader);
+                let wave: &[Knob] = match (op.wave.shape, has_leader) {
+                    (Shape::Saw | Shape::Square | Shape::Triangle, true) => {
+                        &[Harmonics, Phase, Sync, Fm]
+                    }
+                    (Shape::Saw | Shape::Square | Shape::Triangle, false) => {
+                        &[Harmonics, Phase, Fm]
+                    }
+                    (Shape::Drawn, true) => &[Partials, Series, Phase, Sync, Fm],
+                    (Shape::Drawn, false) => &[Partials, Series, Phase, Fm],
+                    (Shape::Sine | Shape::Noise, true) => &[Phase, Sync, Fm],
+                    (Shape::Sine | Shape::Noise, false) => &[Phase, Fm],
+                };
+                let shown = wave.len() - usize::from(!self.modulates());
                 [&wave[..shown], operator]
             }
         }
@@ -248,6 +261,8 @@ pub enum Knob {
     Phase,
     /// Which operator starts the wave of this one again in each of its cycles.
     Sync,
+    /// How the operator acts on those it modulates. A switch rather than a knob.
+    Fm,
     /// How much the velocity makes the envelope's times shorter or longer.
     ByVelocity,
     /// How much the key makes the envelope's times shorter or longer.
@@ -468,6 +483,7 @@ impl Knob {
             Knob::Multiplier => extra + 3,
             Knob::Phase => extra + 4,
             Knob::Sync => OP_SYNC[operator],
+            Knob::Fm => OP_FM[operator],
             Knob::ByVelocity => ENV_BASE[operator] + 9,
             Knob::ByKey => ENV_BASE[operator] + 10,
             Knob::LevelByVelocity => OP_LEVEL_BY_VELOCITY[operator],
@@ -494,6 +510,7 @@ impl Knob {
             Knob::Feedback => "feedback",
             Knob::Phase => "phase",
             Knob::Sync => "sync",
+            Knob::Fm => "fm",
             Knob::ByVelocity | Knob::LevelByVelocity => "by velocity",
             Knob::ByKey | Knob::LevelByKey => "by key",
             Knob::Harmonics => "harmonics",

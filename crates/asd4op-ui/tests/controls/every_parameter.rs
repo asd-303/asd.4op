@@ -5,13 +5,10 @@ use crate::lfo::{STEPS, SYNC, TARGET, TARGET_2};
 use crate::matrix::target_name;
 use crate::user::{FILTER, FIXED, GLOBAL, LFO, MAIN, MATRIX, OPERATORS, PITCH, User, changed, id};
 use crate::wave::{SHAPES, WAVE_TAB};
-use asd4op_engine::params::{OP_FM, PARAMS, SOFT_TOP, choices, param};
+use asd4op_engine::params::{PARAMS, choices, param};
 use asd4op_ui::{Edit, HEIGHT, Point, Vec2, WIDTH};
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
-
-/// Those whose control is still to come. Until then only hosts can change them.
-const WITHOUT_A_CONTROL: [usize; 1] = [SOFT_TOP];
 
 /// Clicks that lead a new asd.4op to one arrangement of the screen.
 type Clicks = Vec<Point>;
@@ -123,10 +120,8 @@ fn every_parameter_in_the_table_can_be_changed() {
     // No operator comes after D that could restart it, so there is nothing to set.
     let ids = PARAMS.iter().map(|def| def.id);
     let ids = ids.filter(|id| choices(*id).is_none_or(|choices| choices.len() > 1));
-    // Until the screen has them, hosts can set the kinds of FM.
-    let ids = ids.filter(|id| !OP_FM.contains(id));
     let missing = names(ids.filter(|id| !reached.contains(id)));
-    assert_eq!(missing, names(WITHOUT_A_CONTROL.into_iter()));
+    assert!(missing.is_empty(), "no control for {missing:?}");
 }
 
 /// Turns whatever can be turned, on every page, and double-clicks it: where it was grabbed, as for

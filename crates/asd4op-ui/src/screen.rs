@@ -8,10 +8,10 @@ use crate::layout::{
 use crate::picture::Picture;
 use crate::text::Fonts;
 use crate::theme::{BACKGROUND, LINE};
-use crate::view::{Display, View};
+use crate::view::{Display, Knob, View};
 use crate::{
-    envelope, graph, knob, preset_sheet, ratio, save_panel, screen_keyboard, strip, target_field,
-    target_sheet, wave,
+    envelope, fm_switch, graph, knob, preset_sheet, ratio, save_panel, screen_keyboard, strip,
+    target_field, target_sheet, wave,
 };
 
 /// Scales outside this range are clamped into it. The upper end keeps a picture under
@@ -141,6 +141,7 @@ fn draw_part(canvas: &mut Canvas, view: &View, part: Part) {
             (None, Display::Presets) => preset_sheet::draw_presets(canvas, view),
             (None, Display::Page(page)) => (page.content().draw)(canvas, view),
         },
+        Part::Knob(Knob::Fm) => fm_switch::draw(canvas, view),
         Part::Knob(knob) => knob::draw_knob(canvas, view, knob),
         Part::Target(mover) => target_field::draw(canvas, view, mover),
         Part::Ratio => ratio::draw(canvas, view),
@@ -160,7 +161,7 @@ mod tests {
     use crate::Page;
     use crate::range::PointedKnob;
     use crate::screen_keyboard::{KeyboardView, Played};
-    use crate::view::{Copying, Knob, Readout, Readouts, Typing};
+    use crate::view::{Copying, Readout, Readouts, Typing};
     use crate::{Accent, Deletion, Rect, SavePanel};
     use crate::{PresetCategory, PresetField, PresetSheet, PresetView, SheetContent};
     use asd4op_engine::params::matrix_amount;
@@ -252,6 +253,7 @@ mod tests {
             LevelByKey,
             Feedback,
             Phase,
+            Fm,
             Knob::VOLUME,
             Knob::VOLUME_BY_VELOCITY,
             Knob::LFO_RATE,
