@@ -4,7 +4,7 @@ use crate::algorithm::Routing;
 use crate::band_edge;
 use crate::env::{Env, EnvRates, EnvShape};
 use crate::filter::{self, Filter, Sweep};
-use crate::fm::{self, Upward};
+use crate::fm::{self, Raised, Upward, Waves};
 use crate::half_band::{DELAY_DOWN, Rest, Rows};
 use crate::lfo::RunningLfo;
 use crate::matrix::{Controllers, Glide, key_position, octaves_from_middle_c};
@@ -15,7 +15,7 @@ use crate::rules::Rules;
 use crate::sine::sine_of_copy;
 use crate::soft_top::{Curve, SoftTop};
 use crate::song::Song;
-use crate::sync::{Cycles, HardSync};
+use crate::sync::{Cycles, HardSync, MOST_RUNS};
 use crate::unison::{self, MAX_UNISON, Places};
 use crate::wave::{self, Bank, Shape};
 use crate::{
@@ -87,39 +87,46 @@ impl Block<'_> {
     /// The place of operator `x`'s table while its first partial goes `increment` cycles per
     /// sample, or its phase goes as fast with up to `most` partials.
     fn table_place(&self, x: usize, bank: &Bank, increment: f64, most: Option<usize>) -> usize {
+        let highest = wave::highest_partial(increment).min(usize::from(self.partials_set(x)));
+        bank.place(most.map_or(highest, |most| most.min(highest)))
+    }
+
+    /// How many partials operator `x` is set to have.
+    fn partials_set(&self, x: usize) -> u16 {
         let wave = &self.patch.ops[x].wave;
-        let set = match wave.shape {
+        match wave.shape {
             Shape::Drawn => wave.partials,
             _ => wave.harmonics,
-        };
-        let highest = wave::highest_partial(increment).min(usize::from(set));
-        bank.place(most.map_or(highest, |most| most.min(highest)))
+        }
     }
 
     /// What operator `x` plays in a span that starts `start` samples into the block, with its
     /// table on the `way`.
     fn sound(&self, x: usize, start: u32, way: TableWay) -> Sound<'_> {
-        let shape = self.patch.ops[x].wave.shape;
         let Some(bank) = self.bank(x) else {
-            return match shape {
+            return match self.patch.ops[x].wave.shape {
                 Shape::Noise => Sound::Noise,
                 _ => Sound::Sine,
             };
         };
-        let left = match shape {
+        match (way, self.fading_in(x, start)) {
+            (TableWay::At(place), None) => Sound::Table(bank.table(place)),
+            (way, fade) => Sound::Moving(Moving { bank, way, fade }),
+        }
+    }
+
+    /// The fade of operator `x`'s drawn wave, if one goes on so many samples into the block.
+    fn fading_in(&self, x: usize, start: u32) -> Option<Fading<'_>> {
+        let left = match self.patch.ops[x].wave.shape {
             Shape::Drawn => self.fading[x].saturating_sub(start),
             _ => 0,
         };
         let step = 1.0 / self.fade_len as f32;
-        let fade = (left > 0).then(|| Fading {
+        (left > 0).then(|| Fading {
             from: self.drawn.banks(x, self.patch.ops[x].wave.series)[1],
             share: left as f32 * step,
             step,
-        });
-        match (way, fade) {
-            (TableWay::At(place), None) => Sound::Table(bank.table(place)),
-            _ => Sound::Moving(Moving { bank, way, fade }),
-        }
+        })
     }
 
     /// [`tapped`], with the top of the waves rounded off if the voice does so.
@@ -148,6 +155,11 @@ impl Block<'_> {
     fn raising(&self, from: usize, to: usize) -> f32 {
         let edge = |routing: &Routing| routing.raising[from][to] * routing.on[from];
         edge(&self.routing).max(edge(self.target))
+    }
+
+    /// Whether an operator can raise the frequency of `x` in the block.
+    fn is_raised(&self, x: usize) -> bool {
+        (x + 1..NUM_OPS).any(|from| self.raising(from, x) > 0.0)
     }
 
     /// Whether an operator that is heard as it is set, or any if they are `modulated`, raises the
@@ -198,19 +210,22 @@ impl Block<'_> {
     /// The place of the table of each operator that plays from tables and whose phase others move,
     /// so that none of its partials goes faster than its limit, in cycles per sample. The operators
     /// go from one of `ends` to the other, with their pitches times up to `detune` and their
-    /// envelopes up to `heights`.
+    /// envelopes up to `heights`. After it the room that those have whose frequency `is_raised`: only
+    /// theirs is worked out.
     fn moved_places(
         &self,
         ends: [&Settings; 2],
         detune: f64,
         heights: [f32; NUM_OPS],
         limits: [f64; NUM_OPS],
-    ) -> [Option<usize>; NUM_OPS] {
+        is_raised: &[bool; NUM_OPS],
+    ) -> ([Option<usize>; NUM_OPS], [Room; NUM_OPS]) {
         let higher = |of: fn(&Settings, usize) -> f32, x| of(ends[0], x).max(of(ends[1], x));
         let index = f64::from(higher(|end, _| end.index, 0));
         let follow = self.patch.rules.tables_follow_the_phase();
         let mut pulls = [Pull::default(); NUM_OPS];
         let mut places = [None; NUM_OPS];
+        let mut rooms = limits.map(Room::of);
         // D first, as they sound: what moves a phase comes before the phase.
         for x in (0..NUM_OPS).rev() {
             let increment = ends[0].increment[x].max(ends[1].increment[x]) * detune;
@@ -219,7 +234,15 @@ impl Block<'_> {
                 if follow {
                     rate.add(pull, index * f64::from(self.edge(from, x)));
                 }
-                rate.add_raising(pull, raise_at(index) * f64::from(self.raising(from, x)));
+            }
+            if is_raised[x] {
+                rooms[x] = Room {
+                    limit: rate.room(limits[x]),
+                    extra: rate.extra(),
+                };
+                for (from, pull) in pulls.iter().enumerate().skip(x + 1) {
+                    rate.add_raising(pull, raise_at(index) * f64::from(self.raising(from, x)));
+                }
             }
             let slope = match (self.bank(x), self.patch.ops[x].wave.shape) {
                 (Some(bank), _) => {
@@ -237,7 +260,7 @@ impl Block<'_> {
             let height = f64::from(heights[x] * higher(|end, x| end.level[x], x));
             pulls[x] = Pull::new(height, rate.highest(), slope, feedback);
         }
-        places
+        (places, rooms)
     }
 
     /// Whether a source, or the next note of the one voice of a solo mode, may move the operators in
@@ -308,6 +331,8 @@ enum Sound<'a> {
     Noise,
     Table(&'a [AtomicU32]),
     Moving(Moving<'a>),
+    /// Of an operator whose frequency others raise.
+    BySpeed(BySpeed<'a>),
 }
 
 /// A table on the way to another one, or fading in, or both.
@@ -351,13 +376,83 @@ impl Moving<'_> {
             TableWay::At(place) => place as f32,
             TableWay::From(place, step) => (place + step * sample).max(0.0),
         };
-        cycles.map(|cycles| {
-            let new = read_between(&self.bank, place, cycles);
-            let Some(fade) = &self.fade else {
-                return new;
-            };
-            let share = (fade.share - fade.step * sample).max(0.0);
-            new + (read_between(&fade.from, place, cycles) - new) * share
+        cycles.map(|cycles| read_fading(&self.bank, &self.fade, sample, place, cycles))
+    }
+}
+
+/// [`read_between`] so many samples into the span, with what a drawn wave still fades in from.
+#[inline]
+fn read_fading(bank: &Bank, fade: &Option<Fading>, sample: f32, place: f32, cycles: f64) -> f32 {
+    let new = read_between(bank, place, cycles);
+    let Some(fade) = fade else {
+        return new;
+    };
+    let share = (fade.share - fade.step * sample).max(0.0);
+    new + (read_between(&fade.from, place, cycles) - new) * share
+}
+
+/// What a table has room for beside the speed of its wave, in cycles per sample.
+#[derive(Clone, Copy, Debug, Default)]
+struct Room {
+    /// How fast a partial may go.
+    limit: f64,
+    /// How much faster phase modulation makes the wave at most.
+    extra: f64,
+}
+
+impl Room {
+    /// Where no phase is moved.
+    fn of(limit: f64) -> Self {
+        Self { limit, extra: 0.0 }
+    }
+
+    /// These, each led the share `way` to `other`.
+    fn towards(&self, other: &Self, [limit, extra]: [f64; 2]) -> Self {
+        Self {
+            limit: self.limit + (other.limit - self.limit) * limit,
+            extra: self.extra + (other.extra - self.extra) * extra,
+        }
+    }
+}
+
+/// How the tables of an operator go by the speed of its wave through a span. Upward FM takes that from its
+/// own pitch to many times that and back in each cycle: the table for the highest speed alone would lack
+/// partials that are heard at all others.
+// Not a part of `BySpeed`, or every `Sound` would be larger, also for the voices that do not need it.
+#[derive(Clone, Copy, Debug, Default)]
+struct BySample {
+    /// The partials that the wave is set to.
+    set: f64,
+    /// At the start of the span and at its end, and the share of it that a sample is.
+    rooms: [Room; 2],
+    share: f64,
+}
+
+/// A wave whose tables go by how fast it is at each sample, as [`BySample`] says.
+#[derive(Clone, Copy)]
+struct BySpeed<'a> {
+    bank: Bank<'a>,
+    fade: Option<Fading<'a>>,
+}
+
+impl BySpeed<'_> {
+    /// The value of the wave for each copy, so many samples into the span, while it goes on by `speeds`
+    /// cycles per sample.
+    #[inline(never)]
+    fn read<const N: usize>(
+        &self,
+        sample: usize,
+        cycles: [f64; N],
+        speeds: &EachCopy<f64>,
+        tables: &BySample,
+    ) -> [f32; N] {
+        let [from, to] = &tables.rooms;
+        let room = from.towards(to, [tables.share * sample as f64; 2]);
+        std::array::from_fn(|copy| {
+            let speed = speeds[copy].abs() + room.extra;
+            let most = (room.limit / speed.max(1e-9)).clamp(1.0, tables.set);
+            let place = self.bank.place_between(most);
+            read_fading(&self.bank, &self.fade, sample as f32, place, cycles[copy])
         })
     }
 }
@@ -427,6 +522,9 @@ pub(crate) struct Voice {
     /// Where the table of each operator whose phase others move is in its bank, or on its way
     /// between two places. `None` for the others, which have the one for their pitch.
     tables: [Option<f32>; NUM_OPS],
+    /// The room of the tables of each operator whose frequency others raise.
+    rooms: [Option<Room>; NUM_OPS],
+    by_sample: [BySample; NUM_OPS],
     /// Whether the note has begun, and its tables stand somewhere.
     has_tables: bool,
     twice: Twice,
@@ -469,6 +567,10 @@ impl Twice {
 /// The same for an operator that another one restarts: the jumps of a partial reach further than it does
 /// itself, and must not fold into the band.
 const SYNC_RATE: f64 = 0.75;
+
+/// And for one whose table goes by its speed at twice the rate: the partials that are on their way in or
+/// out are a little higher than there is room for, and what comes and goes so fast reaches further.
+const BY_SPEED_RATE: f64 = 1.0;
 
 // Notes with the end of the band taken away run ahead by as many samples as the others.
 const _: () = assert!(Rest::whole(DELAY_DOWN + band_edge::DELAY) == Twice::DELAY);
@@ -813,23 +915,36 @@ impl Voice {
         } else {
             0
         };
-        let places = if limited {
+        let is_raised = |x: usize| self.upward.is_on && b.is_raised(x);
+        let is_raised: [bool; NUM_OPS] = std::array::from_fn(is_raised);
+        let limits = std::array::from_fn(|x| match (self.sync.has_runs[x], is_raised[x]) {
+            (true, _) => SYNC_RATE,
+            (false, true) => self.twice.highest_rate().min(BY_SPEED_RATE),
+            (false, false) => self.twice.highest_rate(),
+        });
+        let (places, rooms) = if limited {
             let heights = std::array::from_fn(|x| {
                 self.env[x].highest_within(&self.rates[x], samples.max(soon))
             });
-            let limits = self.sync.has_runs.map(|has_runs| match has_runs {
-                true => SYNC_RATE,
-                false => self.twice.highest_rate(),
-            });
-            b.moved_places(ends, detune, heights, limits)
+            b.moved_places(ends, detune, heights, limits, &is_raised)
         } else {
-            [None; NUM_OPS]
+            ([None; NUM_OPS], limits.map(Room::of))
         };
         std::array::from_fn(|x| {
             let way = match b.bank(x) {
                 Some(bank) => {
+                    if is_raised[x] {
+                        self.by_sample[x] = BySample {
+                            set: f64::from(b.partials_set(x)).max(1.0),
+                            rooms: self.rooms_on_the_way(x, rooms[x], samples, b.sample_rate),
+                            share: 1.0 / samples as f64,
+                        };
+                        let fade = b.fading_in(x, start);
+                        return Sound::BySpeed(BySpeed { bank, fade });
+                    }
                     let increment = ends[0].increment[x].max(ends[1].increment[x]) * detune;
                     let of_pitch = b.table_place(x, &bank, increment, None);
+                    self.rooms[x] = None;
                     self.table_way(x, of_pitch, (places[x], is_new), samples, b.sample_rate)
                 }
                 None => TableWay::At(0),
@@ -838,12 +953,36 @@ impl Voice {
         })
     }
 
+    /// The room of operator `x`'s tables at the start of the next `samples` and at their end, on the
+    /// way to `goal`. What gets less does so within them, or partials would fold. More room comes as
+    /// softly as in [`Self::table_way`].
+    fn rooms_on_the_way(
+        &mut self,
+        x: usize,
+        goal: Room,
+        samples: usize,
+        sample_rate: f32,
+    ) -> [Room; 2] {
+        let from = self.rooms[x].unwrap_or(goal);
+        let soft = (samples as f64 / f64::from(NEXT_TABLE_S * sample_rate)).min(1.0);
+        let ways = [goal.limit > from.limit, goal.extra < from.extra];
+        let to = from.towards(&goal, ways.map(|is_more| if is_more { soft } else { 1.0 }));
+        self.rooms[x] = Some(to);
+        // Those of the samples that it plays: at twice the rate a wave goes half as far in each.
+        let share = if self.twice.is_on { 0.5 } else { 1.0 };
+        [from, to].map(|room| Room {
+            limit: room.limit * share,
+            extra: room.extra * share,
+        })
+    }
+
     /// Whether a new note would have to leave partials out at the sample rate that its pitch has
     /// room for, at the start or later. A note of which nothing would be left out sounds the same
     /// at twice the rate, and is twice as expensive.
     fn needs_twice(&self, b: &Block, start: &Settings, detune: f64) -> bool {
         let heights = std::array::from_fn(|x| self.rates[x].highest());
-        let places = b.moved_places([start; 2], detune, heights, [0.5; NUM_OPS]);
+        let (limits, is_raised) = ([0.5; NUM_OPS], &[false; NUM_OPS]);
+        let (places, _) = b.moved_places([start; 2], detune, heights, limits, is_raised);
         (0..NUM_OPS).any(|x| match (b.bank(x), places[x]) {
             (Some(bank), Some(place)) => {
                 place < b.table_place(x, &bank, start.increment[x] * detune, None)
@@ -1217,6 +1356,7 @@ impl Voice {
             sample,
             detune,
             upward: &mut self.upward,
+            by_sample: &self.by_sample,
         };
         let (phase, fb) = (&mut self.phase, &mut self.fb);
         let out = operate::<N, false, UP>(phase, fb, env, g, now, &mut play, &mut self.sync);
@@ -1248,6 +1388,7 @@ impl Voice {
             sample,
             detune,
             upward: &mut self.upward,
+            by_sample: &self.by_sample,
         };
         let (phase, sync) = (&mut self.phase, &mut self.sync);
         let soft_top = &mut self.soft_top;
@@ -1428,6 +1569,7 @@ struct Play<'a, 'b> {
     /// What the phase steps of each copy are multiplied by.
     detune: &'a EachCopy<f64>,
     upward: &'a mut Upward,
+    by_sample: &'a [BySample; NUM_OPS],
 }
 
 impl Play<'_, '_> {
@@ -1439,6 +1581,9 @@ impl Play<'_, '_> {
             Sound::Noise => cycles.map(|_| noise(&mut self.noise[x]) * self.noise_height),
             Sound::Table(table) => cycles.map(|cycles| wave::read(table, cycles)),
             Sound::Moving(moving) => moving.read(self.sample, cycles),
+            Sound::BySpeed(by_speed) => {
+                by_speed.read(self.sample, cycles, &self.upward.speeds, &self.by_sample[x])
+            }
         }
     }
 }
@@ -1534,30 +1679,45 @@ fn operate<const N: usize, const SYNC: bool, const UP: bool>(
     let mut op_out = [[0.0f32; N]; NUM_OPS];
     let mut modulation = [[0.0f32; N]; NUM_OPS];
     let mut cycles = [Cycles::<N>::default(); NUM_OPS];
-    // The waves alone, without envelope and level.
-    let mut waves = [[0.0f32; N]; NUM_OPS];
+    let mut waves = Waves::<N>::default();
     let detune = play.detune;
     // D first: every modulator is ready before the operators it modulates.
     for x in (0..NUM_OPS).rev() {
         let phase = &mut phase[x];
-        // What modulators add to the frequency now, in cycles per sample.
-        let mut raised = [0.0f64; N];
+        let mut raised = Raised::<N>::default();
+        let mut own = [0.0f64; N];
+        // Of a run that has just begun.
+        let mut to_start = [None; N];
         if UP {
-            for from in x + 1..NUM_OPS {
+            own = std::array::from_fn(|copy| now.increment[x] * detune[copy]);
+            let is_restarted = SYNC && sync.has_runs[x];
+            if is_restarted {
+                to_start = std::array::from_fn(|copy| sync.runs[x].samples_to_start(copy));
+            }
+            let most: [(f64, bool); NUM_OPS] = std::array::from_fn(|from| {
                 let height = f64::from(env[from] * now.level[from] * g.on[from]);
                 let most = height * f64::from(g.raising[from][x]) * raise_at(now.index.into());
+                let is_together =
+                    is_restarted && sync.has_runs[from] && sync.leaders[from] == sync.leaders[x];
+                (most, is_together)
+            });
+            let samples = to_start.map(|samples| samples.unwrap_or(0.0));
+            raised = play.upward.raised(x, &own, &samples, &waves, &most);
+            if is_restarted {
                 for copy in 0..N {
-                    raised[copy] += most * 0.5 * (1.0 + f64::from(waves[from][copy]));
+                    let of_runs = raised.runs.map(|raised| raised[copy]);
+                    sync.runs[x].lead(copy, of_runs, raised.until_start[copy]);
                 }
+            } else {
+                play.upward.go_on(x, &raised.runs[0]);
             }
-            for copy in 0..N {
-                raised[copy] *= now.increment[x] * detune[copy];
-            }
-            let steps = play.upward.go_on(x, &raised);
-            if SYNC && sync.has_runs[x] {
-                for (copy, step) in steps.into_iter().enumerate() {
-                    sync.runs[x].lead(copy, step);
-                }
+            for (speed, (own, raised)) in play
+                .upward
+                .speeds
+                .iter_mut()
+                .zip(own.iter().zip(&raised.runs[0]))
+            {
+                *speed = own + raised;
             }
         }
         let mut moved = [0.0f32; N];
@@ -1581,10 +1741,43 @@ fn operate<const N: usize, const SYNC: bool, const UP: bool>(
                     let runs = &sync.runs[x];
                     let phase = std::array::from_fn(|copy| runs.phase[copy]);
                     let newest = wave_at::<N, N>(play, x, phase, moved, held);
+                    let mut wave = |copy: usize, phase: f64, raised: f64| {
+                        if UP {
+                            play.upward.speeds[0] = own[copy] + raised;
+                        }
+                        let [value] =
+                            wave_at::<N, 1>(play, x, [phase], [moved[copy]], [held[copy]]);
+                        value
+                    };
+                    if UP {
+                        waves.runs[x] = [newest; MOST_RUNS];
+                        waves.until_start[x] = newest;
+                        for copy in 0..N {
+                            if let Some(samples) = to_start[copy].filter(|s| *s != 0.0) {
+                                let raised = raised.until_start[copy];
+                                let way = samples * (own[copy] + raised);
+                                // The middles of so many parts of the way.
+                                const PARTS: usize = 4;
+                                let sum: f32 = (0..PARTS)
+                                    .map(|part| (part as f64 + 0.5) / PARTS as f64)
+                                    .map(|share| wave(copy, phase[copy] + share * way, raised))
+                                    .sum();
+                                waves.until_start[x][copy] = sum / PARTS as f32;
+                            }
+                        }
+                    }
                     std::array::from_fn(|copy| {
-                        runs.heard(copy, newest[copy], |phase| {
-                            let [value] =
-                                wave_at::<N, 1>(play, x, [phase], [moved[copy]], [held[copy]]);
+                        let count = runs.count(copy);
+                        runs.heard(copy, newest[copy], |place, phase| {
+                            let value = wave(copy, phase, raised.runs[place][copy]);
+                            if UP {
+                                // Those after the last are as that one.
+                                let last = place + 1 == count;
+                                let end = if last { MOST_RUNS } else { place + 1 };
+                                for run in &mut waves.runs[x][place..end] {
+                                    run[copy] = value;
+                                }
+                            }
                             value
                         })
                     })
@@ -1596,7 +1789,7 @@ fn operate<const N: usize, const SYNC: bool, const UP: bool>(
                     wave_at::<N, N>(play, x, phase, moved, held)
                 };
             if UP {
-                waves[x] = raw;
+                waves.heard[x] = raw;
             }
             for copy in 0..N {
                 before[copy] = last[copy];
@@ -1617,11 +1810,8 @@ fn operate<const N: usize, const SYNC: bool, const UP: bool>(
         if SYNC && sync.has_runs[x] {
             // The leader comes before those it leads, so it is where they go to now.
             let leader = sync.leaders[x].map(|leader| &cycles[leader]);
-            sync.runs[x].advance(&cycles[x].increment, &raised, sync.starts[x], leader);
+            sync.runs[x].advance(&cycles[x].increment, sync.starts[x], leader);
         }
-    }
-    if UP {
-        play.upward.end_sample();
     }
     (op_out, modulation)
 }

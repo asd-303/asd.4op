@@ -57,9 +57,17 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
     modulator, strong feedback takes its wave more below 0, and the pitch with it
   - What is left of the sound after taking away the formula is 70 dB down, up to key 68 at five sample
     rates from 44.1 to 192 kHz; on higher keys only the highest partials are later, by the way back from
-    twice the rate. A saw raised by a sine folds nothing above -80 dB under 20 kHz
-  - An operator that is restarted can be raised too, but not yet exactly. One that restarts others does
-    that at its pitch, which this does not move
+    twice the rate. A saw raised by a sine stays 80 dB clean under 20 kHz
+    at 110 and 220 Hz, and 60 dB at 590 Hz raised by six times
+  - The partials that a wave has go by its speed at each sample: all that have room while it is slow, and
+    fewer where it is raised, without a step
+  - With sync: a modulator that the same operator restarts begins again at the same moment as the one it
+    raises. So a triangle at half that operator's ratio, from 270° on, is a ramp from 0 to 1 in each of its
+    cycles. One that has another leader, or none, raises by its wave as it goes on through the restarts, and
+    so does one that is restarted while the raised one is not. In a chain this holds from each to the next.
+    An operator that restarts others does that at its pitch, which this does not move. Measured with such a
+    ramp, up to six times: partials within 0.4 dB up to key 56 and 1 dB at key 68, what folds 70 dB down;
+    at key 80 and 44.1 kHz within 2 dB and 55 dB down
   - Changed under a note, one kind fades out and the other in, in 10 ms
   - Notes with it are played at twice the rate: eight notes of a stack of four that all use it cost three
     times as much with sines, 1.5 times with a saw as the carrier. Without it nothing costs more

@@ -121,12 +121,25 @@ impl PhaseRate {
         if !self.is_moved {
             return None;
         }
+        Some(((self.room(limit) / self.highest).max(1.0)) as usize)
+    }
+
+    /// How much faster than its pitch it goes at most.
+    pub(crate) fn extra(&self) -> f64 {
+        self.highest - self.pitch
+    }
+
+    /// How fast a partial may go at the highest rate, so that none of what is around it goes beyond
+    /// `limit`.
+    pub(crate) fn room(&self, limit: f64) -> f64 {
+        if !self.is_moved {
+            return limit;
+        }
         // The partials around a partial go on for a little beyond the highest rate, which only
         // holds for a moment. They fall away faster than any power there, and are 70 dB down after
         // so many steps of the modulator's frequency, by the size of Bessel functions.
         let turned = limit / self.highest * self.moved;
         let steps = (20.0 * turned).min(2.0) + 2.0 * turned.cbrt();
-        let room = limit - steps * self.steepest;
-        Some(((room / self.highest).max(1.0)) as usize)
+        limit - steps * self.steepest
     }
 }
