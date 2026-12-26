@@ -6,7 +6,7 @@ use crate::preset_category::{PresetCategory, preset_kind};
 use crate::preset_sheet::{PER_PAGE, SheetPart};
 use crate::save_panel::PanelPart;
 use crate::text_field;
-use asd4op_engine::{Levels, NUM_OPS};
+use asd4op_engine::{Levels, NUM_OPS, Phases};
 use std::mem;
 
 /// What the user wants done with the presets. The caller answers with
@@ -93,21 +93,30 @@ pub enum SavedSound {
         values: Vec<(usize, f64)>,
         /// The levels of the operators' drawn waves.
         drawn: Box<[Levels; NUM_OPS]>,
+        /// The phases of their partials.
+        phases: Box<[Phases; NUM_OPS]>,
     },
 }
 
 impl SavedSound {
-    /// Whether the values or the drawn levels are others than those saved, with the precision
+    /// Whether the values or the drawn waves are others than those saved, with the precision
     /// they are saved in.
-    fn differs(&self, values: &dyn Fn(usize) -> f64, levels: &[Levels; NUM_OPS]) -> bool {
+    fn differs(
+        &self,
+        values: &dyn Fn(usize) -> f64,
+        levels: &[Levels; NUM_OPS],
+        partial_phases: &[Phases; NUM_OPS],
+    ) -> bool {
         match self {
             SavedSound::Nowhere => false,
             SavedSound::Lost => true,
             SavedSound::Values {
                 values: saved,
                 drawn,
+                phases,
             } => {
                 **drawn != *levels
+                    || **phases != *partial_phases
                     || saved
                         .iter()
                         .any(|(id, value)| values(*id) as f32 != *value as f32)
@@ -329,10 +338,11 @@ impl Presets {
         open: bool,
         values: &dyn Fn(usize) -> f64,
         drawn: &[Levels; NUM_OPS],
+        phases: &[Phases; NUM_OPS],
     ) -> PresetView {
         PresetView {
             current: self.current.clone(),
-            changed: self.sound.differs(values, drawn),
+            changed: self.sound.differs(values, drawn, phases),
             can_save: self.sound != SavedSound::Nowhere,
             way_back: self.way_back,
             sheet: if open {

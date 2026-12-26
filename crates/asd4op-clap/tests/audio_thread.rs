@@ -60,7 +60,7 @@ fn build(part: &str, file: &str) -> PathBuf {
 }
 
 /// The factory sounds, those of asd.4op 0.1.0, which have its rules, and each of these again with the
-/// newest ones, whose drive and waves are played in another way.
+/// newest ones, whose drive and waves are played in another way, and with phases in A's drawn wave.
 fn sounds() -> Vec<PathBuf> {
     let sounds_in = |folder: &str| {
         let files = std::fs::read_dir(Path::new(CRATE).join(folder)).unwrap();
@@ -69,6 +69,8 @@ fn sounds() -> Vec<PathBuf> {
         sounds.collect::<Vec<PathBuf>>()
     };
     let number = Rules::NEWEST.number().to_le_bytes();
+    // Half a turn for the first partial.
+    let phases = b"PHAS\x08\0\0\0\x01\0\0\x34\x43\0\0\0";
     let old = sounds_in("tests/releases/0.1.0");
     let own = Path::new(FOLDER).join("newest rules");
     std::fs::create_dir_all(&own).unwrap();
@@ -77,6 +79,7 @@ fn sounds() -> Vec<PathBuf> {
         .map(|old| {
             let content = [
                 &std::fs::read(old).unwrap(),
+                &phases[..],
                 &b"RULE\x04\0\0\0"[..],
                 &number,
             ]

@@ -31,6 +31,7 @@ fn picture_of_all_presets(params: &Params, answer: impl FnOnce(&mut Controls)) -
     let saved = asd4op_ui::SavedSound::Values {
         values: PARAMS.iter().map(|d| (d.id, params.get(d.id))).collect(),
         drawn: Box::new(std::array::from_fn(|x| params.drawn_waves().levels(x))),
+        phases: Box::new(std::array::from_fn(|x| params.drawn_waves().phases(x))),
     };
     controls.set_preset(None, saved);
     let press = |at| Input::Press {

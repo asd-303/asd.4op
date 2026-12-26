@@ -208,6 +208,7 @@ mod tests {
             patch,
             // Every bar as high as it gets.
             drawn: [[1.0; MAX_PARTIALS]; NUM_OPS],
+            phases: [[0.0; MAX_PARTIALS]; NUM_OPS],
             bar: None,
             step: None,
             point: Vec::new(),

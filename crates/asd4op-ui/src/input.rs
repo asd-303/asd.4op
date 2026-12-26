@@ -12,7 +12,7 @@ use crate::target_field;
 use crate::theme::Accent;
 use crate::view::{Display, Knob, View};
 use crate::wave;
-use asd4op_engine::{Levels, OpPatch};
+use asd4op_engine::{Levels, OpPatch, Phases};
 use std::time::Instant;
 
 /// Something the user did. Positions are in logical pixels, those of
@@ -108,6 +108,9 @@ pub struct Response {
     pub preset: Option<PresetRequest>,
     /// New levels for the drawn wave of an operator, which no parameter holds.
     pub drawn: Option<(usize, Levels)>,
+    /// New phases for the partials of that wave, only together with levels. Without them the wave
+    /// keeps those it has.
+    pub phases: Option<(usize, Phases)>,
     /// A change of drawn levels is over: a drag let go, a click, a typed level or a shape to
     /// start from. It is one step of the sound, for the host to undo.
     pub drawing_done: bool,

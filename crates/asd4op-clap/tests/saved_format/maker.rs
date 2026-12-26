@@ -4,7 +4,7 @@ use super::plugin::Plugin;
 use super::sounds::{HEARD_FROM, Need, Played, Sound};
 use super::table::parts;
 use asd4op_clap::params::{ALGORITHM, GAIN, Kind, PARAMS, ParamDef, Params, choices};
-use asd4op_engine::wave::sine_levels;
+use asd4op_engine::wave::{MAX_PARTIALS, sine_levels};
 use asd4op_engine::{NUM_OPS, Rules, Target};
 
 /// So many are tried for each that is made, and so often. All of it takes some minutes, but only when
@@ -99,6 +99,7 @@ fn random_sound(dice: &mut Dice) -> Sound {
             .map(|def| f64::from(value(dice, def) as f32))
             .collect(),
         drawn: [sine_levels(); NUM_OPS],
+        phases: [[0.0; MAX_PARTIALS]; NUM_OPS],
         rules: Rules::from_number((dice.share() * (Rules::NEWEST.number() + 1) as f64) as u32),
     };
     // Few partials, which keeps the files small, but some above the lower counts of them.
@@ -107,6 +108,11 @@ fn random_sound(dice: &mut Dice) -> Sound {
             *level = dice.share() as f32;
         }
         levels[dice.one_of(&[20, 21, 40, 41])] = 1.0;
+    }
+    for phases in &mut sound.phases {
+        for phase in &mut phases[..8] {
+            *phase = dice.between(0.0, 360.0) as f32;
+        }
     }
     sound
 }
@@ -185,8 +191,8 @@ pub fn file_of(sound: &Sound) -> Vec<u8> {
     for (def, value) in PARAMS.iter().zip(&sound.values) {
         new.set(def.id, *value);
     }
-    for (x, levels) in sound.drawn.iter().enumerate() {
-        new.drawn_waves().set_levels(x, levels);
+    for (x, (levels, phases)) in sound.drawn.iter().zip(&sound.phases).enumerate() {
+        new.drawn_waves().set_partials(x, levels, phases);
     }
     let mut file = new.save();
     let number = file.len() - 4;

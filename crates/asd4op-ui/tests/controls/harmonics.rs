@@ -274,6 +274,7 @@ fn a_drawn_level_is_part_of_what_the_preset_mark_compares() {
             .map(|d| (d.id, user.value(d.name)))
             .collect(),
         drawn: Box::new([sine_levels(); 4]),
+        phases: Box::new([[0.0; 64]; 4]),
     };
     user.controls.set_preset(Some("organ".into()), saved);
     assert!(!user.view().presets.changed);

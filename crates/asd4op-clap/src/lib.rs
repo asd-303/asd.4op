@@ -4,6 +4,7 @@
 //! asd.4op as a CLAP plugin. Other formats (VST3, AU, stand-alone) come from clap-wrapper.
 
 mod drawn_levels;
+mod drawn_phases;
 mod edits;
 pub mod entry;
 pub mod factory_sounds;

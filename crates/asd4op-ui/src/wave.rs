@@ -81,7 +81,8 @@ pub(crate) fn differs(before: &View, after: &View) -> bool {
     let shown = |view: &View| {
         let x = view.operator();
         let op = &view.patch.ops[x];
-        (op.wave, op.on, op.phase, view.drawn[x], view.bar.clone())
+        let partials = (view.drawn[x], view.phases[x]);
+        (op.wave, op.on, op.phase, partials, view.bar.clone())
     };
     shown(before) != shown(after)
 }
@@ -264,7 +265,7 @@ pub(crate) fn draw(canvas: &mut Canvas, view: &View) {
     // A drawn wave once, over its partials; any other twice, from its phase.
     let cycles = if drawn { 1 } else { 2 };
     let points = 300 * cycles;
-    let cycle = outline(&op.wave, &view.drawn[x], 300);
+    let cycle = outline(&op.wave, &view.drawn[x], &view.phases[x], 300);
     let start = if drawn {
         0
     } else {
