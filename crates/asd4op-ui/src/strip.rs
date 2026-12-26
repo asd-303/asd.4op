@@ -60,6 +60,13 @@ const PREVIOUS_PRESET: Rect = Rect::new(284.0, 14.0, 314.0, 48.0);
 /// As wide for every name, so that the arrows stay under the pointer.
 const PRESET_NAME: Rect = Rect::new(314.0, 14.0, 474.0, 48.0);
 const NEXT_PRESET: Rect = Rect::new(474.0, 14.0, 504.0, 48.0);
+/// The three of them.
+pub(crate) const PRESET_ROW: Rect = Rect::new(
+    PREVIOUS_PRESET.x0,
+    PREVIOUS_PRESET.y0,
+    NEXT_PRESET.x1,
+    NEXT_PRESET.y1,
+);
 const SAVE_LEFT: f64 = 518.0;
 /// Far enough from "save" that no one presses the one for the other.
 const WAY_BACK_LEFT: f64 = 580.0;
@@ -196,7 +203,7 @@ pub(crate) fn draw_strip(canvas: &mut Canvas, view: &View) {
     canvas.text("ASD.303", (RIGHT, 34.0), Align::Right, maker, accent);
 }
 
-fn section_style(lit: bool) -> Style {
+pub(crate) fn section_style(lit: bool) -> Style {
     let face = if lit { Face::Bold } else { Face::Regular };
     Style::new(face, 14.0)
 }

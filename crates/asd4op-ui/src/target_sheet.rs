@@ -34,17 +34,21 @@ fn targets(display: Display) -> Vec<Target> {
     targets
 }
 
+pub(crate) fn sheet(view: &View) -> Sheet {
+    Sheet::new(view, targets(view.display).len(), COLUMNS)
+}
+
 /// The target whose tile is at a point.
 pub(crate) fn target_at(at: Point, view: &View) -> Option<Target> {
     let targets = targets(view.display);
-    let index = Sheet::new(view, targets.len(), COLUMNS).tile_at(at)?;
+    let index = sheet(view).tile_at(at)?;
     Some(targets[index])
 }
 
 pub(crate) fn draw_targets(canvas: &mut Canvas, view: &View, chosen: Target) {
     let targets = targets(view.display);
     let chosen = targets.iter().position(|target| *target == chosen);
-    let sheet = Sheet::new(view, targets.len(), COLUMNS);
+    let sheet = sheet(view);
     sheet.draw(canvas, view, chosen, |canvas, index, tile, ink| {
         let middle = tile.center();
         let at = (middle.x, middle.y + 5.0);

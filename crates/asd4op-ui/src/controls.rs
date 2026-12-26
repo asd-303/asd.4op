@@ -41,7 +41,7 @@ use asd4op_engine::{FilterType, Levels, NUM_ALGORITHMS, NUM_OPS, Phases, Rules};
 use std::time::Duration;
 
 /// How far the pointer may move during a click. Beyond it, it drags.
-const CLICK_REACH: f64 = 3.0;
+pub(crate) const CLICK_REACH: f64 = 3.0;
 const DOUBLE_CLICK_TIME: Duration = Duration::from_millis(400);
 
 /// The way that turns a knob from one end to the other.
@@ -996,6 +996,34 @@ impl Controls {
                     text_field::edit(&mut field.text, &mut field.selected, &key, modifiers);
                 }
             }
+        }
+    }
+
+    /// Whether a press at a point takes hold of something, which goes on until it is let go of: a key, a
+    /// wheel, a knob, a point or bars. Any other press does all it does at once. On a touch screen a
+    /// finger may also want to move the page, and only holds do not leave it that.
+    pub fn takes_hold_at(&self, at: Point, values: &dyn Fn(usize) -> f64) -> bool {
+        if self.presets.is_saving() || self.colours_open {
+            return false;
+        }
+        if let Some(part) = self.keyboard.part_at(at) {
+            return matches!(part, KeyboardPart::Key { .. } | KeyboardPart::Wheel(_));
+        }
+        let view = self.view(values);
+        if let Some(knob) = knob_at(at, &view) {
+            return knob != Knob::Fm;
+        }
+        operator_at(at, &view).is_some()
+            || owner_shown(&view).is_some_and(|owner| corner_at(at, &view, owner).is_some())
+            || wave_page::bars(&view).is_some_and(|bars| bars.reach(at))
+            || step_bars(&view).is_some_and(|bars| bars.reach(at))
+    }
+
+    /// The key of the keyboard at a point, and how hard it is hit there.
+    pub fn key_at(&self, at: Point) -> Option<(u8, f32)> {
+        match self.keyboard.part_at(at)? {
+            KeyboardPart::Key { key, velocity } => Some((key, velocity)),
+            _ => None,
         }
     }
 

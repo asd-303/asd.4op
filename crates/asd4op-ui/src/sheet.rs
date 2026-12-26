@@ -58,6 +58,15 @@ impl Sheet {
         Rect::from_origin_size(origin, size)
     }
 
+    pub(crate) fn columns(&self) -> usize {
+        self.columns
+    }
+
+    /// The places of the tiles.
+    pub(crate) fn tiles(&self) -> impl Iterator<Item = Rect> {
+        (0..self.tiles).map(|index| self.tile(index))
+    }
+
     /// The tile at a point.
     pub(crate) fn tile_at(&self, at: Point) -> Option<usize> {
         (0..self.tiles).find(|index| self.tile(*index).contains(at))

@@ -6,11 +6,12 @@ use crate::params::{Params, position};
 use crate::preset_browser::PresetBrowser;
 use crate::preset_library::PresetLibrary;
 use crate::selection::Remembered;
+
 use crate::settings::{Settings, SettingsFile};
 use crate::system_opener::{Opening, Progress, SystemOpener};
 use asd4op_ui::{
-    Controls, DOWNLOADS, Edit, HEIGHT, Input, Instant, KEYBOARD_HEIGHT, PixelArea, Point, Redraw,
-    Screen, View, WIDTH,
+    Controls, DOWNLOADS, Edit, HEIGHT, Input, Instant, KEYBOARD_HEIGHT, Piece, PixelArea, Point,
+    Redraw, Screen, Selection, UPRIGHT_HEIGHT, UPRIGHT_WIDTH, Upright, View, WIDTH,
 };
 use std::ffi::OsStr;
 use std::sync::Arc;
@@ -44,6 +45,8 @@ pub struct LiveScreen {
     /// window has its new size, the screen stays as it is: it would only be there for a moment in
     /// the wrong one.
     changing: Option<(bool, Option<Instant>)>,
+    /// There if the screen is in the pieces of an upright one.
+    upright: Option<Upright>,
 }
 
 struct Picture {
@@ -58,15 +61,42 @@ struct Picture {
 struct Shown {
     view: View,
     values: Vec<f64>,
+    upright: Option<Upright>,
+}
+
+/// How a part of the window shows the screen. Whoever holds something keeps the one it was pressed in,
+/// so that the way of the pointer counts as in there wherever it goes.
+#[derive(Clone, Copy)]
+pub struct Zoom {
+    corner: (u16, u16),
+    scale: f64,
+    piece: Option<Piece>,
+}
+
+impl Zoom {
+    /// The place on the screen, in its logical pixels, that a pixel of the window shows.
+    pub fn place(&self, x: f64, y: f64) -> Point {
+        let at = Point::new(
+            (x - f64::from(self.corner.0)) / self.scale,
+            (y - f64::from(self.corner.1)) / self.scale,
+        );
+        self.piece.map_or(at, |piece| piece.place(at))
+    }
 }
 
 impl Picture {
     /// The largest that fits into the window, in its middle. The host decides how large the
     /// window is, and may choose a size that asd.4op did not offer.
-    fn filling((width, height): (u16, u16), keyboard: bool) -> Self {
-        let screen_height = HEIGHT + if keyboard { KEYBOARD_HEIGHT } else { 0.0 };
-        let scale = (f64::from(width) / WIDTH).min(f64::from(height) / screen_height);
-        let screen = if keyboard {
+    fn filling((width, height): (u16, u16), keyboard: bool, upright: bool) -> Self {
+        let (screen_width, screen_height) = if upright {
+            (UPRIGHT_WIDTH, UPRIGHT_HEIGHT)
+        } else {
+            (WIDTH, HEIGHT + if keyboard { KEYBOARD_HEIGHT } else { 0.0 })
+        };
+        let scale = (f64::from(width) / screen_width).min(f64::from(height) / screen_height);
+        let screen = if upright {
+            Screen::upright(scale)
+        } else if keyboard {
             Screen::with_keyboard(scale)
         } else {
             Screen::new(scale)
@@ -77,7 +107,7 @@ impl Picture {
         );
         Self {
             // The screen may have limited the scale.
-            scale: f64::from(screen.width()) / WIDTH,
+            scale: f64::from(screen.width()) / screen_width,
             screen,
             corner,
             shown: None,
@@ -114,6 +144,7 @@ impl LiveScreen {
             picture: None,
             used: false,
             changing: None,
+            upright: None,
         }
     }
 
@@ -136,8 +167,21 @@ impl LiveScreen {
     fn fill_window(&mut self) {
         let (width, height) = self.window;
         let keyboard = self.controls.shows_keyboard();
+        let upright = self.upright.is_some();
         self.picture =
-            (width > 0 && height > 0).then(|| Picture::filling((width, height), keyboard));
+            (width > 0 && height > 0).then(|| Picture::filling((width, height), keyboard, upright));
+    }
+
+    /// Shows the screen in the pieces for a phone that is held upright, always with the keys, or whole.
+    /// The window should have the shape for it.
+    pub fn set_upright(&mut self, upright: bool) {
+        if upright != self.upright.is_some() {
+            self.upright = upright.then(Upright::default);
+            if upright && !self.controls.shows_keyboard() {
+                self.show_keyboard(true);
+            }
+            self.fill_window();
+        }
     }
 
     /// Shows or hides the keyboard. The window should have the size for it.
@@ -153,14 +197,71 @@ impl LiveScreen {
 
     /// The place on the screen, in its logical pixels, that a pixel of the window shows.
     pub fn place(&self, x: f64, y: f64) -> Point {
+        let nowhere = Point::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
+        self.zoom_at(x, y).map_or(nowhere, |zoom| zoom.place(x, y))
+    }
+
+    /// How a pixel of the window shows the screen, if it does. All of a whole screen is one.
+    pub fn zoom_at(&self, x: f64, y: f64) -> Option<Zoom> {
         let (corner, scale) = match &self.picture {
             Some(picture) => (picture.corner, picture.scale),
             None => ((0, 0), 1.0),
         };
-        Point::new(
-            (x - f64::from(corner.0)) / scale,
-            (y - f64::from(corner.1)) / scale,
-        )
+        let whole = Zoom {
+            corner,
+            scale,
+            piece: None,
+        };
+        let Some(upright) = self.upright else {
+            return Some(whole);
+        };
+        let piece = upright.piece_at(whole.place(x, y), &self.view())?;
+        Some(Zoom {
+            piece: Some(piece),
+            ..whole
+        })
+    }
+
+    fn view(&self) -> View {
+        self.controls.view(&|id| self.params.get(id))
+    }
+
+    /// Presses the name for the graph of an upright screen, if it is at that pixel of the window.
+    pub fn press_operators(&mut self, x: f64, y: f64) -> bool {
+        let Some(picture) = &self.picture else {
+            return false;
+        };
+        let whole = Zoom {
+            corner: picture.corner,
+            scale: picture.scale,
+            piece: None,
+        };
+        let is_there = Upright::is_on_operators(whole.place(x, y));
+        let view = self.view();
+        let Some(upright) = self.upright.as_mut().filter(|_| is_there) else {
+            return false;
+        };
+        upright.press_operators(&view);
+        // Closes a sheet, and a page that is not about an operator.
+        let selection = Selection {
+            page: None,
+            ..self.controls.selection()
+        };
+        self.controls.select(selection);
+        self.remembered = self.params.selection.select(self.remembered, selection);
+        self.used = true;
+        true
+    }
+
+    /// Whether a press at a point of the screen takes hold of something, as in
+    /// [`Controls::takes_hold_at`].
+    pub fn takes_hold_at(&self, at: Point) -> bool {
+        self.controls.takes_hold_at(at, &|id| self.params.get(id))
+    }
+
+    /// The key of the on-screen keyboard at a point of the screen, and how hard it is hit there.
+    pub fn key_at(&self, at: Point) -> Option<(u8, f32)> {
+        self.controls.key_at(at)
     }
 
     /// Acts on something the user did. Returns whether the screen had a use for it.
@@ -171,6 +272,9 @@ impl LiveScreen {
         let phases = params.all_phases();
         self.controls.show_phases(phases);
         self.controls.show_rules(params.rules());
+        if let Some(upright) = &mut self.upright {
+            upright.follow(&input, &self.controls.view(&|id| params.get(id)));
+        }
         let response = self.controls.handle(input, &|id| params.get(id));
         let is_value = |edit: &Edit| matches!(edit, Edit::Set(..));
         let is_edited = response.drawn.is_some() || response.edits.iter().any(is_value);
@@ -221,6 +325,12 @@ impl LiveScreen {
         }
         self.used = true;
         response.used
+    }
+
+    /// Goes to a preset. Returns whether there is one of that name.
+    pub fn open_preset(&mut self, name: &str) -> bool {
+        self.used = true;
+        self.presets.open(name, &mut self.controls)
     }
 
     fn open_downloads(&mut self) {
@@ -298,6 +408,7 @@ impl LiveScreen {
             && shown.view.drawn == drawn
             && shown.view.phases == phases
             && shown.view.patch.rules == rules
+            && shown.upright == self.upright
         {
             return Vec::new();
         }
@@ -312,22 +423,39 @@ impl LiveScreen {
         let view = self
             .controls
             .view(&|id| position(table, id).map_or(f64::NAN, |place| values[place]));
-        let redraw = match &picture.shown {
-            Some(shown) => Redraw::between(&shown.view, &view),
-            None => Redraw::All,
+        let redraw = match (&picture.shown, self.upright) {
+            (None, _) => Redraw::All,
+            // The parts may have moved, although each of them looks as before.
+            (Some(shown), Some(upright))
+                if shown.upright != self.upright
+                    || !upright.has_same_places(&shown.view, &view) =>
+            {
+                Redraw::All
+            }
+            (Some(shown), _) => Redraw::between(&shown.view, &view),
         };
-        let areas = match redraw {
-            Redraw::All => {
-                picture.screen.draw(&view);
+        let areas = match (redraw, self.upright) {
+            (Redraw::All, upright) => {
+                match upright {
+                    Some(upright) => picture.screen.draw_upright(&view, upright),
+                    None => picture.screen.draw(&view),
+                }
                 vec![whole(self.window)]
             }
-            Redraw::Parts(parts) => parts
+            (Redraw::Parts(parts), upright) => parts
                 .into_iter()
-                .filter_map(|part| picture.screen.draw_part(&view, part))
+                .flat_map(|part| match upright {
+                    Some(upright) => picture.screen.draw_upright_part(&view, upright, part),
+                    None => Vec::from_iter(picture.screen.draw_part(&view, part)),
+                })
                 .filter_map(|area| in_window(area, picture.corner, self.window))
                 .collect(),
         };
-        picture.shown = Some(Shown { view, values });
+        picture.shown = Some(Shown {
+            view,
+            values,
+            upright: self.upright,
+        });
         areas
     }
 

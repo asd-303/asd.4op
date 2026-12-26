@@ -46,6 +46,7 @@ mod target_sheet;
 mod text;
 mod text_field;
 mod theme;
+mod upright;
 mod value;
 mod version_line;
 mod view;
@@ -66,6 +67,7 @@ pub use range::PointedKnob;
 pub use screen::{PixelArea, Screen};
 pub use screen_keyboard::{KeyboardView, Play, Played};
 pub use theme::Accent;
+pub use upright::{Piece, UPRIGHT_HEIGHT, UPRIGHT_WIDTH, Upright};
 pub use version_line::DOWNLOADS;
 pub use view::{
     Copying, Display, Knob, PointedBar, Readout, Readouts, Selection, TextField, Typing, View,

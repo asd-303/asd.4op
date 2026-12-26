@@ -1,13 +1,14 @@
 //! The picture of the screen, and drawing all of it or one part.
 
 use crate::canvas::{Canvas, Tools};
-use crate::geometry::{Rect, Vec2};
+use crate::geometry::{Rect, Size, Vec2};
 use crate::layout::{
     DIVIDER_Y, HEIGHT, KEYBOARD_HEIGHT, Part, WIDTH, area, display_panel, has_upper_row, parts,
 };
 use crate::picture::Picture;
 use crate::text::Fonts;
-use crate::theme::{BACKGROUND, LINE};
+use crate::theme::{BACKGROUND, LINE, PANEL};
+use crate::upright::{Piece, UPRIGHT_HEIGHT, UPRIGHT_WIDTH, Upright};
 use crate::view::{Display, Knob, View};
 use crate::{
     envelope, fm_switch, graph, knob, preset_sheet, ratio, save_panel, screen_keyboard, strip,
@@ -28,15 +29,15 @@ pub struct PixelArea {
 }
 
 impl PixelArea {
-    /// The pixels that `area` touches, at `scale`, on a screen of a logical `height`.
-    fn around(area: Rect, scale: f64, height: f64) -> Self {
+    /// The pixels that `area` touches, at `scale`, on a screen of a logical `size`.
+    fn around(area: Rect, scale: f64, size: Size) -> Self {
         let pixels = area.scale_from_origin(scale).expand();
         let (x, y) = (pixels.x0 as u16, pixels.y0 as u16);
         Self {
             x,
             y,
-            width: (pixels.x1 as u16).min(length(WIDTH, scale)) - x,
-            height: (pixels.y1 as u16).min(length(height, scale)) - y,
+            width: (pixels.x1 as u16).min(length(size.width, scale)) - x,
+            height: (pixels.y1 as u16).min(length(size.height, scale)) - y,
         }
     }
 }
@@ -57,15 +58,20 @@ pub struct Screen {
 impl Screen {
     /// A blank screen without the keyboard. `scale` 1.0 is 960 by 560 pixels.
     pub fn new(scale: f64) -> Self {
-        Self::of_height(scale, HEIGHT)
+        Self::of_size(scale, WIDTH, HEIGHT)
     }
 
     /// A blank screen with room for the keyboard: 960 by 640 pixels at `scale` 1.0.
     pub fn with_keyboard(scale: f64) -> Self {
-        Self::of_height(scale, HEIGHT + KEYBOARD_HEIGHT)
+        Self::of_size(scale, WIDTH, HEIGHT + KEYBOARD_HEIGHT)
     }
 
-    fn of_height(scale: f64, height: f64) -> Self {
+    /// A blank upright screen: [`UPRIGHT_WIDTH`] by [`UPRIGHT_HEIGHT`] pixels at `scale` 1.0.
+    pub fn upright(scale: f64) -> Self {
+        Self::of_size(scale, UPRIGHT_WIDTH, UPRIGHT_HEIGHT)
+    }
+
+    fn of_size(scale: f64, width: f64, height: f64) -> Self {
         let scale = if scale.is_nan() { 1.0 } else { scale };
         let scale = scale.clamp(*SCALES.start(), *SCALES.end());
         Self {
@@ -73,7 +79,7 @@ impl Screen {
             height,
             fonts: Fonts::new(),
             tools: Tools::default(),
-            picture: Picture::new(length(WIDTH, scale), length(height, scale)),
+            picture: Picture::new(length(width, scale), length(height, scale)),
         }
     }
 
@@ -107,11 +113,109 @@ impl Screen {
         Some(self.draw_area(view, area))
     }
 
+    /// Draws all of the upright screen.
+    pub fn draw_upright(&mut self, view: &View, upright: Upright) {
+        let whole = Rect::new(0.0, 0.0, UPRIGHT_WIDTH, UPRIGHT_HEIGHT);
+        let pixels = PixelArea::around(whole, self.scale, Size::new(UPRIGHT_WIDTH, UPRIGHT_HEIGHT));
+        let mut canvas = Canvas::new(pixels, &mut self.tools, &self.fonts, self.scale, Vec2::ZERO);
+        let arrangement = upright.arrangement(view);
+        canvas.fill_rect(whole, BACKGROUND);
+        canvas.fill_rect(arrangement.panel, PANEL);
+        upright.draw_operators(&mut canvas, view);
+        canvas.finish(&mut self.picture);
+        for piece in arrangement.pieces {
+            // And a little more, as its edges are moved to whole pixels.
+            self.draw_piece(view, piece, piece.from.inflate(2.0, 2.0));
+        }
+    }
+
+    /// Draws one part again wherever the upright screen has a piece of it. Returns the pixels that may
+    /// have changed.
+    pub fn draw_upright_part(
+        &mut self,
+        view: &View,
+        upright: Upright,
+        part: Part,
+    ) -> Vec<PixelArea> {
+        let Some(area) = area(part, view) else {
+            return Vec::new();
+        };
+        let pieces = upright.arrangement(view).pieces.into_iter();
+        pieces
+            .filter_map(|piece| self.draw_piece(view, piece, area))
+            .collect()
+    }
+
+    /// Draws as much of an area of the screen as a piece shows.
+    fn draw_piece(&mut self, view: &View, piece: Piece, area: Rect) -> Option<PixelArea> {
+        let scale = piece.scale * self.scale;
+        // Lines are on whole pixels of the whole screen at this scale, and so are the piece's edges.
+        let corner = piece.from.scale_from_origin(scale);
+        let (left, top) = (corner.x0.round(), corner.y0.round());
+        let place = piece.area().scale_from_origin(self.scale);
+        let place = Rect::new(
+            place.x0.round(),
+            place.y0.round(),
+            place.x1.round().min(self.width().into()),
+            place.y1.round().min(self.height().into()),
+        );
+        let shift = Vec2::new(place.x0 - left, place.y0 - top);
+        let there = area.scale_from_origin(scale).expand();
+        let there = Rect::new(
+            there.x0 + shift.x,
+            there.y0 + shift.y,
+            there.x1 + shift.x,
+            there.y1 + shift.y,
+        );
+        let there = there.intersect(place);
+        if there.width() < 1.0 || there.height() < 1.0 {
+            return None;
+        }
+        let pixels = PixelArea {
+            x: there.x0 as u16,
+            y: there.y0 as u16,
+            width: there.width() as u16,
+            height: there.height() as u16,
+        };
+        let origin = Vec2::new(there.x0 - shift.x, there.y0 - shift.y);
+        let shown = Rect::new(
+            origin.x,
+            origin.y,
+            origin.x + there.width(),
+            origin.y + there.height(),
+        );
+        self.draw_pixels(
+            view,
+            shown.scale_from_origin(1.0 / scale),
+            pixels,
+            scale,
+            origin,
+        );
+        Some(pixels)
+    }
+
     fn draw_area(&mut self, view: &View, area: Rect) -> PixelArea {
-        let pixels = PixelArea::around(area, self.scale, self.height);
+        let pixels = PixelArea::around(area, self.scale, Size::new(WIDTH, self.height));
         let origin = Vec2::new(f64::from(pixels.x), f64::from(pixels.y));
-        let mut canvas = Canvas::new(pixels, &mut self.tools, &self.fonts, self.scale, origin);
-        canvas.fill_rect(Rect::new(0.0, 0.0, WIDTH, self.height), BACKGROUND);
+        self.draw_pixels(view, area, pixels, self.scale, origin);
+        pixels
+    }
+
+    /// Draws an area of the screen at a scale into some pixels of the picture. `origin` is the pixel of
+    /// the whole screen that the first of them shows.
+    fn draw_pixels(
+        &mut self,
+        view: &View,
+        area: Rect,
+        pixels: PixelArea,
+        scale: f64,
+        origin: Vec2,
+    ) {
+        let mut canvas = Canvas::new(pixels, &mut self.tools, &self.fonts, scale, origin);
+        canvas.fill_rect(
+            Rect::new(0.0, 0.0, WIDTH, HEIGHT + KEYBOARD_HEIGHT),
+            BACKGROUND,
+        );
         if has_upper_row(view) {
             let panel = display_panel(view);
             canvas.horizontal(panel.x0, panel.x1, DIVIDER_Y, 1.0, LINE);
@@ -125,7 +229,6 @@ impl Screen {
         }
 
         canvas.finish(&mut self.picture);
-        pixels
     }
 }
 
@@ -455,7 +558,11 @@ mod tests {
     /// Draws one part alone, with room around the screen, and checks where it left marks.
     fn assert_stays_inside(view: &View, part: Part, scale: f64) {
         const ROOM: u16 = 50;
-        let allowed = PixelArea::around(area(part, view).unwrap(), scale, height_of(view));
+        let allowed = PixelArea::around(
+            area(part, view).unwrap(),
+            scale,
+            Size::new(WIDTH, height_of(view)),
+        );
         let width = length(WIDTH, scale) + 2 * ROOM;
         let height = length(height_of(view), scale) + 2 * ROOM;
         let mut picture = Picture::new(width, height);
@@ -529,7 +636,8 @@ mod tests {
                 let areas: Vec<(Part, Rect)> = parts(&view)
                     .map(|part| {
                         let part_area = area(part, &view).unwrap();
-                        let pixels = PixelArea::around(part_area, scale, height_of(&view));
+                        let pixels =
+                            PixelArea::around(part_area, scale, Size::new(WIDTH, height_of(&view)));
                         let (x, y) = (f64::from(pixels.x), f64::from(pixels.y));
                         let (right, bottom) =
                             (x + f64::from(pixels.width), y + f64::from(pixels.height));

@@ -40,6 +40,16 @@ const SEARCH: Rect = Rect::new(640.0, TOP, HEADER_RIGHT, BOTTOM);
 /// Kept free on both sides of a name in its tile.
 const TILE_MARGIN: f64 = 10.0;
 
+/// The parts of the header that are on the screen, in two rows for a narrow one.
+pub(crate) fn header_rows(view: &View) -> [Vec<Rect>; 2] {
+    let mut title = vec![BACK];
+    if view.presets.sheet.pages > 1 {
+        title.push(Rect::new(PREVIOUS_PAGE.x0, TOP, NEXT_PAGE.x1, BOTTOM));
+    }
+    // With its frame.
+    [title, vec![SEARCH.inflate(6.0, 1.0)]]
+}
+
 /// What the user can press.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SheetPart {
@@ -56,7 +66,7 @@ pub(crate) enum SheetPart {
     Search,
 }
 
-fn tiles(view: &View) -> Sheet {
+pub(crate) fn tiles(view: &View) -> Sheet {
     let sheet = &view.presets.sheet;
     let mut below_header = display_panel(view);
     below_header.y0 += HEADER_HEIGHT;

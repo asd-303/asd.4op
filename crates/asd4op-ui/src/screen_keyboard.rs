@@ -55,6 +55,15 @@ const OCTAVE_BASELINE: f64 = TOP + 48.0;
 const OCTAVE_MIDDLE: f64 = 226.0;
 const OCTAVE_DOWN: Rect = Rect::new(184.0, TOP + 26.0, 212.0, BOTTOM);
 const OCTAVE_UP: Rect = Rect::new(240.0, TOP + 26.0, 268.0, BOTTOM);
+/// The name with the two arrows below it.
+pub(crate) const OCTAVE: Rect = Rect::new(OCTAVE_DOWN.x0, TOP + 2.0, OCTAVE_UP.x1, BOTTOM - 8.0);
+/// The keys that an upright phone has room for: from middle C, at first, to the E above the next one.
+pub(crate) const UPRIGHT_KEYS: Rect = Rect::new(
+    KEYS.x0 + 14.0 * WHITE_WIDTH,
+    TOP,
+    KEYS.x0 + 24.0 * WHITE_WIDTH,
+    BOTTOM,
+);
 
 /// What is played now, on the screen and on the host's keyboard together.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
