@@ -38,6 +38,14 @@ async function drag(from, to) {
   await page.finger("End", 1);
   await wait(300);
 }
+// A sound device may take its time.
+async function audioIs(state) {
+  for (let n = 0; n < 50; n += 1) {
+    if ((await page.evaluate("asd4op.inside.audio.state")) === state) return true;
+    await wait(100);
+  }
+  return false;
+}
 const values = () => evaluate(`(() => {
   const { wasm } = asd4op.inside;
   return [...new Float32Array(wasm.memory.buffer, wasm.page_values(), wasm.page_values_len())];
@@ -69,7 +77,7 @@ await keep("upright-before-a-tap");
 await evaluate("document.body.style.paddingBottom = '1200px'; 1");
 await tap(...KEYS[0]);
 await wait(300);
-check("a tap turns the sound on", (await evaluate("asd4op.inside.audio.state")) === "running");
+check("a tap turns the sound on", await audioIs("running"));
 await keep("upright");
 
 for (const [n, at] of KEYS.entries()) await page.finger("Start", n + 1, ...at);

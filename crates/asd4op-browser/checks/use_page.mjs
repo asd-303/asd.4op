@@ -81,6 +81,15 @@ const ATTACK = [338, 372];
 const ATTACK_TEXT = [338, 412];
 const MIDDLE_C = [610, 610];
 
+// A sound device may take its time.
+async function audioIs(state) {
+  for (let n = 0; n < 50; n += 1) {
+    if ((await page.evaluate("asd4op.inside.audio.state")) === state) return true;
+    await wait(100);
+  }
+  return false;
+}
+
 // ---- Sound only after a click, and nothing played before it
 
 check("silent before a click", (await page.evaluate("asd4op.inside.audio.state")) === "suspended");
@@ -228,10 +237,11 @@ await page.key("keyDown", "KeyQ", "q");
 await wait(100);
 await hide(true);
 await wait(300);
-check("a hidden tab is silent", (await page.evaluate("asd4op.inside.audio.state")) === "suspended");
+check("a hidden tab is silent", await audioIs("suspended"));
 await hide(false);
 await wait(300);
-check("and has its sound back later", (await page.evaluate("asd4op.inside.audio.state")) === "running");
+check("and has its sound back later", await audioIs("running"));
+await wait(300);
 check("without the key held before", (await loudest()) < 1e-4, await loudest());
 await page.key("keyUp", "KeyQ", "q");
 
