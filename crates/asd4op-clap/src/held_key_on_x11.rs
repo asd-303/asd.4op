@@ -19,7 +19,8 @@ use x11rb::connection::Connection;
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
     BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, ConnectionExt as _, CreateWindowAux, EventMask,
-    InputFocus, KEY_PRESS_EVENT, KEY_RELEASE_EVENT, MOTION_NOTIFY_EVENT, Window, WindowClass,
+    InputFocus, KEY_PRESS_EVENT, KEY_RELEASE_EVENT, KeyButMask, KeyPressEvent, MOTION_NOTIFY_EVENT,
+    Window, WindowClass,
 };
 use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
@@ -27,11 +28,13 @@ use x11rb::{COPY_DEPTH_FROM_PARENT, CURRENT_TIME};
 
 /// Set in the process that has a server of its own.
 const HAS_SERVER: &str = "ASD4OP_TEST_HAS_SERVER";
-const NAME: &str = "held_key_on_x11::a_key_reaches_the_host_as_it_is_played";
 
 const Z: u8 = 52;
 const FIVE: u8 = 14;
 const ENTER: u8 = 36;
+const SHIFT: u8 = 50;
+/// As many as baseview has a name for.
+const KNOWN_KEYS: usize = 144;
 
 /// Longer than a server waits before it repeats a key, which is 660 ms.
 const HELD: Duration = Duration::from_millis(900);
@@ -197,6 +200,55 @@ impl Desk {
         (sent, direct)
     }
 
+    /// Has the host send a key event to asd.4op's window, as Reaper does with those it gets.
+    fn send(&self, down: bool, key: u8) {
+        let inside = self.connection.query_tree(self.host).unwrap();
+        let to = inside.reply().unwrap().children[0];
+        let pointer = self.connection.query_pointer(self.root).unwrap();
+        let event = KeyPressEvent {
+            response_type: if down {
+                KEY_PRESS_EVENT
+            } else {
+                KEY_RELEASE_EVENT
+            },
+            detail: key,
+            root: self.root,
+            event: to,
+            state: pointer.reply().unwrap().mask,
+            same_screen: true,
+            ..KeyPressEvent::default()
+        };
+        self.connection
+            .send_event(false, to, EventMask::NO_EVENT, event)
+            .unwrap()
+            .check()
+            .unwrap();
+    }
+
+    /// The host sends all key events on that it has got from the server.
+    /// Returns those that come back: whether down, which key and with what held.
+    fn back_from_asd4op(&self) -> Vec<(bool, u8, KeyButMask)> {
+        self.connection.get_input_focus().unwrap().reply().unwrap();
+        let mut back = Vec::new();
+        for wait in [PASSING, Duration::ZERO] {
+            while let Some(event) = self.connection.poll_for_event().unwrap() {
+                let (down, key) = match &event {
+                    Event::KeyPress(key) => (true, key),
+                    Event::KeyRelease(key) => (false, key),
+                    _ => continue,
+                };
+                if event.sent_event() {
+                    back.push((down, key.detail, key.state));
+                } else {
+                    self.send(down, key.detail);
+                }
+            }
+            sleep(wait);
+            self.connection.get_input_focus().unwrap().reply().unwrap();
+        }
+        back
+    }
+
     /// A's feedback after typing with `keys` into its number.
     fn typed_feedback(&self, keys: impl FnOnce()) -> f64 {
         self.double_click();
@@ -274,16 +326,102 @@ fn check() {
     assert_eq!(direct.last(), Some(&Release), "the window has closed");
 }
 
-#[test]
-#[ignore = "needs Xvfb"]
-fn a_key_reaches_the_host_as_it_is_played() {
+/// Some hosts have a focus of their own inside their window. While that is on the plugin, they send
+/// the keys that they get on to its window, and take those that come back for themselves. If none
+/// came back, the keys would stop as soon as the pointer leaves asd.4op's window.
+fn check_keys_sent_by_the_host() {
+    let desk = Desk::new();
+    let none = KeyButMask::default();
+    let quick = Duration::from_millis(20);
+
+    desk.point_at(OVER_NOTHING);
+    desk.hold(Z, quick);
+    assert_eq!(desk.heard(), (vec![Press, Release], vec![]), "over asd.4op");
+    desk.point_at(OVER_THE_HOST);
+    desk.hold(Z, quick);
+    let stroke = [(true, Z, none), (false, Z, none)];
+    assert_eq!(desk.back_from_asd4op(), stroke, "outside");
+
+    // Held while the pointer goes out, and in.
+    desk.point_at(OVER_NOTHING);
+    desk.press(Z);
+    desk.point_at(OVER_THE_HOST);
+    desk.release(Z);
+    let halves = [(true, Z, none), (false, Z, none)];
+    assert_eq!(desk.back_from_asd4op(), halves, "let go outside");
+    desk.press(Z);
+    assert_eq!(desk.back_from_asd4op(), halves[..1], "pressed outside");
+    desk.point_at(OVER_NOTHING);
+    desk.release(Z);
+    assert_eq!(desk.back_from_asd4op(), halves[1..], "let go inside");
+
+    // The host sends these itself.
+    desk.press(SHIFT);
+    desk.heard();
+    desk.send(true, Z);
+    desk.send(false, Z);
+    let shift = KeyButMask::SHIFT;
+    let shifted = [(true, Z, shift), (false, Z, shift)];
+    assert_eq!(desk.back_from_asd4op(), shifted, "with Shift");
+    desk.release(SHIFT);
+    desk.heard();
+    let mut back = Vec::new();
+    for key in 8..=u8::MAX {
+        desk.send(true, key);
+        desk.send(false, key);
+        sleep(Duration::from_millis(5));
+    }
+    while let more @ [_, ..] = &desk.back_from_asd4op()[..] {
+        back.extend_from_slice(more);
+    }
+    assert_eq!(back.len(), 2 * KNOWN_KEYS);
+    let mut last = 0;
+    for stroke in back.chunks(2) {
+        let key = stroke[0].1;
+        assert_eq!(stroke, [(true, key, none), (false, key, none)]);
+        assert!(key > last, "{key} after {last}: each is itself");
+        last = key;
+    }
+    assert!(
+        [9, 91, 94, 225]
+            .iter()
+            .all(|key| back.contains(&(true, *key, none)))
+    );
+
+    // Text is not the host's, whoever has sent the keys.
+    desk.point_at(OVER_FEEDBACK);
+    desk.double_click();
+    desk.send(true, FIVE);
+    desk.send(false, FIVE);
+    desk.hold(ENTER, quick);
+    assert_eq!(desk.back_from_asd4op(), [], "typed");
+    assert!(desk.params.get(OP_FEEDBACK[0]) > 0.0);
+
+    // A host that sends on also what comes back does not get it again and again.
+    desk.point_at(OVER_THE_HOST);
+    desk.send(true, Z);
+    let mut rounds = 0;
+    for _ in 0..500 {
+        sleep(Duration::from_millis(1));
+        while let Some(event) = desk.connection.poll_for_event().unwrap() {
+            assert!(matches!(event, Event::KeyPress(_)));
+            rounds += 1;
+            desk.send(true, Z);
+        }
+    }
+    assert!((1..10).contains(&rounds), "{rounds} rounds");
+}
+
+/// Runs the test `name` again, in a process of its own with a server of its own, because the window
+/// takes the server from the environment. There it does the `check`.
+fn with_a_server(name: &str, check: fn()) {
     if std::env::var_os(HAS_SERVER).is_some() {
         return check();
     }
     let (_server, display) = Server::start();
-    // A process of its own, because the window takes the server from the environment.
     let checked = Command::new(std::env::current_exe().unwrap())
-        .args(["--ignored", "--exact", NAME, "--nocapture"])
+        .args(["--ignored", "--exact", "--nocapture"])
+        .arg(format!("held_key_on_x11::{name}"))
         .env(HAS_SERVER, "yes")
         .env("DISPLAY", display)
         .env_remove("WAYLAND_DISPLAY")
@@ -294,4 +432,19 @@ fn a_key_reaches_the_host_as_it_is_played() {
     // Without a test of that name it would succeed too.
     let passed = checked.status.success() && output.contains("1 passed");
     assert!(passed, "{output}{errors}");
+}
+
+#[test]
+#[ignore = "needs Xvfb"]
+fn a_key_reaches_the_host_as_it_is_played() {
+    with_a_server("a_key_reaches_the_host_as_it_is_played", check);
+}
+
+#[test]
+#[ignore = "needs Xvfb"]
+fn a_key_that_the_host_sends_comes_back() {
+    with_a_server(
+        "a_key_that_the_host_sends_comes_back",
+        check_keys_sent_by_the_host,
+    );
 }

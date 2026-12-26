@@ -34,6 +34,8 @@ mod window_focus;
 mod window_input;
 #[cfg(target_os = "linux")]
 mod x11_focus;
+#[cfg(target_os = "linux")]
+mod x11_keycodes;
 
 use asd4op_engine::Engine;
 use clack_extensions::gui::PluginGui;

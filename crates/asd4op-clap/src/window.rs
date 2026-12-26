@@ -290,7 +290,7 @@ impl WindowHandler for WindowScreen {
         }
         #[cfg(target_os = "linux")]
         let repeated = matches!(&event, Event::Keyboard(key)
-            if self.keyboard.system().repeats(key.state.is_down()));
+            if self.keyboard.system().repeats(key));
         // Elsewhere the host decides about the repeats of its keys.
         #[cfg(not(target_os = "linux"))]
         let repeated = false;
