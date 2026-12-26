@@ -22,7 +22,10 @@ export async function openPage(address, { width = 1280, height = 900, scale = 1,
   const profile = mkdtempSync(join(tmpdir(), "asd4op-firefox-"));
   // No display, and a sound device that throws everything away. It takes sound as fast as it comes, so
   // time goes faster for the engine than for the page.
-  const settings = { "media.volume_scale": "0.0", "media.cubeb.backend": "alsa" };
+  // Mozilla's own builds only know PulseAudio. FIREFOX_SOUND=pulse is for a machine where that has no
+  // device but such a one.
+  const usesPulse = process.env.FIREFOX_SOUND === "pulse";
+  const settings = { "media.volume_scale": "0.0", ...(usesPulse ? {} : { "media.cubeb.backend": "alsa" }) };
   // A touch screen, and no mouse.
   const touch = { "dom.w3c_touch_events.enabled": 1, "ui.primaryPointerCapabilities": 1, "ui.allPointerCapabilities": 1 };
   const lines = Object.entries({ ...settings, ...(phone ? touch : {}) })
@@ -33,7 +36,7 @@ export async function openPage(address, { width = 1280, height = 900, scale = 1,
   const env = {
     ...process.env,
     ALSA_CONFIG_PATH: devices,
-    PULSE_SERVER: "/nonexistent",
+    ...(usesPulse ? {} : { PULSE_SERVER: "/nonexistent" }),
     PIPEWIRE_REMOTE: "/nonexistent",
   };
   delete env.DISPLAY;

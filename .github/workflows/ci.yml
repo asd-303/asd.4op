@@ -85,10 +85,22 @@ jobs:
           echo "PAGE=$page" >>"$GITHUB_ENV"
           mkdir "$RUNNER_TEMP/pictures"
 
+      # Firefox plays nothing without a sound device, so there is one that throws everything away.
+      - name: Sound device
+        if: matrix.browser == 'firefox'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=nothing
+          pactl set-default-sink nothing
+          echo "FIREFOX_SOUND=pulse" >>"$GITHUB_ENV"
+
       - name: Use it
         run: node crates/asd4op-browser/checks/use_page.mjs "$PAGE"
 
       - name: Use it on a phone
+        if: ${{ !cancelled() && env.PAGE }}
         run: node crates/asd4op-browser/checks/use_phone.mjs "$PAGE" "$RUNNER_TEMP/pictures"
 
       # No question of the browser, so once is enough.
