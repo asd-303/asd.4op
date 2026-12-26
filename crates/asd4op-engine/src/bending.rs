@@ -7,7 +7,7 @@ use crate::detour::Detour;
 use crate::filter::FilterPatch;
 use crate::half_band::{DELAY_DOWN, DELAY_UP, Rest, Rows};
 use crate::ladder::{self, Ladder, STAGES, Stages};
-use crate::laws::{MIDDLE_FROM, MIDDLE_HZ, feedback, push};
+use crate::laws::{LEAN_HZ, feedback, kept_in_tune, push};
 use crate::modulation::Offsets;
 use crate::note_volume::{Limits, NoteVolume, Weights};
 use crate::saturation::{Bent, Saturation, SaturationCurve};
@@ -26,6 +26,9 @@ const REST: f32 = Rest::share(LATE);
 const REST_BENT: f32 = Rest::share(LATE_BENT);
 const DELAY: usize = Rest::whole(LATE_BENT);
 const _: () = assert!(Rest::whole(LATE) == DELAY);
+
+/// What is below this, which is -80 dB, may end at once, as an envelope does.
+const SILENT: f32 = 1e-4;
 
 /// How far a glide may still have to go when it ends.
 const ARRIVED: f32 = 1e-4;
@@ -132,6 +135,7 @@ struct Settings {
 impl Settings {
     fn of(position: &Position, place: &Place, curves: &Curves, twice_the_rate: f32) -> Self {
         let [into, level] = push(place.drive);
+        let feedback = feedback(place.resonance, place.hz);
         // Without the ladder its numbers do not matter, and need not be worked out.
         let is_ladder = position.ladder > 0.0;
         let bent = |curve| match position.saturates > 0.0 {
@@ -141,11 +145,11 @@ impl Settings {
         Self {
             ladder: position.ladder,
             tuning: if is_ladder {
-                ladder::tuning(place.hz, twice_the_rate)
+                ladder::tuning(place.hz * kept_in_tune(feedback, place.hz), twice_the_rate)
             } else {
                 0.0
             },
-            feedback: feedback(place.resonance, place.hz),
+            feedback,
             push: into,
             heard: position.heard.map(|heard| heard * level),
             saturates: position.saturates,
@@ -210,7 +214,7 @@ struct Way {
     /// The last output before [`Self::rest`].
     out: f32,
     rest: Rest,
-    /// The middle of the wave.
+    /// The middle of the wave that came out last.
     middle: f32,
 }
 
@@ -331,6 +335,12 @@ impl Bending {
         for way in &mut self.ways[..self.used] {
             way.rows.settle();
             way.rest.settle();
+            if self.detour.is_empty() || way.middle.abs() < 1e-20 {
+                way.middle = 0.0;
+            }
+            if way.out.abs() < 1e-20 {
+                way.out = 0.0;
+            }
         }
         let sweep = Self::moving(start, end, sample_rate, samples);
         Some(Sweep {
@@ -354,7 +364,7 @@ impl Bending {
             now: start,
             step: end.zip(start, |end, start| (end - start) * per_sample),
             lateness: ladder::lateness(2.0 * sample_rate),
-            to_middle: (std::f32::consts::TAU * MIDDLE_HZ / sample_rate).min(1.0),
+            to_middle: -(-std::f32::consts::TAU * LEAN_HZ / sample_rate).exp_m1(),
             limits: Limits::new(sample_rate),
             is_ladder: start.ladder > 0.0 || end.ladder > 0.0,
             saturates: start.saturates > 0.0 || end.saturates > 0.0,
@@ -432,17 +442,13 @@ impl Bending {
         let volume = self.volume.of_late(DELAY);
         let highs = HIGHS * now.saturates;
         let rest = REST + (REST_BENT - REST) * now.saturates;
-        // A wave that is hardly bent has its middle where it was.
-        let bent = now.saturates * (now.bent[0].gain * (1.0 / MIDDLE_FROM)).min(1.0);
         std::array::from_fn(|copy| {
             let way = &mut self.ways[copy];
             way.done = done.map(|half| half[copy]);
             way.out = (1.0 + highs) * back[copy] - highs * way.out;
-            let mut out = way.rest.next(way.out, rest);
-            // A curve that is not the same on both sides moves the middle.
+            let out = way.rest.next(way.out, rest) * volume;
             way.middle += sweep.to_middle * (out - way.middle);
-            out -= bent * way.middle;
-            past[copy] + share * (out * volume - past[copy])
+            past[copy] + share * (out - way.middle - past[copy])
         })
     }
 
@@ -470,7 +476,10 @@ impl Bending {
 
     /// Whether it can still be heard after the operators are silent.
     pub(crate) fn sounds(&self) -> bool {
-        self.now.is_some() && self.volume.sounds(DELAY)
+        // What the volume leaves at its end is the middle on its way back.
+        let is_settled = |way: &Way| way.middle.abs() < SILENT;
+        self.now.is_some()
+            && (self.volume.sounds(DELAY) || !self.ways[..self.used].iter().all(is_settled))
     }
 
     /// Lets the second copy of the note go on from where the first one is.

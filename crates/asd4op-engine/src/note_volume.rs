@@ -10,13 +10,14 @@
 
 use crate::NUM_OPS;
 
-/// How long the volume takes from full to silence, and from silence to full in a note that goes on, at
-/// the least.
-const FALL_S: f32 = 0.005;
+/// How long the volume takes at the least to half of what it was, and in a note that goes on from silence to
+/// full.
+const HALVES_S: f32 = 0.001;
 const RISE_S: f32 = 0.001;
 /// Below this, which is -60 dB, no more is taken out in front of the filter.
 const LEAST: f32 = 1e-3;
-/// Below this all carriers together are as good as silent, and all count the same.
+/// Below this, which is -80 dB, all carriers together are as good as silent and all count the same, and a
+/// volume on its way to nothing is there.
 const SILENT: f32 = 1e-4;
 
 /// The most samples that the operators or the way after them may be late.
@@ -81,7 +82,7 @@ impl Default for NoteVolume {
     }
 }
 
-/// How fast the volume may move with each sample.
+/// How fast the volume may move with each sample: by a step up, and by a factor down.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Limits {
     rise: f32,
@@ -93,7 +94,7 @@ impl Limits {
         let step = |seconds: f32| 1.0 / (seconds * sample_rate).max(1.0);
         Self {
             rise: step(RISE_S),
-            fall: step(FALL_S),
+            fall: (-1.0 / (HALVES_S * sample_rate).max(1.0)).exp2(),
         }
     }
 }
@@ -161,7 +162,12 @@ impl NoteVolume {
         let asked = self.asked[(self.at + WAITING - late) % WAITING];
         if asked < self.now {
             self.is_new = false;
-            self.now = asked.max(self.now - limits.fall);
+            let fallen = self.now * limits.fall;
+            self.now = if asked == 0.0 && fallen < SILENT {
+                0.0
+            } else {
+                asked.max(fallen)
+            };
         } else if self.is_new {
             self.now = asked;
         } else {
@@ -203,8 +209,8 @@ mod tests {
             let asked = if (n / 500) % 2 == 0 { 1.0 } else { 0.0 };
             let [into, out] = volume.next(&[asked, 0.0, 0.0, 0.0], &ALONE, 0, limits);
             if let Some(before) = before {
-                assert!((out - before) as f32 <= limits.rise * 1.001);
-                assert!((before - out) as f32 <= limits.fall * 1.001);
+                assert!(out - before <= limits.rise * 1.001);
+                assert!(out >= before * limits.fall * 0.999 || before < 2.0 * SILENT);
             }
             // What comes in never gets higher than the operators are.
             assert!(asked * into <= 1.0 + 1e-6);

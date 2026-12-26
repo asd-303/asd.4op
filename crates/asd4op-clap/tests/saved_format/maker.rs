@@ -83,10 +83,12 @@ fn value(dice: &mut Dice, def: &ParamDef) -> f64 {
             dice.one_of(&targets.collect::<Vec<f64>>())
         }
         // One without a choice does nothing, and so may have any number.
-        Kind::Sync | Kind::Fm => match choices(def.id).unwrap() {
-            [_] => dice.between(1.0, max).round(),
-            choices => dice.one_of(choices),
-        },
+        Kind::Sync | Kind::Fm | Kind::Ladder | Kind::SaturationCurve => {
+            match choices(def.id).unwrap() {
+                [_] => dice.between(1.0, max).round(),
+                choices => dice.one_of(choices),
+            }
+        }
         kind if kind.is_stepped() => dice.between(min - 0.5, max + 0.5).round().clamp(min, max),
         _ => part(dice, 0.1, 0.9),
     }

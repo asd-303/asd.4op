@@ -599,6 +599,11 @@ impl Filter {
         self.bending.sounds()
     }
 
+    /// Whether the ladder or the saturation does anything, or did in the last block.
+    pub(crate) fn is_bending(&self) -> bool {
+        self.bending.is_in_use()
+    }
+
     /// Lets a sample of a new note go into it before the first that is heard. What it holds without
     /// drive, ladder or saturation is only what is heard.
     pub(crate) fn run_ahead<const N: usize>(

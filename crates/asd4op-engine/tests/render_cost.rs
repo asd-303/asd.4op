@@ -4,7 +4,7 @@
 use asd4op_engine::env::{EnvParams, EnvShape, Looping};
 use asd4op_engine::{
     Engine, FilterPatch, FmKind, Global, Lfo, LfoShape, Matrix, MatrixSource, Patch, PitchEnvelope,
-    Playing, Route, Shape, Shaper, ShaperCurve, Source, Target, Unison,
+    Playing, Route, SaturationCurve, Shape, Shaper, ShaperCurve, Source, Target, Unison,
 };
 use std::time::{Duration, Instant};
 
@@ -412,6 +412,44 @@ fn cost_of_the_soft_top() {
                 let name = format!("saws at {at}, {copies} copies, {with} the soft top");
                 measure_engine(&name, playing(&patch, 8), still);
             }
+        }
+    }
+}
+
+/// Eight notes with the ladder and with the saturation, beside the filter that is not a ladder.
+#[test]
+#[ignore = "measures, checks nothing"]
+fn cost_of_the_ladder_and_the_saturation() {
+    let still = |_: &mut Engine, _: usize| {};
+    for copies in [1, 8] {
+        let measure_with = |name: &str, change: &dyn Fn(&mut FilterPatch)| {
+            let mut patch = with_filter(true);
+            patch.global.unison.voices = copies;
+            change(&mut patch.filter);
+            measure_engine(
+                &format!("{name}, {copies} copies"),
+                playing(&patch, 8),
+                still,
+            );
+        };
+        measure_with("no filter", &|filter| filter.on = false);
+        measure_with("24 dB", &|filter| filter.drive = 0.0);
+        measure_with("24 dB and drive", &|_| {});
+        measure_with("ladder", &|filter| filter.ladder = 4);
+        for curve in SaturationCurve::ALL {
+            let name = curve.name();
+            let saturate = |filter: &mut FilterPatch| {
+                filter.saturation = 0.5;
+                filter.saturation_curve = curve;
+            };
+            measure_with(&format!("{name} saturation alone"), &|filter| {
+                filter.on = false;
+                saturate(filter);
+            });
+            measure_with(&format!("ladder and {name} saturation"), &|filter| {
+                filter.ladder = 4;
+                saturate(filter);
+            });
         }
     }
 }

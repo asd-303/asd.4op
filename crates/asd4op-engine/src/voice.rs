@@ -749,16 +749,22 @@ impl Voice {
     fn heights(&self, patch: &Patch, into_block: u32) -> Heights {
         let velocity = self.level_velocity.after(into_block);
         let octaves = self.level_octaves.after(into_block);
+        // A filter that sounds on by itself would click if the volume jumped to that of another note.
+        let of_volume = if self.filter.is_bending() {
+            velocity
+        } else {
+            self.velocity
+        };
         Heights {
             level: patch.ops.map(|op| op.level_of_note(velocity, octaves)),
-            gain: patch.global.velocity_gain(self.velocity),
+            gain: patch.global.velocity_gain(of_volume),
         }
     }
 
-    /// Whether the note's own levels are on their way to those of another note.
+    /// Whether the note's own levels, or its volume, are on their way to those of another note.
     fn levels_are_moving(&self, patch: &Patch) -> bool {
         (self.level_velocity.is_moving() || self.level_octaves.is_moving())
-            && patch.ops.iter().any(OpPatch::level_follows_notes)
+            && (patch.ops.iter().any(OpPatch::level_follows_notes) || self.filter.is_bending())
     }
 
     /// Starts the envelopes for the voice's key and velocity, which are set before.
