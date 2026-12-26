@@ -168,6 +168,9 @@ fn a_tile_asks_for_its_preset() {
     assert_eq!(user.click(preset(3)).preset, None, "an empty place");
 }
 
+/// A way to pick a sound on the sheet, with what it asks for.
+type Pick<'a> = &'a dyn Fn(&mut User) -> Option<PresetRequest>;
+
 #[test]
 fn a_loaded_sound_closes_the_sheet_and_the_screen_is_as_before() {
     let search = |user: &mut User| {
@@ -180,7 +183,7 @@ fn a_loaded_sound_closes_the_sheet_and_the_screen_is_as_before() {
         user.write("b");
         user.click(place(0)).preset
     };
-    let picks: [(&dyn Fn(&mut User) -> Option<PresetRequest>, _); 4] = [
+    let picks: [(Pick, _); 4] = [
         (&|user| user.click(preset(1)).preset, load("b")),
         (
             &|user| user.click(NEW_SOUND).preset,
