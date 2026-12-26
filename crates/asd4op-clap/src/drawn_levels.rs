@@ -25,28 +25,41 @@ pub(crate) fn part(levels: &AllLevels) -> Vec<u8> {
     if *levels == untouched() {
         return Vec::new();
     }
+    project_parts::part(DRAWN, &content(levels))
+}
+
+/// What a part has of a value for each partial of each operator.
+pub(crate) fn content(all: &[[f32; MAX_PARTIALS]; NUM_OPS]) -> Vec<u8> {
     let mut content = Vec::with_capacity(NUM_OPS * (1 + 4 * MAX_PARTIALS));
-    for operator in levels {
-        // The partials up to the last that sounds.
+    for operator in all {
+        // The partials up to the last that is not 0.
         let count = operator
             .iter()
-            .rposition(|level| *level != 0.0)
+            .rposition(|value| *value != 0.0)
             .map_or(0, |last| last + 1);
         content.push(count as u8);
-        for level in &operator[..count] {
-            content.extend_from_slice(&level.to_le_bytes());
+        for value in &operator[..count] {
+            content.extend_from_slice(&value.to_le_bytes());
         }
     }
-    project_parts::part(DRAWN, &content)
+    content
 }
 
 /// The levels in the parts that follow a sound, or those of a new asd.4op if there are none.
 pub(crate) fn load(parts: &[u8]) -> Result<AllLevels, &'static str> {
-    let Some(mut content) = project_parts::find(DRAWN, parts) else {
-        return Ok(untouched());
-    };
-    let mut all = untouched();
-    for levels in &mut all {
+    match project_parts::find(DRAWN, parts) {
+        Some(content) => read(content, wave::limited),
+        None => Ok(untouched()),
+    }
+}
+
+/// The values in the content of a part, those of each operator made valid by `limited`.
+pub(crate) fn read(
+    mut content: &[u8],
+    limited: fn(&[f32]) -> [f32; MAX_PARTIALS],
+) -> Result<[[f32; MAX_PARTIALS]; NUM_OPS], &'static str> {
+    let mut all = [[0.0; MAX_PARTIALS]; NUM_OPS];
+    for values in &mut all {
         let (&count, rest) = content.split_first().ok_or("truncated drawn waves")?;
         let count = usize::from(count);
         if count > MAX_PARTIALS {
@@ -61,7 +74,7 @@ pub(crate) fn load(parts: &[u8]) -> Result<AllLevels, &'static str> {
             .iter()
             .map(|bytes| f32::from_le_bytes(*bytes))
             .collect();
-        *levels = wave::limited(&read);
+        *values = limited(&read);
         content = rest;
     }
     Ok(all)

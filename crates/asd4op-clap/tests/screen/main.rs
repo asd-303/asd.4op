@@ -10,6 +10,7 @@ mod lfo_steps;
 mod lfo_targets;
 mod newer_versions;
 mod parameter_gaps;
+mod partial_phases;
 mod presets;
 mod rig;
 mod rules;

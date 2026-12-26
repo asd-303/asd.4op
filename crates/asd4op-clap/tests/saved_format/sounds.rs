@@ -2,9 +2,9 @@
 
 use super::table::{Meaning, kinds, meaning};
 use asd4op_clap::params::{Kind, OP_SYNC, PARAMS, Params, choices, position};
-use asd4op_engine::wave::sine_levels;
+use asd4op_engine::wave::{MAX_PARTIALS, sine_levels};
 use asd4op_engine::{
-    DrawnWaves, Engine, Levels, NUM_ALGORITHMS, NUM_OPS, Rules, Target, Transport,
+    DrawnWaves, Engine, Levels, NUM_ALGORITHMS, NUM_OPS, Phases, Rules, Target, Transport,
 };
 use std::sync::{Arc, Mutex};
 
@@ -25,6 +25,7 @@ pub struct Sound {
     /// In the order of [`PARAMS`].
     pub values: Vec<f64>,
     pub drawn: [Levels; NUM_OPS],
+    pub phases: [Phases; NUM_OPS],
     pub rules: Rules,
 }
 
@@ -35,6 +36,7 @@ impl Sound {
         Self {
             values: PARAMS.iter().map(|def| params.get(def.id)).collect(),
             drawn: std::array::from_fn(|x| params.drawn_waves().levels(x)),
+            phases: std::array::from_fn(|x| params.drawn_waves().phases(x)),
             rules: params.rules(),
         }
     }
@@ -49,8 +51,8 @@ impl Sound {
 
     fn waves(&self) -> Arc<DrawnWaves> {
         let waves = DrawnWaves::default();
-        for (x, levels) in self.drawn.iter().enumerate() {
-            waves.set_levels(x, levels);
+        for (x, (levels, phases)) in self.drawn.iter().zip(&self.phases).enumerate() {
+            waves.set_partials(x, levels, phases);
         }
         Arc::new(waves)
     }
@@ -114,6 +116,8 @@ pub enum Need {
     /// One of these parameters at this value.
     Value(Vec<usize>, f64),
     DrawnWave(usize),
+    /// Phases of a drawn wave's partials.
+    Phases(usize),
     Rules(u32),
 }
 
@@ -128,6 +132,12 @@ impl Need {
                 format!("{} at {value}, which is {text}", name(ids[0]))
             }
             Need::DrawnWave(x) => format!("a drawn wave of operator {}", ["A", "B", "C", "D"][*x]),
+            Need::Phases(x) => {
+                format!(
+                    "phases in the drawn wave of operator {}",
+                    ["A", "B", "C", "D"][*x]
+                )
+            }
             Need::Rules(number) => format!("the rules {number}"),
         }
     }
@@ -165,6 +175,12 @@ impl Need {
                 let is_drawn = sound.drawn[*x] != sine_levels();
                 let sine = is_drawn.then(|| with(&|other| other.drawn[*x] = sine_levels()));
                 sine.into_iter().collect()
+            }
+            Need::Phases(x) => {
+                const NONE: Phases = [0.0; MAX_PARTIALS];
+                let has_some = sound.phases[*x] != NONE;
+                let without = has_some.then(|| with(&|other| other.phases[*x] = NONE));
+                without.into_iter().collect()
             }
             Need::Rules(number) => {
                 let has_them = sound.rules.number() == *number;
@@ -204,7 +220,8 @@ impl Played {
             return !without.is_empty();
         }
         without.iter().any(|other| {
-            let waves = if other.drawn == self.sound.drawn {
+            let is_drawn_alike = other.drawn == self.sound.drawn;
+            let waves = if is_drawn_alike && other.phases == self.sound.phases {
                 Arc::clone(&self.waves)
             } else {
                 other.waves()
@@ -263,6 +280,7 @@ pub fn needs() -> Vec<Need> {
         needs.extend(leaders.map(|number| Need::Value(vec![id], *number)));
     }
     needs.extend((0..NUM_OPS).map(Need::DrawnWave));
+    needs.extend((0..NUM_OPS).map(Need::Phases));
     needs.extend((0..=Rules::NEWEST.number()).map(Need::Rules));
     needs
 }

@@ -19,6 +19,7 @@ mod newer_versions;
 mod note_levels;
 mod page_kept;
 mod pages;
+mod partial_phases;
 mod playing;
 mod pointer;
 mod preset_categories;

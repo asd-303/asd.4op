@@ -172,6 +172,7 @@ fn a_sound_saved_under_a_name_is_the_same_in_a_new_project() {
     let saved = asd4op_ui::SavedSound::Values {
         values: saved,
         drawn: Box::new(drawn),
+        phases: Box::new([[0.0; 64]; NUM_OPS]),
     };
     controls.set_preset(name, saved);
     screen.update();
@@ -451,6 +452,7 @@ fn searching_500_presets_is_immediate_and_reads_no_file() {
         let saved = || asd4op_ui::SavedSound::Values {
             values: PARAMS.iter().map(|d| (d.id, params.get(d.id))).collect(),
             drawn: Box::new([sine_levels(); NUM_OPS]),
+            phases: Box::new([[0.0; 64]; NUM_OPS]),
         };
         controls.set_preset(None, saved());
         for input in [NAME, SEARCH] {
@@ -738,6 +740,7 @@ fn the_project_comes_back_with_the_name_of_the_preset() {
         asd4op_ui::SavedSound::Values {
             values: values.collect(),
             drawn: Box::new(std::array::from_fn(|x| params.drawn_waves().levels(x))),
+            phases: Box::new(std::array::from_fn(|x| params.drawn_waves().phases(x))),
         }
     };
     let name = Some("καμπάνα".to_string());

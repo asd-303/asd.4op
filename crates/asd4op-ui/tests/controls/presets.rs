@@ -52,6 +52,7 @@ pub fn defaults() -> SavedSound {
     SavedSound::Values {
         values: PARAMS.iter().map(|d| (d.id, d.default)).collect(),
         drawn: Box::new([sine_levels(); NUM_OPS]),
+        phases: Box::new([[0.0; 64]; NUM_OPS]),
     }
 }
 

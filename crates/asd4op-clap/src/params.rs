@@ -5,6 +5,7 @@
 //! instead, which is another number wherever the ids leave a gap.
 
 use crate::drawn_levels::{self, AllLevels};
+use crate::drawn_phases::{self, AllPhases};
 use crate::edits::EditableValue;
 use crate::preset_name::SharedPresetName;
 use crate::replacements::Replacements;
@@ -21,6 +22,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 pub(crate) struct Sound {
     pub(crate) values: Vec<f64>,
     pub(crate) drawn: AllLevels,
+    pub(crate) phases: AllPhases,
     pub(crate) rules: Rules,
 }
 
@@ -28,7 +30,10 @@ impl Sound {
     /// Whether all of it is the same, with the precision it is saved in.
     pub(crate) fn is_same(&self, other: &Sound) -> bool {
         let [own, others] = [self, other].map(|sound| sound.values.iter().map(|v| *v as f32));
-        self.rules == other.rules && self.drawn == other.drawn && own.eq(others)
+        self.rules == other.rules
+            && self.drawn == other.drawn
+            && self.phases == other.phases
+            && own.eq(others)
     }
 }
 
@@ -48,8 +53,8 @@ pub struct Params {
     /// The number of the [`Rules`] of the sound. Part of it, but no parameter: hosts neither see
     /// nor automate it. It is replaced together with the values.
     rules: AtomicU32,
-    /// The levels of the drawn waves, which are part of the sound but no parameters: a host
-    /// could not show or automate 256 levels in a useful way.
+    /// The levels and phases of the drawn waves, which are part of the sound but no parameters: a
+    /// host could not show or automate 256 levels in a useful way.
     drawn: Arc<DrawnWaves>,
     /// The user has changed drawn levels, or the rules with the whole sound, since the host was last
     /// told. Hosts learn of changed values from the values, but of these only when told that the state
@@ -109,13 +114,13 @@ impl Params {
         self.texts_unreported.swap(false, Ordering::Relaxed)
     }
 
-    /// Returns whether any levels changed.
-    fn set_drawn(&self, levels: &AllLevels) -> bool {
+    /// Returns whether any levels or phases changed.
+    fn set_drawn(&self, sound: &Sound) -> bool {
         let mut changed = false;
-        for (operator, levels) in levels.iter().enumerate() {
+        for (operator, (levels, phases)) in sound.drawn.iter().zip(&sound.phases).enumerate() {
             // Most sounds leave them as they are, and their tables need not be made again.
-            if self.drawn.levels(operator) != *levels {
-                self.drawn.set_levels(operator, levels);
+            if self.drawn.levels(operator) != *levels || self.drawn.phases(operator) != *phases {
+                self.drawn.set_partials(operator, levels, phases);
                 changed = true;
             }
         }
@@ -126,7 +131,7 @@ impl Params {
     pub(crate) fn take(&self, sound: &Sound) {
         let changes_rules = self.rules() != sound.rules;
         self.edit_all(&sound.values, sound.rules);
-        if self.set_drawn(&sound.drawn) || changes_rules {
+        if self.set_drawn(sound) || changes_rules {
             self.drawing_done();
         }
         if changes_rules {
@@ -137,6 +142,11 @@ impl Params {
     /// The levels of every operator's drawn wave.
     pub(crate) fn all_drawn(&self) -> AllLevels {
         std::array::from_fn(|operator| self.drawn.levels(operator))
+    }
+
+    /// The phases of their partials.
+    pub(crate) fn all_phases(&self) -> AllPhases {
+        std::array::from_fn(|operator| self.drawn.phases(operator))
     }
 
     pub fn table(&self) -> &'static [ParamDef] {
@@ -193,6 +203,7 @@ impl Params {
         Sound {
             values: self.table.iter().map(ParamDef::in_new_sound).collect(),
             drawn: drawn_levels::untouched(),
+            phases: drawn_phases::NONE,
             rules: Rules::NEWEST,
         }
     }
@@ -202,6 +213,7 @@ impl Params {
         Sound {
             values: self.all().collect(),
             drawn: self.all_drawn(),
+            phases: self.all_phases(),
             rules: self.rules(),
         }
     }
@@ -250,6 +262,7 @@ impl Params {
             out.extend_from_slice(&(value as f32).to_le_bytes());
         }
         out.extend(drawn_levels::part(&self.all_drawn()));
+        out.extend(drawn_phases::part(&self.all_phases()));
         out.extend(sound_rules::part(self.rules()));
         out
     }
@@ -260,7 +273,7 @@ impl Params {
     pub fn load<'a>(&self, data: &'a [u8]) -> Result<&'a [u8], &'static str> {
         let (sound, rest) = self.parse(data)?;
         self.replace_all(&sound.values, sound.rules, EditableValue::load);
-        self.set_drawn(&sound.drawn);
+        self.set_drawn(&sound);
         Ok(rest)
     }
 
@@ -295,10 +308,12 @@ impl Params {
             }
         }
         let drawn = drawn_levels::load(rest)?;
+        let phases = drawn_phases::load(rest)?;
         let rules = sound_rules::load(rest)?;
         let sound = Sound {
             values,
             drawn,
+            phases,
             rules,
         };
         Ok((sound, rest))

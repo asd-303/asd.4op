@@ -395,6 +395,7 @@ fn the_strip_says_so_and_marks_the_changes_again() {
         SavedSound::Values {
             values,
             drawn: Box::new([sine_levels(); NUM_OPS]),
+            phases: Box::new([[0.0; 64]; NUM_OPS]),
         }
     };
     screen.click(NEXT);

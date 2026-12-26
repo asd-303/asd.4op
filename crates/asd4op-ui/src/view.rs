@@ -14,7 +14,7 @@ use asd4op_engine::params::{
     OP_LEVEL_BY_VELOCITY, OP_SYNC, OP_WAVE_BASE,
 };
 use asd4op_engine::reach::Mover;
-use asd4op_engine::{Algorithm, Levels, NUM_OPS, Patch, Shape, Target};
+use asd4op_engine::{Algorithm, Levels, NUM_OPS, Patch, Phases, Shape, Target};
 use std::ops::{Index, IndexMut};
 
 /// Everything the screen needs to know to draw itself.
@@ -23,6 +23,8 @@ pub struct View {
     pub patch: Patch,
     /// The levels of each operator's drawn wave, which are part of the sound but no parameters.
     pub drawn: [Levels; NUM_OPS],
+    /// The phases of their partials.
+    pub phases: [Phases; NUM_OPS],
     /// On the bars of the selected operator's drawn wave.
     pub bar: Option<PointedBar>,
     /// The step of the LFO whose bar the pointer is on or draws, from 0.

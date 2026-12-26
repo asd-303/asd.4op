@@ -9,6 +9,7 @@
 begins with | OPAL
 version | 1
 DRAW | a part after the values
+PHAS | a part after the values
 RULE | a part after the values
 VIEW | a part after the values
 PRES | a part after the values

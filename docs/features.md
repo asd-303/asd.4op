@@ -35,7 +35,11 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   partial's amplitude on a linear scale, as a share of a full sine, at every size of the window:
   measured within 0.1 dB, nothing is turned down when they add up above 1. Bars that the series
   leaves out are empty; the pointer shows the bar's exact level. One drawing is one change of the
-  project for the host; ⬜ drawing one cycle of the wave by hand; ⬜ extended above the drawn
+  project for the host;
+  ✅ a phase for each partial, saved with the sound, shown by the line of the wave, and kept while its
+  levels are drawn. No control sets them yet, a sound brings them; a shape to start from has none.
+  Older versions load such a sound and play it without them;
+  ⬜ drawing one cycle of the wave by hand; ⬜ extended above the drawn
   partials with a roll-off
 - ✅ Phase modulation and feedback work on every waveform but noise, which has no phase. FM of a
   saw by sines is clean: a note whose partials would go above half the sample rate where its phase

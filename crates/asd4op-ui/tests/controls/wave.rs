@@ -18,7 +18,7 @@ pub const SHAPES: [Point; 6] = [
     Point::new(900.0, 80.0),
 ];
 /// Under the levels of a drawn wave: sine, saw, square and triangle.
-const STARTS: [Point; 4] = [
+pub const STARTS: [Point; 4] = [
     Point::new(402.0, 294.0),
     Point::new(434.0, 294.0),
     Point::new(466.0, 294.0),

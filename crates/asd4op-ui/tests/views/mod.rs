@@ -89,6 +89,7 @@ pub fn envelope() -> View {
             rules: Rules::default(),
         },
         drawn: [sine_levels(); NUM_OPS],
+        phases: [[0.0; 64]; NUM_OPS],
         bar: None,
         step: None,
         point: Vec::new(),
@@ -924,6 +925,16 @@ pub fn drawn() -> View {
     view
 }
 
+/// The partials of a triangle with the phases that give it its corners, turned back by 30 degrees.
+pub fn drawn_phases() -> View {
+    let mut view = drawn();
+    view.bar = None;
+    view.drawn[OP_B] = starting_levels(Shape::Triangle);
+    let turned = |n: usize| if n % 4 == 3 { 180 } else { 0 } + 360 * 64 - 30 * n;
+    view.phases[OP_B] = std::array::from_fn(|place| (turned(place + 1) % 360) as f32);
+    view
+}
+
 /// The same, with the level of the third bar being typed, and every bar as high as it gets.
 pub fn drawn_typed() -> View {
     let mut view = drawn();
@@ -1065,13 +1076,14 @@ pub fn copying() -> View {
     view
 }
 
-pub fn all() -> [(&'static str, View); 59] {
+pub fn all() -> [(&'static str, View); 60] {
     [
         ("envelope", envelope()),
         ("wave", wave()),
         ("synced", synced()),
         ("drawn", drawn()),
         ("drawn-typed", drawn_typed()),
+        ("drawn-phases", drawn_phases()),
         ("sine-off", sine_off()),
         ("shaped", shaped()),
         ("fine", fine()),

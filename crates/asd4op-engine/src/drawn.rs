@@ -1,6 +1,7 @@
-//! The drawn waves of the operators: their levels, and the tables made from them.
+//! The drawn waves of the operators: the levels and phases of their partials, and the tables made from
+//! them.
 //!
-//! Levels are set on any thread but the audio thread, which builds the tables there. The audio
+//! Both are set on any thread but the audio thread, which builds the tables there. The audio
 //! thread takes the newest tables when it is ready for them, without waiting and without
 //! allocating, and fades from the ones before so that the change does not click.
 //!
@@ -10,7 +11,7 @@
 //! its number with the one between, so neither side ever touches a set that the other holds.
 
 use crate::NUM_OPS;
-use crate::wave::{self, Bank, Levels, Series};
+use crate::wave::{self, Bank, Levels, MAX_PARTIALS, Phases, Series};
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock};
 
@@ -37,6 +38,7 @@ struct DrawnWave {
 
 struct Writer {
     levels: Levels,
+    phases: Phases,
     /// The set it writes into next.
     own: u8,
 }
@@ -46,6 +48,7 @@ impl Default for DrawnWave {
         Self {
             writer: Mutex::new(Writer {
                 levels: wave::sine_levels(),
+                phases: NO_PHASES,
                 own: 3,
             }),
             sets: OnceLock::new(),
@@ -56,27 +59,37 @@ impl Default for DrawnWave {
     }
 }
 
-/// The tables of a drawn wave with only the first partial.
-static SINE: LazyLock<Box<[AtomicU32]>> = LazyLock::new(|| atomic(&wave::sine_levels()));
+const NO_PHASES: Phases = [0.0; MAX_PARTIALS];
 
-fn atomic(levels: &Levels) -> Box<[AtomicU32]> {
-    let tables = wave::drawn_tables(levels);
+/// The tables of a drawn wave with only the first partial.
+static SINE: LazyLock<Box<[AtomicU32]>> =
+    LazyLock::new(|| atomic(&wave::sine_levels(), &NO_PHASES));
+
+fn atomic(levels: &Levels, phases: &Phases) -> Box<[AtomicU32]> {
+    let tables = wave::drawn_tables(levels, phases);
     tables.iter().map(|v| AtomicU32::new(v.to_bits())).collect()
 }
 
 impl DrawnWaves {
-    /// Gives an operator new levels, limited to 0..=1. Builds its tables, so it is for any
-    /// thread but the audio thread. Does nothing for an operator that does not exist.
+    /// Gives an operator new levels, and leaves the phases as they are. See [`Self::set_partials`].
     pub fn set_levels(&self, operator: usize, levels: &[f32]) {
+        self.set_partials(operator, levels, &self.phases(operator));
+    }
+
+    /// Gives an operator new levels, limited to 0..=1, and phases in degrees, brought to 0..360.
+    /// Builds its tables, so it is for any thread but the audio thread. Does nothing for an operator
+    /// that does not exist.
+    pub fn set_partials(&self, operator: usize, levels: &[f32], phases: &[f32]) {
         let Some(drawn) = self.ops.get(operator) else {
             return;
         };
         let levels = wave::limited(levels);
-        let tables = wave::drawn_tables(&levels);
+        let phases = wave::limited_phases(phases);
+        let tables = wave::drawn_tables(&levels, &phases);
         let mut writer = drawn.lock();
         let sets = drawn
             .sets
-            .get_or_init(|| std::array::from_fn(|_| atomic(&writer.levels)));
+            .get_or_init(|| std::array::from_fn(|_| atomic(&writer.levels, &writer.phases)));
         for (slot, value) in sets[usize::from(writer.own)].iter().zip(&tables) {
             slot.store(value.to_bits(), Ordering::Relaxed);
         }
@@ -84,6 +97,7 @@ impl DrawnWaves {
         let given_back = drawn.between.swap(writer.own | NEWER, Ordering::AcqRel);
         writer.own = given_back & !NEWER;
         writer.levels = levels;
+        writer.phases = phases;
     }
 
     /// The levels of an operator's drawn wave, as last set.
@@ -91,6 +105,14 @@ impl DrawnWaves {
         match self.ops.get(operator) {
             Some(drawn) => drawn.lock().levels,
             None => wave::sine_levels(),
+        }
+    }
+
+    /// The phases of its partials, as last set.
+    pub fn phases(&self, operator: usize) -> Phases {
+        match self.ops.get(operator) {
+            Some(drawn) => drawn.lock().phases,
+            None => NO_PHASES,
         }
     }
 

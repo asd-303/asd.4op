@@ -32,8 +32,8 @@ use crate::view::{
 use crate::wave::{self as wave_page, Press as WavePress, level_text, parse_level};
 use asd4op_engine::params::{self, ALGORITHM, OP_EXTRA_BASE, OP_WAVE_BASE, operator_params};
 use asd4op_engine::reach::Mover;
-use asd4op_engine::wave::{self, starting_levels};
-use asd4op_engine::{Levels, NUM_ALGORITHMS, NUM_OPS, Rules};
+use asd4op_engine::wave::{self, MAX_PARTIALS, starting_levels};
+use asd4op_engine::{Levels, NUM_ALGORITHMS, NUM_OPS, Phases, Rules};
 use std::time::{Duration, Instant};
 
 /// How far the pointer may move during a click. Beyond it, it drags.
@@ -72,10 +72,14 @@ pub struct Controls {
     request: Option<PresetRequest>,
     /// The levels of the operators' drawn waves, as the caller last showed them.
     drawn: [Levels; NUM_OPS],
+    /// The phases of their partials, shown likewise.
+    phases: [Phases; NUM_OPS],
     /// The rules of the sound, as the caller last showed them.
     rules: Rules,
     /// New levels that the input just handled gives an operator.
     new_drawn: Option<(usize, Levels)>,
+    /// New phases that come with these levels.
+    new_phases: Option<(usize, Phases)>,
     /// The input just handled finished a change of drawn levels.
     drawing_done: bool,
     /// The input just handled was a click on the link to the downloads.
@@ -425,8 +429,10 @@ impl Controls {
             filter_envelope: false,
             request: None,
             drawn: [wave::sine_levels(); NUM_OPS],
+            phases: [[0.0; MAX_PARTIALS]; NUM_OPS],
             rules: Rules::default(),
             new_drawn: None,
+            new_phases: None,
             drawing_done: false,
             opens_downloads: false,
             typing: None,
@@ -554,6 +560,11 @@ impl Controls {
         self.drawn = drawn;
     }
 
+    /// The phases of their partials.
+    pub fn show_phases(&mut self, phases: [Phases; NUM_OPS]) {
+        self.phases = phases;
+    }
+
     /// Shows the keyboard along the bottom, or hides it. Whatever is held there is let go of: the
     /// caller does the same with what it passed on.
     pub fn show_keyboard(&mut self, shown: bool) {
@@ -619,6 +630,7 @@ impl Controls {
         let mut view = View {
             patch: self.rules.patch(value),
             drawn: self.drawn,
+            phases: self.phases,
             bar: None,
             step: None,
             point: Vec::new(),
@@ -633,7 +645,9 @@ impl Controls {
             shows_address: self.colours_open && self.shows_address,
             accent: self.accent,
             readouts: Readouts::default(),
-            presets: self.presets.view(self.shows_presets(), values, &self.drawn),
+            presets: self
+                .presets
+                .view(self.shows_presets(), values, &self.drawn, &self.phases),
             filter_envelope: self.filter_envelope,
             keyboard: self.keyboard.view(),
         };
@@ -813,6 +827,21 @@ impl Controls {
             begun: Vec::new(),
         });
         self.draw_steps_to(press.at, view, values, edits);
+    }
+
+    /// Gives an operator another drawn wave as a whole, in one step.
+    fn replace_drawn(&mut self, operator: usize, levels: Levels, phases: Phases) {
+        let has_phases = self.phases[operator] == phases;
+        if self.drawn[operator] == levels && has_phases {
+            return;
+        }
+        self.drawn[operator] = levels;
+        self.new_drawn = Some((operator, levels));
+        if !has_phases {
+            self.phases[operator] = phases;
+            self.new_phases = Some((operator, phases));
+        }
+        self.drawing_done = true;
     }
 
     /// Gives a bar of the selected operator's drawn wave a level, if its partial plays.
@@ -1075,6 +1104,7 @@ impl Controls {
             accent: (after.accent != before.accent).then_some(after.accent),
             preset: self.request.take(),
             drawn: self.new_drawn.take(),
+            phases: self.new_phases.take(),
             drawing_done: std::mem::take(&mut self.drawing_done),
             played: std::mem::take(&mut self.plays),
             keyboard: self.wants_keyboard.take(),
@@ -1149,11 +1179,7 @@ impl Controls {
         };
         changes.sort_by_key(order);
         edits.extend(changes);
-        if self.drawn[to] != self.drawn[from] {
-            self.drawn[to] = self.drawn[from];
-            self.new_drawn = Some((to, self.drawn[to]));
-            self.drawing_done = true;
-        }
+        self.replace_drawn(to, self.drawn[from], self.phases[from]);
     }
 
     fn end_turn(&mut self, edits: &mut Vec<Edit>) {
@@ -1495,12 +1521,7 @@ impl Controls {
                         );
                     }
                     Some(WavePress::StartFrom(shape)) => {
-                        let levels = starting_levels(shape);
-                        if self.drawn[operator] != levels {
-                            self.drawn[operator] = levels;
-                            self.new_drawn = Some((operator, levels));
-                            self.drawing_done = true;
-                        }
+                        self.replace_drawn(operator, starting_levels(shape), [0.0; MAX_PARTIALS]);
                     }
                     None if wave_page::bars(view).is_some_and(|bars| bars.reach(at)) => {
                         self.press_bars(at, press.time, view);

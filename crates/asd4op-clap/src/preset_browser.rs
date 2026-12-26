@@ -66,12 +66,13 @@ impl PresetBrowser {
         let sound = match &saved {
             _ if !self.library.can_save() => SavedSound::Nowhere,
             None => SavedSound::Lost,
-            // The values in the order of the table with their ids, and the drawn levels.
+            // The values in the order of the table with their ids, and the drawn waves.
             Some(sound) => {
                 let ids = self.params.table().iter().map(|def| def.id);
                 SavedSound::Values {
                     values: ids.zip(sound.values.iter().copied()).collect(),
                     drawn: Box::new(sound.drawn),
+                    phases: Box::new(sound.phases),
                 }
             }
         };

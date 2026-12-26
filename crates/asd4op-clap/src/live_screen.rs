@@ -167,6 +167,8 @@ impl LiveScreen {
         self.follow_project();
         let params = &self.params;
         self.controls.show_drawn(params.all_drawn());
+        let phases = params.all_phases();
+        self.controls.show_phases(phases);
         self.controls.show_rules(params.rules());
         let response = self.controls.handle(input, &|id| params.get(id));
         let is_value = |edit: &Edit| matches!(edit, Edit::Set(..));
@@ -194,7 +196,11 @@ impl LiveScreen {
             self.settings.save_accent(accent);
         }
         if let Some((operator, levels)) = response.drawn {
-            self.params.drawn_waves().set_levels(operator, &levels);
+            // With those that the levels were drawn over, also if a project has come in between.
+            let phases = response.phases.map_or(phases[operator], |(_, new)| new);
+            self.params
+                .drawn_waves()
+                .set_partials(operator, &levels, &phases);
         }
         if response.drawing_done {
             self.params.drawing_done();
@@ -283,17 +289,20 @@ impl LiveScreen {
             self.used = true;
         }
         let drawn = self.params.all_drawn();
+        let phases = self.params.all_phases();
         let rules = self.params.rules();
         if let Some(shown) = &picture.shown
             && !self.used
             && self.params.all().eq(shown.values.iter().copied())
             && shown.view.drawn == drawn
+            && shown.view.phases == phases
             && shown.view.patch.rules == rules
         {
             return Vec::new();
         }
         self.used = false;
         self.controls.show_drawn(drawn);
+        self.controls.show_phases(phases);
         self.controls.show_rules(rules);
 
         let values: Vec<f64> = self.params.all().collect();
