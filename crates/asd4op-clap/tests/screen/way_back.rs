@@ -11,9 +11,9 @@ use clack_host::prelude::*;
 use std::sync::Arc;
 
 const WAY_BACK: Point = Point::new(640.0, 30.0);
-/// The first tile of the sheet, and the one after it.
-const NEW_SOUND: Point = Point::new(365.0, 187.0);
-const FIRST_PRESET: Point = Point::new(528.0, 187.0);
+/// The first tile of all presets, and the one after it.
+const NEW_SOUND: Point = Point::new(365.0, 143.0);
+const FIRST_PRESET: Point = Point::new(528.0, 143.0);
 const MAIN: Point = Point::new(202.0, 522.0);
 const WAVE_TAB: Point = Point::new(424.0, 80.0);
 /// On the bars of a drawn wave, half as high as the first one stands.
@@ -56,12 +56,14 @@ fn it_restores_every_value_the_drawn_waves_the_name_and_the_mark() {
         |screen| screen.click(PREVIOUS),
         |screen| {
             screen.click(NAME);
+            screen.click(ALL_PRESETS);
             screen.click(NEW_SOUND);
             screen.click(NAME);
         },
         // The same preset again, without the changes.
         |screen| {
             screen.click(NAME);
+            screen.click(ALL_PRESETS);
             screen.click(FIRST_PRESET);
             screen.click(NAME);
         },
@@ -155,6 +157,7 @@ fn trying_many_presets_keeps_it_until_the_next_edit() {
     let first = whole(&mut host, &params);
     assert_ne!(params.get(LEVEL), f64::from(0.1f32));
     screen.click(NAME);
+    screen.click(ALL_PRESETS);
     for _ in 0..3 {
         screen.click(FIRST_PRESET + Vec2::new(163.0, 0.0));
         screen.click(NEW_SOUND);
@@ -312,6 +315,7 @@ fn the_new_sound_is_that_of_a_new_asd4op() {
     let square = starting_levels(Shape::Square);
     (0..NUM_OPS).for_each(|x| params.drawn_waves().set_levels(x, &square));
     screen.click(NAME);
+    screen.click(ALL_PRESETS);
     screen.click(NEW_SOUND);
     assert!(whole(&mut host, &params) == new, "without a name");
     for def in PARAMS {
@@ -327,6 +331,7 @@ fn the_sheet_stays_open_to_try_one_preset_after_the_other() {
     screen.update();
     let main = screen.pixels.clone();
     screen.click(NAME);
+    screen.click(ALL_PRESETS);
     for (column, level) in [(1.0, 0.1), (2.0, 0.2), (3.0, 0.3), (1.0, 0.1)] {
         screen.click(NEW_SOUND + Vec2::new(163.0 * column, 0.0));
         assert_eq!(params.get(LEVEL), f64::from(level as f32));

@@ -11,8 +11,8 @@ use asd4op_ui::{Button, Input, Modifiers, Point, Vec2};
 const OLD: &[u8] = include_bytes!("../fixtures/volume-routes.state");
 /// Offers the sound that a preset replaced.
 const WAY_BACK: Point = Point::new(640.0, 30.0);
-/// The first tile of the sheet of presets.
-const NEW_SOUND: Point = Point::new(365.0, 187.0);
+/// The first tile of all presets.
+const NEW_SOUND: Point = Point::new(365.0, 143.0);
 const PART: &[u8] = b"RULE\x04\0\0\0";
 const NEWEST: u32 = Rules::NEWEST.number();
 
@@ -117,6 +117,7 @@ fn the_rules_come_and_go_with_the_sound() {
     assert_eq!(rules(&mut screen, NEXT), NEWEST, "bell");
     assert_eq!(rules(&mut screen, WAY_BACK), 0, "fog with its change");
     screen.click(NAME);
+    screen.click(ALL_PRESETS);
     assert_eq!(rules(&mut screen, NEW_SOUND), NEWEST, "a new sound");
 }
 

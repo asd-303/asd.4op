@@ -27,10 +27,12 @@ pub const FIELD: Point = Point::new(609.0, 103.0);
 pub const SAVE: Point = Point::new(748.0, 103.0);
 /// On the sheet.
 pub const SEARCH: Point = Point::new(778.0, 83.0);
+/// In the overview, which comes first: the tile that opens all presets.
+pub const ALL_PRESETS: Point = Point::new(349.0, 135.0);
 /// The first that a search finds.
-pub const FIRST_FOUND: Point = Point::new(365.0, 187.0);
+pub const FIRST_FOUND: Point = Point::new(365.0, 143.0);
 /// The first without a search, after "new sound".
-pub const FIRST: Point = Point::new(528.0, 187.0);
+pub const FIRST: Point = Point::new(528.0, 143.0);
 
 /// B's level.
 pub const LEVEL: usize = OP_BASE[1] + 2;
@@ -154,6 +156,7 @@ fn a_sound_saved_under_a_name_is_the_same_in_a_new_project() {
     let (mut host, second) = playing();
     let mut screen = folder.open(&second);
     screen.click(NAME);
+    screen.click(ALL_PRESETS);
     screen.click(FIRST);
     for def in PARAMS {
         assert_eq!(second.get(def.id), first.get(def.id), "{}", def.name);
@@ -546,6 +549,7 @@ fn broken_huge_and_foreign_files_are_skipped_and_left_alone() {
     screen.click(NEXT);
     screen.click(PREVIOUS);
     screen.click(NAME);
+    screen.click(ALL_PRESETS);
     screen.click(FIRST);
     assert!(host.block(&EventBuffer::new()).1.is_empty(), "none loads");
     assert_eq!(name_in(&host.save()), None);

@@ -16,7 +16,8 @@ use asd4op_engine::{
 use asd4op_ui::{
     Accent, Button, Controls, Copying, Deletion, Display, Input, KeyboardView, Knob, Modifiers,
     Page, Played, Point, PointedBar, PointedKnob, PresetCategory, PresetField, PresetProblem,
-    PresetSheet, PresetView, Readout, Readouts, SavePanel, Selection, TextField, View,
+    PresetSheet, PresetView, Readout, Readouts, SavePanel, Selection, SheetContent, TextField,
+    View,
 };
 use std::time::Instant;
 
@@ -724,6 +725,7 @@ pub fn presets() -> View {
         names: names.map(String::from).to_vec(),
         page: 1,
         pages: 3,
+        content: SheetContent::Category(PresetCategory::All),
         has_own: true,
         ..PresetSheet::default()
     };
@@ -769,21 +771,30 @@ pub fn presets_kind() -> View {
     let sheet = &mut view.presets.sheet;
     sheet.names = names.map(String::from).to_vec();
     sheet.factory = sheet.names.clone();
-    sheet.category = PresetCategory::Kind("lead");
+    sheet.content = SheetContent::Category(PresetCategory::Kind("lead"));
+    sheet.current_category = Some(PresetCategory::Kind("lead"));
     sheet.has_own = false;
     (sheet.page, sheet.pages) = (0, 1);
     view
 }
 
-/// The presets that the user has saved.
-pub fn presets_mine() -> View {
-    let mut view = presets();
+/// The categories, for a user without presets who plays a factory sound.
+pub fn presets_overview() -> View {
+    let mut view = presets_kind();
     let sheet = &mut view.presets.sheet;
-    sheet.names = ["bass for the drop", "glass bell", "kick"]
-        .map(String::from)
-        .to_vec();
-    sheet.category = PresetCategory::Mine;
-    (sheet.page, sheet.pages) = (0, 1);
+    sheet.content = SheetContent::Overview;
+    sheet.names.clear();
+    sheet.factory.clear();
+    view
+}
+
+/// The categories, for a user who plays a preset of their own that is of no kind.
+pub fn presets_overview_mine() -> View {
+    let mut view = presets_overview();
+    view.presets.current = Some("glass bell".to_string());
+    let sheet = &mut view.presets.sheet;
+    sheet.has_own = true;
+    sheet.current_category = Some(PresetCategory::Mine);
     view
 }
 
@@ -804,7 +815,12 @@ fn searched(text: &str, names: &[&str]) -> View {
         factory: Vec::new(),
         page: 0,
         pages: 1,
-        category: PresetCategory::All,
+        content: if text.is_empty() {
+            SheetContent::Category(PresetCategory::All)
+        } else {
+            SheetContent::Found
+        },
+        current_category: None,
         has_own: !names.is_empty(),
         search: PresetField {
             text: text.to_string(),
@@ -1049,7 +1065,7 @@ pub fn copying() -> View {
     view
 }
 
-pub fn all() -> [(&'static str, View); 58] {
+pub fn all() -> [(&'static str, View); 59] {
     [
         ("envelope", envelope()),
         ("wave", wave()),
@@ -1093,7 +1109,8 @@ pub fn all() -> [(&'static str, View); 58] {
         ("presets-factory", presets_factory()),
         ("presets-first-page", presets_first_page()),
         ("presets-kind", presets_kind()),
-        ("presets-mine", presets_mine()),
+        ("presets-overview", presets_overview()),
+        ("presets-overview-mine", presets_overview_mine()),
         ("way-back", way_back()),
         ("presets-found", presets_found()),
         ("presets-not-found", presets_not_found()),

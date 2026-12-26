@@ -192,24 +192,26 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   They cannot be saved over or deleted; a preset of the user with the same name takes their
   place. There are 63
 - ✅ The list of presets stays open while sounds are loaded from it, to try one after the other; its
-  name in the top bar or Esc closes it. The first tile, "new sound", is the sound of a new asd.4op
+  name in the top bar or Esc closes it. The first tile of "all", "new sound", is the sound of a new
+  asd.4op
 - ✅ "back to my changes" stands in the top bar after a preset or the new sound has replaced a sound
   with changes, and brings that back whole: every value, the drawn waves, the preset's name and the
   mark. It stays while other presets are tried and when the window is closed, until the next edit on
   the screen. A project that the host loads, also to undo, takes it away; values that the host
   moves do not
-- ✅ A search on the preset page: each letter leaves the names that have every word typed, in any
-  order and whatever the case, those that start with the text first. Enter loads the first and
-  gives the keyboard back, with what was found still there to click on; Esc empties the search, and
-  an empty one closes the list. Nothing typed or pressed there saves or deletes; the arrows in the
-  top bar still go through all presets
-- ✅ Categories on the preset page: one for each kind of factory sound, which is the first word of its
-  name (bass, brass, chord, clap, crash, fm, fx, hat, keys, kick, lead, pad, perc, pluck, ride,
-  snare, strings, wind), before them "all", and "mine" with the presets of the user once there is
-  one. A preset of the user whose name starts with a kind, whatever the case, stands there too.
-  Nothing about it is saved in a preset or a project. Typing a search goes back to "all", and
-  choosing a category empties the search. The one chosen stays until the window is closed; "mine"
-  goes back to "all" when the last preset of the user is deleted
+- ✅ A search on the preset page, always among all presets: each letter leaves the names that have
+  every word typed, in any order and whatever the case, those that start with the text first. Enter
+  loads the first and gives the keyboard back, with what was found still there to click on; Esc
+  empties the search, which goes back to where the user was, and an empty one closes the list.
+  Nothing typed or pressed there saves or deletes; the arrows in the top bar still go through all
+  presets
+- ✅ The list of presets opens with an overview of categories: "all", "mine" with the presets of the user
+  once there is one, and one for each kind of factory sound, which is the first word of its name
+  (bass, brass, chord, clap, crash, fm, fx, hat, keys, kick, lead, pad, perc, pluck, ride, snare,
+  strings, wind). The one that the current preset is in is lit. A click on one shows its presets, and
+  a click on the title above them goes back. A preset of the user whose name starts with a kind,
+  whatever the case, stands there too. Nothing about it is saved in a preset or a project. Until the
+  window is closed, the list opens again where it was left
 - ✅ "save" in the top bar, on every page, opens a small panel with the name to save under, "replace"
   when a preset has it, and "delete" for the current one. Esc or a click elsewhere closes it and
   changes nothing

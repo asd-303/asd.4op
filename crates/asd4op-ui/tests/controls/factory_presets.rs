@@ -29,6 +29,7 @@ fn panel(user: &User) -> SavePanel {
 fn the_sheet_tells_which_are_factory_sounds() {
     let mut user = user_of(None);
     user.click(NAME);
+    user.click(ALL_PRESETS);
     list(&mut user);
     assert_eq!(sheet(&user).names, ["bell", "kick", "my kick", "pad"]);
     assert_eq!(sheet(&user).factory, ["kick", "pad"]);

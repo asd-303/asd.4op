@@ -63,6 +63,7 @@ fn every_word_must_be_in_the_name_in_any_order() {
 fn the_pages_are_those_of_the_names_found() {
     let mut user = user_of(Some("120"));
     user.click(NAME);
+    user.click(ALL_PRESETS);
     user.controls.list_presets(numbered(500));
     assert_eq!((sheet(&user).page, sheet(&user).pages), (10, 42));
     user.click(SEARCH);

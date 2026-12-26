@@ -8,7 +8,6 @@
 //! give back edits of parameters and what to draw again, and fill in the [`View`].
 
 mod canvas;
-mod category_words;
 mod colour;
 mod controls;
 mod coverage;
@@ -58,7 +57,7 @@ pub use page::{Page, step_bars};
 pub use preset_category::{PRESET_KINDS, PresetCategory, preset_kind};
 pub use presets::{
     Deletion, PresetField, PresetProblem, PresetRequest, PresetSheet, PresetView, SavePanel,
-    SavedSound, same_letters,
+    SavedSound, SheetContent, same_letters,
 };
 pub use range::PointedKnob;
 pub use screen::{PixelArea, Screen};

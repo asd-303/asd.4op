@@ -1,6 +1,6 @@
 //! What only passes, a sheet or a drag in the graph, gives back the page that was shown.
 
-use crate::presets::{NAME, SEARCH, names, preset};
+use crate::presets::{ALL_PRESETS, NAME, SEARCH, names, preset};
 use crate::user::*;
 use crate::wave::WAVE_TAB;
 use asd4op_ui::{Display, Input, Key, Page, Point, Response, Vec2};
@@ -137,6 +137,7 @@ fn a_dragged_ring_stays_on_the_page_and_a_click_opens_the_operator() {
 fn a_ring_can_be_dragged_beside_a_sheet() {
     let mut user = User::new();
     user.click(NAME);
+    user.click(ALL_PRESETS);
     user.controls.list_presets(names(&["bell"]));
     user.drag(OPERATORS[1], (0.0, -30.0));
     assert_eq!(user.view().display, Display::Presets);
