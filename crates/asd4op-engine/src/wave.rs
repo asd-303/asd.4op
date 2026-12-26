@@ -117,6 +117,10 @@ pub const DRAWN_COUNTS: [u16; 3] = [16, 32, 64];
 /// The level of each partial of a drawn wave, 0..=1, from the first.
 pub type Levels = [f32; MAX_PARTIALS];
 
+/// The phase of each partial of a drawn wave in degrees, 0..360, from the first: where in its own
+/// cycle it is when the wave begins. All 0 are those of a sine.
+pub type Phases = [f32; MAX_PARTIALS];
+
 /// The tables of [`PARTIAL_COUNTS`] up to this one are those of drawn waves.
 const DRAWN_TABLES: usize = 28;
 const _: () = assert!(PARTIAL_COUNTS[DRAWN_TABLES - 1] as usize == MAX_PARTIALS);
@@ -177,6 +181,20 @@ pub fn limited(levels: &[f32]) -> Levels {
             0.0
         } else {
             level.clamp(0.0, 1.0)
+        }
+    })
+}
+
+/// Phases that the partials of a drawn wave can have: anything else is brought to 0..360, which is
+/// the same phase, and what is not a finite number is 0.
+pub fn limited_phases(phases: &[f32]) -> Phases {
+    std::array::from_fn(|place| {
+        let phase = phases.get(place).copied().unwrap_or(0.0).rem_euclid(360.0);
+        // A little below 0 is rounded to all of a turn.
+        if phase > 0.0 && phase < 360.0 {
+            phase
+        } else {
+            0.0
         }
     })
 }
@@ -272,10 +290,23 @@ pub(crate) fn read(table: &[AtomicU32], cycles: f64) -> f32 {
     first + (sample(before.wrapping_add(1)) - first) * between
 }
 
-/// Builds the tables of [`PARTIAL_COUNTS`], up to so many, from the amplitude of each partial.
-/// Each table holds the partials up to its count, in sine phase. The steepest change of each
-/// follows after the last, as [`Bank`] has it.
-fn build(tables: usize, amplitude: impl Fn(usize) -> f64) -> Vec<f32> {
+/// The sine and the cosine of an angle in degrees. Exact at each quarter of a turn, where those of
+/// the angle in radians are a little off.
+fn sine_and_cosine(degrees: f64) -> (f64, f64) {
+    let quarters = (degrees / 90.0).round();
+    let (sine, cosine) = (degrees - 90.0 * quarters).to_radians().sin_cos();
+    match quarters.rem_euclid(4.0) as u8 {
+        0 => (sine, cosine),
+        1 => (cosine, -sine),
+        2 => (-sine, -cosine),
+        _ => (-cosine, sine),
+    }
+}
+
+/// Builds the tables of [`PARTIAL_COUNTS`], up to so many, from the amplitudes of the sine and of
+/// the cosine that make up each partial. Each table holds the partials up to its count. The
+/// steepest change of each follows after the last, as [`Bank`] has it.
+fn build(tables: usize, amplitudes: impl Fn(usize) -> [f64; 2]) -> Vec<f32> {
     const SINE_LEN: usize = 4096;
     let sine: Vec<f64> = (0..SINE_LEN)
         .map(|n| (2.0 * PI * n as f64 / SINE_LEN as f64).sin())
@@ -293,15 +324,17 @@ fn build(tables: usize, amplitude: impl Fn(usize) -> f64) -> Vec<f32> {
         }
         let step = SINE_LEN / len;
         for partial in added + 1..=usize::from(count) {
-            let a = amplitude(partial);
-            if a == 0.0 {
-                continue;
-            }
-            // Reading between two samples turns a partial down by sinc²; this makes up for it.
-            let x = PI * partial as f64 / len as f64;
-            let a = a * (x / x.sin()).powi(2);
-            for (n, value) in sum.iter_mut().enumerate() {
-                *value += a * sine[(partial * n * step) % SINE_LEN];
+            // The cosine is a quarter of a cycle ahead.
+            for (a, ahead) in amplitudes(partial).into_iter().zip([0, SINE_LEN / 4]) {
+                if a == 0.0 {
+                    continue;
+                }
+                // Reading between two samples turns a partial down by sinc²; this makes up for it.
+                let x = PI * partial as f64 / len as f64;
+                let a = a * (x / x.sin()).powi(2);
+                for (n, value) in sum.iter_mut().enumerate() {
+                    *value += a * sine[(partial * n * step + ahead) % SINE_LEN];
+                }
             }
         }
         added = usize::from(count);
@@ -333,7 +366,7 @@ fn classic_amplitude(shape: Shape, partial: usize) -> f64 {
 /// The tables of the saw, the square and the triangle, made once for all.
 static CLASSIC: LazyLock<[Box<[AtomicU32]>; 3]> = LazyLock::new(|| {
     [Shape::Saw, Shape::Square, Shape::Triangle].map(|shape| {
-        let tables = build(PARTIAL_COUNTS.len(), |n| classic_amplitude(shape, n));
+        let tables = build(PARTIAL_COUNTS.len(), |n| [classic_amplitude(shape, n), 0.0]);
         tables
             .into_iter()
             .map(|v| AtomicU32::new(v.to_bits()))
@@ -360,25 +393,26 @@ pub(crate) fn prepare() {
 /// The tables of a drawn wave, one bank for each [`Series`]. Each level is the amplitude of its
 /// partial, as 1 is that of a sine: what the user sets is what sounds, so nothing is turned down
 /// when the partials together peak above 1.
-pub(crate) fn drawn_tables(levels: &Levels) -> Vec<f32> {
+pub(crate) fn drawn_tables(levels: &Levels, phases: &Phases) -> Vec<f32> {
     let mut all = Vec::with_capacity(Series::ALL.len() * (OFFSETS[DRAWN_TABLES] + DRAWN_TABLES));
     for series in Series::ALL {
-        let amplitude = |partial: usize| {
-            let level = levels.get(partial - 1).copied().unwrap_or(0.0);
-            if series.contains(partial) {
-                f64::from(level)
-            } else {
-                0.0
+        let amplitudes = |partial: usize| {
+            if !series.contains(partial) {
+                return [0.0; 2];
             }
+            let level = f64::from(levels[partial - 1]);
+            // sin(x + phase) = cos(phase) × sin(x) + sin(phase) × cos(x)
+            let (sine, cosine) = sine_and_cosine(phases[partial - 1].into());
+            [level * cosine, level * sine]
         };
-        all.extend(build(DRAWN_TABLES, amplitude));
+        all.extend(build(DRAWN_TABLES, amplitudes));
     }
     all
 }
 
 /// One cycle of a wave, for a picture of it: its values at `points` places from the start of
 /// the cycle, as a low note plays it. Noise is a fixed row of values that look like it.
-pub fn outline(wave: &Wave, levels: &Levels, points: usize) -> Vec<f32> {
+pub fn outline(wave: &Wave, levels: &Levels, phases: &Phases, points: usize) -> Vec<f32> {
     // More would not show.
     const MOST: usize = 128;
     let amplitudes: Vec<f64> = (1..=MOST)
@@ -397,6 +431,11 @@ pub fn outline(wave: &Wave, levels: &Levels, points: usize) -> Vec<f32> {
             _ => 0.0,
         })
         .collect();
+    let phase = |place: usize| match (wave.shape, phases.get(place)) {
+        (Shape::Drawn, Some(phase)) => f64::from(*phase).to_radians(),
+        _ => 0.0,
+    };
+    let phases: Vec<f64> = (0..MOST).map(phase).collect();
     let mut noise = 0x1234_5678u32;
     (0..points)
         .map(|n| {
@@ -407,7 +446,7 @@ pub fn outline(wave: &Wave, levels: &Levels, points: usize) -> Vec<f32> {
             let x = 2.0 * PI * n as f64 / points as f64;
             let partials = amplitudes.iter().enumerate();
             partials
-                .map(|(place, a)| a * (x * (place + 1) as f64).sin())
+                .map(|(place, a)| a * (x * (place + 1) as f64 + phases[place]).sin())
                 .sum()
         })
         .map(|v: f64| v as f32)

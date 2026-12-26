@@ -63,7 +63,7 @@ pub use target::Target;
 use tone::Tilt;
 pub use unison::{MAX_UNISON, Unison};
 use voice::{Block, Voice};
-pub use wave::{Levels, Series, Shape, Wave};
+pub use wave::{Levels, Phases, Series, Shape, Wave};
 
 /// Room for every note that may sound, and for notes that fade out because newer ones took
 /// their place.
