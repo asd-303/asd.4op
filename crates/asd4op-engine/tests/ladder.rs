@@ -519,22 +519,28 @@ fn a_silent_ladder_is_silent() {
     assert_eq!(peak(&render(&mut engine, 480)), 0.0);
 }
 
-/// Where a squelch lives, just before and just after the loop sounds by itself, a hundredth of the knob
-/// is a small step: seen in how the bass of a quiet sound goes down with the loop gain k, by 1 + k.
+/// A quiet sine beside the tone that the ladder makes by itself, against the response for the screen. That
+/// has its peak at the tone.
 #[test]
-fn the_resonance_is_fine_where_it_begins_to_sound_by_itself() {
-    let loop_gain = |resonance: f32| {
-        let patch = ladder(4, 1000.0, resonance);
-        INTO / f64::from(patch.response(0.1)) - 1.0
-    };
-    assert!((loop_gain(0.0) - 0.35).abs() < 0.02);
-    assert!((loop_gain(1.0) - 16.0).abs() < 0.2);
-    for step in 0..100 {
-        let resonance = step as f32 / 100.0;
-        let (from, to) = (loop_gain(resonance), loop_gain(resonance + 0.01));
-        assert!(to > from, "{resonance}");
-        if from > 3.7 && to < 5.0 {
-            assert!(to - from < 0.13, "{resonance}: {from} to {to}");
+fn the_response_holds_beside_a_tone_of_its_own() {
+    const CUTOFF: f32 = 957.0;
+    const LEVEL: f32 = 0.003;
+    for resonance in [0.7, 0.8, 1.0] {
+        for poles in [1, 4] {
+            let filter = ladder(poles, CUTOFF, resonance);
+            for hz in [101.0, 401.0, 757.0, 857.0, 911.0, 1009.0, 1163.0, 1607.0] {
+                let mut engine = sounding(SR, &sine(hz, LEVEL, filter));
+                render(&mut engine, 48_000);
+                let (height, _) = part(&render(&mut engine, 48_000), hz.into(), SR);
+                let measured = db(height / f64::from(LEVEL));
+                let (re, im) = at_the_end(hz.into(), (filter.response(hz).into(), 0.0));
+                let expected = db(re.hypot(im));
+                assert!(
+                    (measured - expected).abs() < 0.35,
+                    "{poles} poles, resonance {resonance}, {hz} Hz: {measured:.2} dB, not {expected:.2}"
+                );
+            }
+            assert!(filter.response(CUTOFF) > 1000.0);
         }
     }
 }

@@ -10,7 +10,6 @@
 
 use crate::laws::{LIMIT, LOSS_S};
 use crate::unison::MAX_UNISON;
-use std::f64::consts::TAU;
 
 /// The stages, and with them the most poles.
 pub(crate) const STAGES: usize = 4;
@@ -135,23 +134,6 @@ impl Ladder {
             held[1] = held[0];
         }
     }
-}
-
-/// How much louder or quieter the ladder makes a quiet sine of `hz`, heard after so many `poles`. Without
-/// what a sample rate does to frequencies close to half of it.
-pub(crate) fn response(hz: f64, cutoff: f64, feedback: f64, poles: usize) -> f64 {
-    let times = |(a, b): (f64, f64), (c, d): (f64, f64)| (a * c - b * d, a * d + b * c);
-    let size = |(re, im): (f64, f64)| re.hypot(im);
-    let lost = TAU * cutoff * LOSS_S;
-    let own = (1.0 - lost) / (1.0 + lost * lost);
-    // A stage is i / (1 + i), where i is its integrator: own × (cutoff / (j hz) + lost).
-    let integrator = (own * lost, -own * cutoff / hz);
-    let below = (1.0 + integrator.0, integrator.1);
-    let over = size(below).powi(2);
-    let stage = times(integrator, (below.0 / over, -below.1 / over));
-    let two = times(stage, stage);
-    let four = times(two, two);
-    size(stage).powi(poles as i32) / size((1.0 + feedback * four.0, feedback * four.1))
 }
 
 #[cfg(test)]

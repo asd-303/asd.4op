@@ -85,3 +85,25 @@ pub(crate) const LOPSIDED: f32 = 7.0;
 /// At the end of its way a note loses what is below this frequency, with one pole: that takes the middle
 /// back to where it was after a lopsided curve, and has each cycle of a bass lean a little.
 pub(crate) const LEAN_HZ: f32 = 14.65;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Where a squelch lives, just before and just after the loop sounds by itself, a hundredth of the knob
+    /// is a small step.
+    #[test]
+    fn the_resonance_is_fine_where_it_begins_to_sound_by_itself() {
+        let loop_gain = |resonance: f32| feedback(resonance, 1000.0);
+        assert!((loop_gain(0.0) - 0.35).abs() < 1e-4);
+        assert!((loop_gain(1.0) - 16.0).abs() < 1e-4);
+        for step in 0..100 {
+            let resonance = step as f32 / 100.0;
+            let (from, to) = (loop_gain(resonance), loop_gain(resonance + 0.01));
+            assert!(to > from, "{resonance}");
+            if from > 3.7 && to < 5.0 {
+                assert!(to - from < 0.13, "{resonance}: {from} to {to}");
+            }
+        }
+    }
+}
