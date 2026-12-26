@@ -4,6 +4,8 @@ use crate::keyboard_focus::FocusSystem;
 #[cfg(target_os = "linux")]
 use crate::x11_focus::X11Focus;
 use baseview::WindowContext;
+#[cfg(target_os = "linux")]
+use keyboard_types::KeyboardEvent;
 
 /// The focus of asd.4op's window. baseview can take it on every system. Giving it back needs the
 /// system itself, which is only done for X11. On a Mac it matters little, because keys that
@@ -27,10 +29,10 @@ impl WindowFocus {
     /// To be called first for every key event of the window: whether it is part of a repeat of a
     /// held key. On X11 a repeat is a release and a press, elsewhere only a press.
     #[cfg(target_os = "linux")]
-    pub(crate) fn repeats(&self, down: bool) -> bool {
+    pub(crate) fn repeats(&self, key: &KeyboardEvent) -> bool {
         self.x11
             .as_ref()
-            .is_some_and(|x11| x11.repeats(down).unwrap_or(false))
+            .is_some_and(|x11| x11.repeats(key).unwrap_or(false))
     }
 
     /// Sends the key event that [`Self::repeats`] was last called for on to the host. Only X11

@@ -34,11 +34,13 @@ impl KeyEvents {
         self.waiting.push_back(KeyEvent { down, key });
     }
 
-    /// The event that baseview is telling of, a press if it is `down`, and whether it belongs to a
-    /// repeat. All that the server has sent up to now has to be added before: it sends both halves
-    /// of a repeat at once, so the second is then there too.
-    pub fn next(&mut self, down: bool) -> Option<(KeyPressEvent, bool)> {
-        let key = self.next_key(down)?;
+    /// The event that baseview is telling of, a press if it is `down`, of the key with the number
+    /// `keycode` if that is known, and whether it belongs to a repeat. All that the server has sent
+    /// up to now has to be added before: it sends both halves of a repeat at once, so the second is
+    /// then there too. `None` if it was not the server but a program that sent the event: only the
+    /// maker of the window gets those.
+    pub fn next(&mut self, down: bool, keycode: Option<u8>) -> Option<(KeyPressEvent, bool)> {
+        let key = self.next_key(down, keycode)?;
         if down {
             return Some((key, std::mem::take(&mut self.repeating)));
         }
@@ -50,12 +52,11 @@ impl KeyEvents {
 
     /// The server tells everyone but the maker of a window of one more release just before each
     /// press, also the first, and those have to be skipped.
-    fn next_key(&mut self, down: bool) -> Option<KeyPressEvent> {
-        while let Some(event) = self.waiting.pop_front() {
-            if event.down == down {
-                return Some(event.key);
-            }
-        }
-        None
+    fn next_key(&mut self, down: bool, keycode: Option<u8>) -> Option<KeyPressEvent> {
+        let place = self.waiting.iter().position(|event| {
+            event.down == down && keycode.is_none_or(|keycode| event.key.detail == keycode)
+        })?;
+        self.waiting.drain(..place);
+        Some(self.waiting.pop_front()?.key)
     }
 }

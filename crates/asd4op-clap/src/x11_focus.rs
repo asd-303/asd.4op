@@ -2,17 +2,28 @@
 //! keys that asd.4op has no use for.
 
 use crate::key_events::KeyEvents;
+use crate::x11_keycodes::keycode;
 use baseview::WindowContext;
+use keyboard_types::{KeyboardEvent, Modifiers};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
 use x11rb::connection::Connection;
 use x11rb::errors::ReplyError;
 use x11rb::protocol::xproto::{
     ChangeWindowAttributesAux, ConnectionExt, EventMask, GetInputFocusReply, InputFocus,
-    KEY_PRESS_EVENT, KEY_RELEASE_EVENT, KeyPressEvent, MapState, Window,
+    KEY_PRESS_EVENT, KEY_RELEASE_EVENT, KeyButMask, KeyPressEvent, MapState, Window,
 };
 use x11rb::rust_connection::RustConnection;
 use x11rb::{CURRENT_TIME, NONE};
+
+/// If the host sends a key this soon after it got the same one, it sends on also what comes back,
+/// and that would never end. No one presses a key twice in this time.
+const RETURNING: Duration = Duration::from_millis(20);
+
+/// The bit in the kind of an event that a program has sent.
+const SENT: u8 = 0x80;
 
 /// Uses a connection of its own, as baseview's cannot be shared without unsafe code. That also
 /// keeps errors about windows of the host, which can vanish at any time, away from baseview.
@@ -24,6 +35,8 @@ pub(crate) struct X11Focus {
     keys: RefCell<KeyEvents>,
     /// The key event that baseview has told of last.
     key: Cell<Option<KeyPressEvent>>,
+    /// When the host last got each press and release from here, by the number of the key.
+    given: RefCell<HashMap<(u8, bool), Instant>>,
 }
 
 impl X11Focus {
@@ -39,6 +52,7 @@ impl X11Focus {
             previous: Cell::new(None),
             keys: RefCell::default(),
             key: Cell::new(None),
+            given: RefCell::default(),
         };
         focus.listen_to_keys().ok()?;
         Some(focus)
@@ -109,7 +123,7 @@ impl X11Focus {
 
     /// Follows the key events that baseview gets, one call for each. Returns whether this one is
     /// part of a repeat of a held key.
-    pub(crate) fn repeats(&self, down: bool) -> Result<bool, ReplyError> {
+    pub(crate) fn repeats(&self, key: &KeyboardEvent) -> Result<bool, ReplyError> {
         self.key.set(None);
         // The answer comes after all events that baseview has got so far. Only that matters here.
         self.current()?;
@@ -117,23 +131,74 @@ impl X11Focus {
         while let Some(event) = self.connection.poll_for_event()? {
             keys.add(event);
         }
-        let next = keys.next(down);
-        self.key.set(next.map(|(key, _)| key));
-        Ok(next.is_some_and(|(_, repeated)| repeated))
+        let keycode = keycode(key.code);
+        if let Some((event, repeated)) = keys.next(key.state.is_down(), keycode)
+            && event.response_type & SENT == 0
+        {
+            self.key.set(Some(event));
+            return Ok(repeated);
+        }
+        // The host has sent it. What it sends is not told apart into repeats and others: it gets
+        // back what it would have had without asd.4op.
+        if let Some(keycode) = keycode
+            && !self.is_returning(keycode, key.state.is_down())
+        {
+            self.key.set(Some(self.sent_key(key, keycode)?));
+        }
+        Ok(false)
+    }
+
+    fn is_returning(&self, keycode: u8, down: bool) -> bool {
+        let given = self.given.borrow();
+        let last = given.get(&(keycode, down));
+        last.is_some_and(|last| last.elapsed() < RETURNING)
+    }
+
+    /// The event of a key that the host has sent, as far as baseview tells of it.
+    fn sent_key(&self, key: &KeyboardEvent, keycode: u8) -> Result<KeyPressEvent, ReplyError> {
+        let pointer = self.connection.query_pointer(self.window)?.reply()?;
+        // Mouse buttons and the layout are only known as they are now.
+        let mut state = pointer.mask;
+        for (modifier, bit) in [
+            (Modifiers::SHIFT, KeyButMask::SHIFT),
+            (Modifiers::CONTROL, KeyButMask::CONTROL),
+            (Modifiers::ALT, KeyButMask::MOD1),
+            (Modifiers::NUM_LOCK, KeyButMask::MOD2),
+            (Modifiers::META, KeyButMask::MOD4),
+            (Modifiers::CAPS_LOCK, KeyButMask::LOCK),
+        ] {
+            state = state.remove(bit);
+            if key.modifiers.contains(modifier) {
+                state |= bit;
+            }
+        }
+        Ok(KeyPressEvent {
+            response_type: if key.state.is_down() {
+                KEY_PRESS_EVENT
+            } else {
+                KEY_RELEASE_EVENT
+            },
+            detail: keycode,
+            time: CURRENT_TIME,
+            root: pointer.root,
+            root_x: pointer.root_x,
+            root_y: pointer.root_y,
+            event_x: pointer.win_x,
+            event_y: pointer.win_y,
+            state,
+            same_screen: pointer.same_screen,
+            ..KeyPressEvent::default()
+        })
     }
 
     /// Sends the last key event on to the host. asd.4op gets keys that are the host's even when
-    /// it does not have the focus: X11 gives a key to the window under the pointer if that is
-    /// inside the window with the focus.
+    /// it does not have the focus. X11 gives a key to the window under the pointer if that is
+    /// inside the window with the focus. And some hosts, such as Reaper, send the keys that they
+    /// get themselves on to the plugin, wherever the pointer is, to have back what it does not use.
     pub(crate) fn send_to_host(&self) -> Result<(), ReplyError> {
         let Some(key) = self.key.take() else {
             return Ok(());
         };
-        // A key sent by a program comes from the host, and could go back and forth forever.
-        let sent = !matches!(key.response_type, KEY_PRESS_EVENT | KEY_RELEASE_EVENT);
-        if sent {
-            return Ok(());
-        }
         let focus = self.current()?.focus;
         let nowhere = [NONE, InputFocus::POINTER_ROOT.into()].contains(&focus);
         let to = if nowhere || focus == self.window {
@@ -141,6 +206,10 @@ impl X11Focus {
         } else {
             focus
         };
+        let down = key.response_type == KEY_PRESS_EVENT;
+        self.given
+            .borrow_mut()
+            .insert((key.detail, down), Instant::now());
         let key = KeyPressEvent {
             event: to,
             child: NONE,

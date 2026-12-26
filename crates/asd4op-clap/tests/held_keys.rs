@@ -34,7 +34,7 @@ struct Keys {
 
 impl Keys {
     fn follow(&mut self, down: bool) {
-        let (key, repeated) = self.events.next(down).expect("a key event");
+        let (key, repeated) = self.events.next(down, None).expect("a key event");
         if !repeated {
             self.host.push((down, key.detail, key.time));
         }
@@ -133,6 +133,18 @@ fn a_key_pressed_elsewhere_and_held_is_only_let_go_here() {
 #[test]
 fn an_event_without_its_counterpart_is_not_told() {
     let mut events = KeyEvents::default();
-    assert!(events.next(true).is_none(), "sent by a program");
-    assert!(events.next(false).is_none());
+    assert!(events.next(true, None).is_none(), "sent by a program");
+    assert!(events.next(false, None).is_none());
+}
+
+/// The host sends a key on to asd.4op's window, and before asd.4op gets to it the user presses
+/// another one over the window.
+#[test]
+fn a_key_that_the_host_sent_is_not_taken_for_another() {
+    let mut events = KeyEvents::default();
+    events.add(event(false, X, 10));
+    events.add(event(true, X, 10));
+    assert!(events.next(true, Some(Z)).is_none(), "from the host");
+    let (key, repeated) = events.next(true, Some(X)).expect("from the server");
+    assert_eq!((key.detail, repeated), (X, false));
 }
