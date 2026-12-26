@@ -347,7 +347,7 @@ fn draw_stepper(canvas: &mut Canvas, view: &View) {
     );
 }
 
-fn sheet(view: &View) -> Sheet {
+pub(crate) fn sheet(view: &View) -> Sheet {
     Sheet::new(view, NUM_ALGORITHMS, 4)
 }
 

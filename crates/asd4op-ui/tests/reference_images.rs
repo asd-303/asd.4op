@@ -10,7 +10,7 @@
 
 mod views;
 
-use asd4op_ui::{Knob, Screen, View};
+use asd4op_ui::{Knob, Screen, Upright, View};
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
@@ -36,9 +36,7 @@ fn blank(view: &View, scale: f64) -> Screen {
     }
 }
 
-fn draw(view: &View, percent: u32) -> Picture {
-    let mut screen = blank(view, f64::from(percent) / 100.0);
-    screen.draw(view);
+fn picture(screen: &Screen) -> Picture {
     let pixels = screen.pixels().as_chunks::<4>().0;
     assert!(pixels.iter().all(|p| p[3] == 255), "see-through pixels");
     Picture {
@@ -46,6 +44,12 @@ fn draw(view: &View, percent: u32) -> Picture {
         height: screen.height().into(),
         rgb: pixels.iter().flat_map(|p| [p[0], p[1], p[2]]).collect(),
     }
+}
+
+fn draw(view: &View, percent: u32) -> Picture {
+    let mut screen = blank(view, f64::from(percent) / 100.0);
+    screen.draw(view);
+    picture(&screen)
 }
 
 fn write(path: &Path, picture: &Picture) {
@@ -90,31 +94,62 @@ fn difference(actual: &Picture, expected: &Picture) -> Result<(), String> {
     Ok(())
 }
 
-#[test]
-fn main_states_match_their_reference_images() {
+/// Compares pictures with their references by the names of their files, or draws those again.
+fn compare(pictures: impl Iterator<Item = (String, Picture)>) {
     let references = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/reference");
     let refresh = std::env::var_os("REFRESH_REFERENCES").is_some();
     if refresh {
         fs::create_dir_all(&references).unwrap();
     }
     let mut problems = Vec::new();
-    for (name, view) in views::all() {
-        for percent in SCALES {
-            let file = format!("{name}-{percent}.png");
+    for (file, actual) in pictures {
+        if refresh {
+            write(&references.join(&file), &actual);
+        } else if let Err(problem) = difference(&actual, &read(&references.join(&file))) {
+            let seen = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(&file);
+            write(&seen, &actual);
+            problems.push(format!("{file}: {problem}, see {}", seen.display()));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn main_states_match_their_reference_images() {
+    let states = views::all().into_iter();
+    compare(states.flat_map(|(name, view)| {
+        SCALES.map(|percent| {
             let actual = draw(&view, percent);
             assert_eq!(actual.width, 960 * percent / 100);
             let height = if view.keyboard.is_some() { 640 } else { 560 };
             assert_eq!(actual.height, height * percent / 100);
-            if refresh {
-                write(&references.join(&file), &actual);
-            } else if let Err(problem) = difference(&actual, &read(&references.join(&file))) {
-                let seen = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(&file);
-                write(&seen, &actual);
-                problems.push(format!("{file}: {problem}, see {}", seen.display()));
-            }
+            (format!("{name}-{percent}.png"), actual)
+        })
+    }));
+}
+
+/// A phone that is held upright, with two pixels for each of a page.
+#[test]
+fn the_upright_screen_matches_its_reference_images() {
+    let keyboard = views::keyboard().keyboard;
+    let states = [
+        ("envelope", views::envelope(), false),
+        ("graph", views::envelope(), true),
+        ("lfo", views::lfo(), false),
+        ("drawn", views::drawn_typed(), false),
+        ("matrix", views::matrix(), false),
+        ("presets", views::presets_kind(), false),
+    ];
+    compare(states.into_iter().map(|(name, view, shows_graph)| {
+        let view = View { keyboard, ..view };
+        let mut upright = Upright::default();
+        if shows_graph {
+            upright.press_operators(&view);
         }
-    }
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
+        let mut screen = Screen::upright(2.0);
+        screen.draw_upright(&view, upright);
+        (format!("upright-{name}-200.png"), picture(&screen))
+    }));
 }
 
 #[test]

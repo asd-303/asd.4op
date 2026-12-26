@@ -9,6 +9,58 @@ use asd4op_engine::Engine;
 use asd4op_ui::{Play, Played};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
+/// What keys and wheels play: the engine, or something that passes it on to an engine elsewhere. The
+/// functions are those of [`Engine`].
+pub trait Playable {
+    fn note_on(&mut self, key: u8, velocity: f32);
+    fn note_off(&mut self, key: u8);
+    fn bend(&mut self, position: f32);
+    fn mod_wheel(&mut self, position: f32);
+    fn aftertouch(&mut self, pressure: f32);
+    fn key_aftertouch(&mut self, key: u8, pressure: f32);
+    fn reset_controllers(&mut self);
+    fn release_all(&mut self);
+    fn reset(&mut self);
+}
+
+impl Playable for Engine {
+    fn note_on(&mut self, key: u8, velocity: f32) {
+        self.note_on(key, velocity);
+    }
+
+    fn note_off(&mut self, key: u8) {
+        self.note_off(key);
+    }
+
+    fn bend(&mut self, position: f32) {
+        self.bend(position);
+    }
+
+    fn mod_wheel(&mut self, position: f32) {
+        self.mod_wheel(position);
+    }
+
+    fn aftertouch(&mut self, pressure: f32) {
+        self.aftertouch(pressure);
+    }
+
+    fn key_aftertouch(&mut self, key: u8, pressure: f32) {
+        self.key_aftertouch(key, pressure);
+    }
+
+    fn reset_controllers(&mut self) {
+        self.reset_controllers();
+    }
+
+    fn release_all(&mut self) {
+        self.release_all();
+    }
+
+    fn reset(&mut self) {
+        self.reset();
+    }
+}
+
 /// The key that the pointer pressed last.
 #[derive(Clone, Copy, Default)]
 struct ScreenKey {
@@ -156,7 +208,7 @@ const HIDE: u8 = 2;
 
 /// What the window, the audio thread and the main thread share about the keyboard.
 #[derive(Default)]
-pub(crate) struct SharedKeyboard {
+pub struct SharedKeyboard {
     key: AtomicU64,
     bend: SharedWheel,
     mod_wheel: SharedWheel,
@@ -186,7 +238,7 @@ impl SharedKeyboard {
     }
 
     /// The keyboard is on the screen from now on.
-    pub(crate) fn open(&self) {
+    pub fn open(&self) {
         // Too long ago to be shown.
         self.struck.take();
         self.open.store(true, Ordering::Relaxed);
@@ -194,7 +246,7 @@ impl SharedKeyboard {
     }
 
     /// It is hidden, or the window is closed: no one is left to let go of anything.
-    pub(crate) fn close(&self) {
+    pub fn close(&self) {
         self.open.store(false, Ordering::Relaxed);
         if self.screen_key().held {
             self.play(Play::LetGo);
@@ -204,13 +256,13 @@ impl SharedKeyboard {
         }
     }
 
-    pub(crate) fn is_open(&self) -> bool {
+    pub fn is_open(&self) -> bool {
         self.open.load(Ordering::Relaxed)
     }
 
     /// The user plays on the screen. Only one thread at a time does so: that of the window, or the
     /// main thread once the window is closed.
-    pub(crate) fn play(&self, play: Play) {
+    pub fn play(&self, play: Play) {
         let last = self.screen_key();
         match play {
             Play::Press { key, velocity } => {
@@ -237,7 +289,7 @@ impl SharedKeyboard {
 
     /// What is played now, for the screen, which has to show it: a key that is up again is among
     /// the keys only once.
-    pub(crate) fn look(&self) -> Played {
+    pub fn look(&self) -> Played {
         Played {
             keys: self.down.get() | self.struck.take(),
             bend: self.bend.get().position,
@@ -251,19 +303,19 @@ impl SharedKeyboard {
 
     /// Whether to ask the host to play: the audio thread has yet to see something, and since the
     /// last call there is more of it. A host may stop calling it while nothing sounds.
-    pub(crate) fn needs_waking(&self) -> bool {
+    pub fn needs_waking(&self) -> bool {
         self.asleep.swap(false, Ordering::Relaxed) && self.is_waiting()
     }
 
     /// The user wants the keyboard shown or hidden, for which the window has to change its size.
-    pub(crate) fn ask_for_room(&self, shown: bool) {
+    pub fn ask_for_room(&self, shown: bool) {
         let room = if shown { SHOW } else { HIDE };
         self.room.store(room, Ordering::Relaxed);
     }
 
     /// Whether to make room for the keyboard or to take it back, if the user has asked since the
     /// last call.
-    pub(crate) fn take_asked_room(&self) -> Option<bool> {
+    pub fn take_asked_room(&self) -> Option<bool> {
         match self.room.swap(0, Ordering::Relaxed) {
             SHOW => Some(true),
             HIDE => Some(false),
@@ -272,13 +324,20 @@ impl SharedKeyboard {
     }
 }
 
+/// The position of the bend wheel, -1..=1, from the two halves of its 14 bits. The middle is
+/// 8192, so there is one step less above it than below.
+fn bend(low: u8, high: u8) -> f32 {
+    let steps = f32::from(u16::from(high & 0x7F) << 7 | u16::from(low & 0x7F)) - 8192.0;
+    steps / if steps > 0.0 { 8191.0 } else { 8192.0 }
+}
+
 fn bit(key: u8) -> u128 {
     1u128.checked_shl(key.into()).unwrap_or(0)
 }
 
 /// The two who play the engine, the host and the screen, as the audio thread knows them. A key that
 /// both hold sounds until both have let go.
-pub(crate) struct Players {
+pub struct Players {
     /// The keys that the host holds.
     host: u128,
     /// The key that sounds because the screen holds it.
@@ -291,7 +350,7 @@ pub(crate) struct Players {
 
 impl Players {
     /// For a new engine, whose wheels are at rest. What was pressed before is not played.
-    pub(crate) fn new(keyboard: &SharedKeyboard) -> Self {
+    pub fn new(keyboard: &SharedKeyboard) -> Self {
         let new = Self {
             host: 0,
             screen: None,
@@ -310,7 +369,7 @@ impl Players {
     }
 
     /// Plays what the screen did since the last block.
-    pub(crate) fn play_screen(&mut self, keyboard: &SharedKeyboard, engine: &mut Engine) {
+    pub fn play_screen(&mut self, keyboard: &SharedKeyboard, engine: &mut impl Playable) {
         if !keyboard.is_waiting() {
             return;
         }
@@ -352,12 +411,12 @@ impl Players {
         self.tell(keyboard);
     }
 
-    pub(crate) fn press(
+    pub fn press(
         &mut self,
         key: u8,
         velocity: f32,
         keyboard: &SharedKeyboard,
-        engine: &mut Engine,
+        engine: &mut impl Playable,
     ) {
         engine.note_on(key, velocity);
         self.host |= bit(key);
@@ -365,7 +424,7 @@ impl Players {
         self.tell(keyboard);
     }
 
-    pub(crate) fn release(&mut self, key: u8, keyboard: &SharedKeyboard, engine: &mut Engine) {
+    pub fn release(&mut self, key: u8, keyboard: &SharedKeyboard, engine: &mut impl Playable) {
         self.host &= !bit(key);
         if self.screen != Some(key) {
             engine.note_off(key);
@@ -374,13 +433,13 @@ impl Players {
     }
 
     /// The host lets go of every key, also of one on the screen.
-    pub(crate) fn release_all(&mut self, keyboard: &SharedKeyboard, engine: &mut Engine) {
+    pub fn release_all(&mut self, keyboard: &SharedKeyboard, engine: &mut impl Playable) {
         engine.release_all();
         self.forget_keys(keyboard);
     }
 
     /// The host wants silence.
-    pub(crate) fn silence(&mut self, keyboard: &SharedKeyboard, engine: &mut Engine) {
+    pub fn silence(&mut self, keyboard: &SharedKeyboard, engine: &mut impl Playable) {
         engine.reset();
         self.forget_keys(keyboard);
     }
@@ -391,29 +450,52 @@ impl Players {
         self.tell(keyboard);
     }
 
-    pub(crate) fn bend(&mut self, position: f32, keyboard: &SharedKeyboard, engine: &mut Engine) {
+    pub fn bend(&mut self, position: f32, keyboard: &SharedKeyboard, engine: &mut impl Playable) {
         engine.bend(position);
         keyboard.bend.follow(position, self.bends);
     }
 
-    pub(crate) fn mod_wheel(
+    pub fn mod_wheel(
         &mut self,
         position: f32,
         keyboard: &SharedKeyboard,
-        engine: &mut Engine,
+        engine: &mut impl Playable,
     ) {
         engine.mod_wheel(position);
         keyboard.mod_wheel.follow(position, self.mod_moves);
     }
 
-    pub(crate) fn reset_wheels(&mut self, keyboard: &SharedKeyboard, engine: &mut Engine) {
+    pub fn reset_wheels(&mut self, keyboard: &SharedKeyboard, engine: &mut impl Playable) {
         engine.reset_controllers();
         keyboard.bend.follow(0.0, self.bends);
         keyboard.mod_wheel.follow(0.0, self.mod_moves);
     }
 
+    /// The host sends a MIDI message.
+    pub fn midi(
+        &mut self,
+        [status, d1, d2]: [u8; 3],
+        keyboard: &SharedKeyboard,
+        engine: &mut impl Playable,
+    ) {
+        let share = |value: u8| f32::from(value) / 127.0;
+        match (status & 0xF0, d1, d2) {
+            (0x90, key, vel) if vel > 0 => self.press(key, share(vel), keyboard, engine),
+            (0x80, key, _) | (0x90, key, 0) => self.release(key, keyboard, engine),
+            (0xA0, key, pressure) => engine.key_aftertouch(key, share(pressure)),
+            (0xD0, pressure, _) => engine.aftertouch(share(pressure)),
+            (0xE0, low, high) => self.bend(bend(low, high), keyboard, engine),
+            (0xB0, 1, position) => self.mod_wheel(share(position), keyboard, engine),
+            // All sound off / all notes off.
+            (0xB0, 120, _) => self.silence(keyboard, engine),
+            (0xB0, 123, _) => self.release_all(keyboard, engine),
+            (0xB0, 121, _) => self.reset_wheels(keyboard, engine),
+            _ => {}
+        }
+    }
+
     /// The host begins to play again. A key that was let go of meanwhile is not played any more.
-    pub(crate) fn begin(&mut self, keyboard: &SharedKeyboard) {
+    pub fn begin(&mut self, keyboard: &SharedKeyboard) {
         let now = keyboard.screen_key();
         if !now.held {
             self.presses = now.presses;

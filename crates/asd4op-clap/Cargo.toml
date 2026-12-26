@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 asd4op-engine = { path = "../asd4op-engine" }
+asd4op-instrument = { path = "../asd4op-instrument" }
 asd4op-ui = { path = "../asd4op-ui" }
 clack-plugin = "0.2.0"
 clack-extensions = { version = "0.2.0", features = ["audio-ports", "clack-plugin", "gui", "note-ports", "params", "raw-window-handle_06", "state", "timer"] }

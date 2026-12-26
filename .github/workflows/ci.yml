@@ -51,3 +51,70 @@ jobs:
           VST3_VALIDATOR=$(scripts/build-vst3-validator.sh)
           export VST3_VALIDATOR
           cargo test --workspace --locked --test bundle -- --ignored
+
+  page:
+    name: page in ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    env:
+      CARGO_TERM_COLOR: always
+      BROWSER_TO_CHECK: ${{ matrix.browser }}
+      # The machine has this one.
+      CHROMIUM: google-chrome
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal -t wasm32-unknown-unknown
+          rustup default stable
+
+      - name: Build
+        run: |
+          page=$(BUILD_ONLY=1 crates/asd4op-browser/run.sh)
+          echo "PAGE=$page" >>"$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/pictures"
+
+      # Firefox plays nothing without a sound device, so there is one that throws everything away.
+      - name: Sound device
+        if: matrix.browser == 'firefox'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=nothing
+          pactl set-default-sink nothing
+          echo "FIREFOX_SOUND=pulse" >>"$GITHUB_ENV"
+
+      - name: Use it
+        run: node crates/asd4op-browser/checks/use_page.mjs "$PAGE"
+
+      - name: Use it on a phone
+        if: ${{ !cancelled() && env.PAGE }}
+        run: node crates/asd4op-browser/checks/use_phone.mjs "$PAGE" "$RUNNER_TEMP/pictures"
+
+      # No question of the browser, so once is enough.
+      - name: Samples and pictures as in the plugin
+        if: matrix.browser == 'chromium'
+        run: |
+          mkdir "$RUNNER_TEMP/presets"
+          cargo run --release --locked --package asd4op-browser --example play_presets -- "$RUNNER_TEMP/presets"
+          node crates/asd4op-browser/checks/compare_presets.mjs "$PAGE"/asd4op.*.wasm "$RUNNER_TEMP/presets"
+
+      - name: Keep the pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: page-pictures-${{ matrix.browser }}
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore

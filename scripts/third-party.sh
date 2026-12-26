@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Prints THIRD-PARTY.txt for a download: everything that is compiled into one plugin on the given
+# Prints THIRD-PARTY.txt for a download: everything that is compiled into one plugin, or the page, on the given
 # systems, with the licence texts, each text once. They come from the packages themselves, by
 # the list of dependencies, and it fails if one has no text.
-# Usage: scripts/third-party.sh <asd4op-clap, asd4op-vst3 or asd4op-au> <Rust target>...
+# Usage: scripts/third-party.sh <asd4op-clap, asd4op-vst3, asd4op-au or asd4op-browser> <Rust target>...
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -133,7 +133,7 @@ if [ -n "$wrapper" ]; then
       *) fail "clap-wrapper has a new part, $folder." ;;
     esac
   done
-elif [ "$crate" != asd4op-clap ]; then
+elif [ "$crate" != asd4op-clap ] && [ "$crate" != asd4op-browser ]; then
   fail "clap-wrapper is not among the dependencies of $crate."
 fi
 

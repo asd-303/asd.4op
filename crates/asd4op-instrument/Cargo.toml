@@ -1,0 +1,11 @@
+[package]
+name = "asd4op-instrument"
+description = "asd.4op without a host or a window: the values of its sound, its presets, its live screen, and who plays it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+asd4op-engine = { path = "../asd4op-engine" }
+asd4op-ui = { path = "../asd4op-ui" }

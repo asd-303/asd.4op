@@ -328,7 +328,7 @@ mod tests {
         include_bytes!("../fonts/DMSans-Medium.ttf"),
         include_bytes!("../fonts/DMSans-Bold.ttf"),
     ];
-    const MAKER: &[u8] = include_bytes!("../fonts/FiraSans-Bold.ttf");
+    const MAKER: &[u8] = include_bytes!("../fonts/MakerName-Bold.ttf");
 
     fn outline(font: &Font, glyph: Glyph) -> Option<Vec<PathEl>> {
         let mut path = BezPath::new();

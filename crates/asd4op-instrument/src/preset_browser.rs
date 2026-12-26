@@ -117,6 +117,16 @@ impl PresetBrowser {
         }
     }
 
+    /// Opens a preset by its name. Returns whether there is one that is not broken.
+    pub(crate) fn open(&mut self, name: &str, controls: &mut Controls) -> bool {
+        let sound = self.read(name);
+        let is_there = sound.is_some();
+        if let Some(sound) = sound {
+            self.take(Some(name.to_string()), sound, controls);
+        }
+        is_there
+    }
+
     pub(crate) fn carry_out(&mut self, request: PresetRequest, controls: &mut Controls) {
         match request {
             PresetRequest::List => {}

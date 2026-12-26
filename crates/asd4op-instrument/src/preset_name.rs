@@ -12,7 +12,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 const PRESET: &project_parts::Name = b"PRES";
 
 #[derive(Default)]
-pub(crate) struct SharedPresetName(Mutex<PresetName>);
+pub struct SharedPresetName(Mutex<PresetName>);
 
 #[derive(Default)]
 struct PresetName {
@@ -85,7 +85,7 @@ impl SharedPresetName {
         self.lock().way_back = None;
     }
 
-    pub(crate) fn save(&self) -> Vec<u8> {
+    pub fn save(&self) -> Vec<u8> {
         let shared = self.lock();
         let name = shared.name.as_deref().map(str::as_bytes);
         name.map_or_else(Vec::new, |name| project_parts::part(PRESET, name))
@@ -93,7 +93,7 @@ impl SharedPresetName {
 
     /// Takes the name from what follows the sound in a state, if there is one that a preset can
     /// have.
-    pub(crate) fn load(&self, parts: &[u8]) {
+    pub fn load(&self, parts: &[u8]) {
         let name = project_parts::find(PRESET, parts)
             .and_then(|name| std::str::from_utf8(name).ok())
             .filter(|name| is_possible_name(name));

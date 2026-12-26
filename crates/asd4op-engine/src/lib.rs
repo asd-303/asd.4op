@@ -467,14 +467,23 @@ impl Engine {
     /// Lets the oldest notes fade out until a new one fits under the number of voices. A note
     /// cut off at once would click.
     fn make_room(&mut self, audible: u8) {
-        let limit = self.patch.global.voice_limit();
+        self.fade_down_to(self.patch.global.voice_limit() - 1, audible);
+    }
+
+    /// Lets the oldest notes fade out until so many are left, for whoever cannot play as many as the
+    /// sound has voices.
+    pub fn limit_notes(&mut self, most: usize) {
+        self.fade_down_to(most, self.audible());
+    }
+
+    fn fade_down_to(&mut self, most: usize, audible: u8) {
         let notes = |voices: &[Voice]| {
             let sounding = voices
                 .iter()
                 .filter(|v| !v.is_over(audible) && !v.is_fading());
             sounding.count()
         };
-        while notes(&self.voices) >= limit {
+        while notes(&self.voices) > most {
             let Some(idx) = self.steal_index(audible) else {
                 break;
             };

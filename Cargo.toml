@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/asd4op-engine", "crates/asd4op-clap", "crates/asd4op-ui", "crates/asd4op-vst3", "crates/asd4op-au", "crates/asd4op-lab"]
+members = ["crates/asd4op-engine", "crates/asd4op-instrument", "crates/asd4op-clap", "crates/asd4op-browser", "crates/asd4op-ui", "crates/asd4op-vst3", "crates/asd4op-au", "crates/asd4op-lab"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,6 +10,13 @@ publish = false
 
 [profile.release]
 lto = "thin"
+
+# For the wasm file of the page: everything in one piece, without names.
+[profile.browser]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = true
 
 # The tests render sound and draw many pictures, which takes minutes with unoptimised code. The
 # checks for overflow and the debug assertions stay on.

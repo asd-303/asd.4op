@@ -6,12 +6,18 @@
 
 use crate::params::Params;
 use asd4op_engine::Rules;
-use clack_plugin::events::event_types::{
-    ParamGestureBeginEvent, ParamGestureEndEvent, ParamValueEvent,
-};
-use clack_plugin::events::io::TryPushError;
-use clack_plugin::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Where the host hears of edits. Parameters are given by their ids.
+pub trait EditEvents {
+    fn begin(&mut self, id: usize) -> Result<(), Full>;
+    fn value(&mut self, id: usize, value: f64) -> Result<(), Full>;
+    fn end(&mut self, id: usize) -> Result<(), Full>;
+}
+
+/// The host takes no more events for now.
+#[derive(Clone, Copy, Debug)]
+pub struct Full;
 
 /// The user holds the control.
 const HELD: u64 = 1 << 32;
@@ -27,7 +33,7 @@ const OPEN: u64 = 1 << 35;
 /// All of it is one atomic: the low half holds the value as `f32` bits, the high half the flags
 /// above. So a value never parts from its flags, whichever threads edit, automate, load a
 /// project and report at the same time. No order between parameters is needed, hence `Relaxed`.
-pub(crate) struct EditableValue(AtomicU64);
+pub struct EditableValue(AtomicU64);
 
 fn value_bits(value: f64) -> u64 {
     u64::from((value as f32).to_bits())
@@ -42,17 +48,17 @@ fn is_reported(state: u64) -> bool {
 }
 
 impl EditableValue {
-    pub(crate) fn new(value: f64) -> Self {
+    pub fn new(value: f64) -> Self {
         Self(AtomicU64::new(value_bits(value)))
     }
 
-    pub(crate) fn get(&self) -> f64 {
+    pub fn get(&self) -> f64 {
         value_of(self.state())
     }
 
     /// A value from the host. An edit it has not heard of stays: it hears of it right after
     /// sending this value, so both sides end up at the edit.
-    pub(crate) fn automate(&self, value: f64) {
+    pub fn automate(&self, value: f64) {
         self.update(|state| {
             if state & CHANGED == 0 {
                 with_value(state, value)
@@ -63,7 +69,7 @@ impl EditableValue {
     }
 
     /// A value from a loaded project, which also replaces an edit the host has not heard of.
-    pub(crate) fn load(&self, value: f64) {
+    pub fn load(&self, value: f64) {
         self.update(|state| with_value(state, value) & !CHANGED);
     }
 
@@ -92,13 +98,7 @@ impl EditableValue {
 
     /// Sends what the host has not heard yet of one step. A flag is cleared only once its event is in
     /// the list, so with a full list the rest goes out next time.
-    fn report(
-        &self,
-        step: Step,
-        id: ClapId,
-        time: u32,
-        output: &mut OutputEvents,
-    ) -> Result<(), TryPushError> {
+    fn report(&self, step: Step, id: usize, output: &mut impl EditEvents) -> Result<(), Full> {
         let state = self.state();
         if is_reported(state) {
             return Ok(());
@@ -106,15 +106,14 @@ impl EditableValue {
         match step {
             Step::Begin if state & (HELD | GRABBED) != 0 => {
                 if state & OPEN == 0 {
-                    output.try_push(ParamGestureBeginEvent::new(time, id))?;
+                    output.begin(id)?;
                 }
                 self.update(|state| (state | OPEN) & !GRABBED);
             }
             // One that was grabbed since the host heard the others begin waits for its own
             // beginning.
             Step::Value if state & CHANGED != 0 && state & (GRABBED | OPEN) != GRABBED => {
-                let value = value_of(state);
-                output.try_push(ParamValueEvent::new(time, id, Pckn::match_all(), value))?;
+                output.value(id, value_of(state))?;
                 let sent = state as u32;
                 self.update(|state| {
                     if state as u32 == sent {
@@ -126,7 +125,7 @@ impl EditableValue {
             }
             // Only when nothing else is left: a control grabbed again meanwhile keeps the gesture.
             Step::End if state & (HELD | GRABBED | CHANGED | OPEN) == OPEN => {
-                output.try_push(ParamGestureEndEvent::new(time, id))?;
+                output.end(id)?;
                 self.update(|state| state & !OPEN);
             }
             Step::Begin | Step::Value | Step::End => {}
@@ -180,7 +179,7 @@ impl Params {
     /// The user replaces the whole sound: every value that this changes is an edit, of which the
     /// host hears a begin, the value and an end. `values` are in the order of the table and
     /// within the parameters' ranges.
-    pub(crate) fn edit_all(&self, values: &[f64], rules: Rules) {
+    pub fn edit_all(&self, values: &[f64], rules: Rules) {
         self.replace_all(values, rules, |slot, value| {
             slot.update(|state| {
                 if state as u32 == (value as f32).to_bits() {
@@ -193,20 +192,19 @@ impl Params {
     }
 
     /// Lets go of every control.
-    pub(crate) fn end_all_edits(&self) {
+    pub fn end_all_edits(&self) {
         self.values.iter().for_each(EditableValue::let_go);
     }
 
-    pub(crate) fn has_unreported_edits(&self) -> bool {
+    pub fn has_unreported_edits(&self) -> bool {
         !self.values.iter().all(|slot| is_reported(slot.state()))
     }
 
-    /// Sends the host every edit it has not heard of, at `time`. Never blocks or allocates.
-    pub(crate) fn report_edits(&self, time: u32, output: &mut OutputEvents) {
+    /// Sends the host every edit it has not heard of. Never blocks or allocates.
+    pub fn report_edits(&self, output: &mut impl EditEvents) {
         for step in [Step::Begin, Step::Value, Step::End] {
             for (d, slot) in self.table().iter().zip(&self.values) {
-                let id = ClapId::new(d.id as u32);
-                if slot.report(step, id, time, output).is_err() {
+                if slot.report(step, d.id, output).is_err() {
                     return; // The list is full.
                 }
             }

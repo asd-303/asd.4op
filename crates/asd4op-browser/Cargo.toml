@@ -1,0 +1,15 @@
+[package]
+name = "asd4op-browser"
+description = "asd.4op in a web page: the screen on a canvas, the engine in an audio worklet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+asd4op-engine = { path = "../asd4op-engine" }
+asd4op-instrument = { path = "../asd4op-instrument" }
+asd4op-ui = { path = "../asd4op-ui" }

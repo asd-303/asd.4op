@@ -87,15 +87,18 @@ and no nih-plug.
 - **VST3 and AU** are the same CLAP inside
   [clap-wrapper](https://github.com/free-audio/clap-wrapper). That part, with the VST3 SDK, is C++,
   and it is the only C++ in the plugin.
-- **No `unsafe` of our own.** The compiler refuses it in all our code. The one exception is the line
-  that makes the plugin visible to the DAW, which comes from clack.
+- **No `unsafe` of our own.** The compiler refuses it in all our code. The exceptions are the line that
+  makes the plugin visible to the DAW, which comes from clack, and the marks on the names that the web
+  page calls.
 - **Few dependencies.** We write things ourselves unless a library is clearly worth it.
 
 | Folder | What is in it |
 |---|---|
 | `crates/asd4op-engine` | the sound and the list of parameters |
 | `crates/asd4op-ui` | the screen and its controls |
-| `crates/asd4op-clap` | the CLAP plugin, its window, settings and presets |
+| `crates/asd4op-instrument` | the values, presets, settings and the live screen, for the plugin and the page |
+| `crates/asd4op-clap` | the CLAP plugin and its window |
+| `crates/asd4op-browser` | the same synth in a web page, see its [README](crates/asd4op-browser/README.md) |
 | `crates/asd4op-vst3`, `crates/asd4op-au` | the same plugin as VST3 and AU |
 | `crates/asd4op-lab` | tools for developers: render a sound to a file and measure it |
 
