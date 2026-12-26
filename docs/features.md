@@ -60,7 +60,8 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   - An operator that is restarted can be raised too, but not yet exactly. One that restarts others does
     that at its pitch, which this does not move
   - Changed under a note, one kind fades out and the other in, in 10 ms
-  - Notes with it are played at twice the rate. Without it nothing costs more
+  - Notes with it are played at twice the rate: eight notes of a stack of four that all use it cost three
+    times as much with sines, 1.5 times with a saw as the carrier. Without it nothing costs more
 - ✅ Hard sync: "sync", beside the phase, names the operator that starts this one's wave again in each of
   its own cycles, at the start phase. The sound then has that operator's pitch, and this one's ratio
   shapes it. As in the algorithms only a later letter can lead (B, C or D for A), so D has no such knob.
