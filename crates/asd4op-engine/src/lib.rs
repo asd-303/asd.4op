@@ -365,7 +365,7 @@ impl Engine {
         // Re-pressing a sounding key keeps the running phase: a reset would click. So does the
         // one voice of a solo mode, which goes on from note to note. A voice that fades out
         // has been given up, and starts again.
-        let sounding = !v.is_idle(audible) && !v.is_fading();
+        let sounding = !v.is_over(audible) && !v.is_fading();
         let same_voice = sounding && (playing.mode != VoiceMode::Poly || v.key == key);
         let legato = playing.mode == VoiceMode::Legato && overlapping && v.is_gated(audible);
         // A voice that goes on glides from where it is, a new one from the note played last.
@@ -453,7 +453,7 @@ impl Engine {
             .voices
             .iter()
             .enumerate()
-            .filter(|(_, v)| !v.is_idle(audible) && !v.is_fading());
+            .filter(|(_, v)| !v.is_over(audible) && !v.is_fading());
         let idx = sounding
             .max_by_key(|(_, v)| v.age)
             .map(|(i, _)| i)
@@ -470,7 +470,7 @@ impl Engine {
         let notes = |voices: &[Voice]| {
             let sounding = voices
                 .iter()
-                .filter(|v| !v.is_idle(audible) && !v.is_fading());
+                .filter(|v| !v.is_over(audible) && !v.is_fading());
             sounding.count()
         };
         while notes(&self.voices) >= limit {
@@ -488,7 +488,7 @@ impl Engine {
             self.voices
                 .iter()
                 .enumerate()
-                .filter(|(_, v)| !v.is_idle(audible) && !v.is_fading())
+                .filter(|(_, v)| !v.is_over(audible) && !v.is_fading())
                 .filter(|(_, v)| !only_releasing || !v.is_gated(audible))
                 .min_by_key(|(_, v)| v.age)
                 .map(|(i, _)| i)

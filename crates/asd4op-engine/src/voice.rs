@@ -721,15 +721,18 @@ impl Voice {
         self.fade.map_or(1.0, |fade| fade.gain)
     }
 
-    /// Idle when every operator in `audible` (a bitmask) has an idle envelope, and what the filter still
-    /// makes of them has faded.
-    pub(crate) fn is_idle(&self, audible: u8) -> bool {
+    /// Whether every operator in `audible` (a bitmask) has an idle envelope, so that the note is over.
+    pub(crate) fn is_over(&self, audible: u8) -> bool {
         (0..NUM_OPS).all(|x| audible & (1 << x) == 0 || self.env[x].is_idle())
-            && !self.filter.sounds()
+    }
+
+    /// Whether the note is over, and what the ladder or the saturation still made of it has faded.
+    pub(crate) fn is_idle(&self, audible: u8) -> bool {
+        self.is_over(audible) && !self.filter.sounds()
     }
 
     pub(crate) fn is_gated(&self, audible: u8) -> bool {
-        self.gate && !self.is_idle(audible)
+        self.gate && !self.is_over(audible)
     }
 
     /// Lets the operators' levels follow the voice's key and velocity, which are set before. A new note

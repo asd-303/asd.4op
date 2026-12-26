@@ -180,6 +180,15 @@ fn tolerance(target: Target, end: f64) -> f32 {
     }
 }
 
+/// Where a knob does what a source does that leads to `end`. A source leads the saturation to where it
+/// bends nothing, but only its knob at 0 takes it out, and with it the pole at the end of its way.
+fn knob_at(target: Target, end: f64) -> f64 {
+    match target {
+        Target::Saturation => end.max(1e-5),
+        _ => end,
+    }
+}
+
 /// The wheel all the way up sounds the same as the parameter set to the end of its reach.
 #[test]
 fn a_source_at_full_leads_to_the_end_of_its_reach() {
@@ -205,7 +214,7 @@ fn a_source_at_full_leads_to_the_end_of_its_reach() {
                 }
 
                 let moved = wheel.plays(1.0);
-                let set = at_rest.with(&ids, end).plays(0.0);
+                let set = at_rest.with(&ids, knob_at(target, end)).plays(0.0);
                 let off = difference(&moved, &set);
                 assert!(off < tolerance(target, end), "{what} leads to {end}: {off}");
                 let way = difference(&moved, &at_rest.plays(0.0));
@@ -235,7 +244,7 @@ fn the_lfo_reaches_to_both_sides() {
             assert!(low < value && value < high, "{target:?} at {value}");
             for (phase, end) in [(0.0, low), (180.0, high)] {
                 let moved = lfo.with(&[LFO_PHASE], phase).plays(0.0);
-                let set = still.with(&ids, end).plays(0.0);
+                let set = still.with(&ids, knob_at(target, end)).plays(0.0);
                 let off = difference(&moved, &set);
                 assert!(
                     off < tolerance(target, end),

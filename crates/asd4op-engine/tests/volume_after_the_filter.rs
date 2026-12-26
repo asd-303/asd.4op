@@ -433,3 +433,36 @@ fn a_decay_does_not_change_the_colour() {
     // A lower level does: that drives it less.
     assert!(colour(0.2, 1000.0).0 < held - 10.0);
 }
+
+/// What is left of a note that is over is no note: in a solo mode the next one starts afresh, as it does
+/// without a ladder, and at its limit the number of voices counts only notes.
+#[test]
+fn what_is_left_of_a_note_is_no_note() {
+    let mut patch = whistling(4, 0.4, env(0.0, 0.0, 1.0, 0.0));
+    patch.playing.mode = VoiceMode::Mono;
+    let mut engine = Engine::new(SR);
+    engine.set_patch(&patch);
+    engine.note_on(KEY, 1.0);
+    render(&mut engine, 0.1);
+    engine.note_off(KEY);
+    // The envelopes are over, and the filter fades.
+    render(&mut engine, 0.003);
+    assert_eq!(engine.active_voices(), 1);
+
+    engine.note_on(KEY, 1.0);
+    let second = render(&mut engine, 0.1);
+    // The same note without the one before.
+    let mut alone = Engine::new(SR);
+    alone.set_patch(&patch);
+    alone.note_on(KEY, 1.0);
+    alone.note_off(KEY);
+    render(&mut alone, 0.2);
+    alone.note_on(KEY, 1.0);
+    let fresh = render(&mut alone, 0.1);
+    let off = |from: usize| {
+        let pairs = second[from..].iter().zip(&fresh[from..]);
+        pairs.fold(0.0f32, |most, (a, b)| most.max((a - b).abs()))
+    };
+    // Once the rest of the first has faded too.
+    assert!(off(4320) < 1e-3, "{}", off(4320));
+}
