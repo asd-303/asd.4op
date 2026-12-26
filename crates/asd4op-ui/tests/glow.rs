@@ -240,7 +240,7 @@ fn the_curve_of_the_filter_page_glows_while_the_filter_is_on() {
     let mut off = on.clone();
     off.patch.filter.on = false;
     // Just above the level part, far below the filter's frequency.
-    const ABOVE: (f64, f64) = (330.0, 169.5);
+    const ABOVE: (f64, f64) = (330.0, 158.1);
     for scale in SCALES {
         let glow = pixel_at(&drawn(&on, scale), scale, ABOVE);
         assert!(glow[1] > PANEL[1] + 12, "at {scale}: {glow:?}");

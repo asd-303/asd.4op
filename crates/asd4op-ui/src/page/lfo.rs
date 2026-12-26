@@ -25,6 +25,7 @@ pub(super) const CONTENT: Content = Content {
     targets: &[Mover::Lfo, Mover::LfoSecond],
     on: Some(LFO_ON),
     sliders: |_| Vec::new(),
+    switches: &[],
     draw,
     differs,
     envelope: |_| None,

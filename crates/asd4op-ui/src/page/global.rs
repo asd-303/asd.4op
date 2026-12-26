@@ -24,6 +24,7 @@ pub(super) const CONTENT: Content = Content {
     targets: &[],
     on: None,
     sliders: |_| Vec::new(),
+    switches: &[],
     draw,
     differs: |before, after| shown(before) != shown(after),
     envelope: |_| None,

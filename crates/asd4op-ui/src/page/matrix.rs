@@ -22,6 +22,7 @@ pub(super) const CONTENT: Content = Content {
     on: None,
     sliders,
     press,
+    switches: &[],
     draw,
     differs,
     envelope: |_| None,

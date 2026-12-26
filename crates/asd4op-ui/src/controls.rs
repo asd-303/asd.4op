@@ -31,10 +31,12 @@ use crate::view::{
     Copying, Display, Knob, PointedBar, Readout, Readouts, Selection, TextField, Typing, View,
 };
 use crate::wave::{self as wave_page, Press as WavePress, level_text, parse_level};
-use asd4op_engine::params::{self, ALGORITHM, OP_EXTRA_BASE, OP_WAVE_BASE, operator_params};
+use asd4op_engine::params::{
+    self, ALGORITHM, FILTER_LADDER, FILTER_TYPE, OP_EXTRA_BASE, OP_WAVE_BASE, operator_params,
+};
 use asd4op_engine::reach::Mover;
 use asd4op_engine::wave::{self, MAX_PARTIALS, starting_levels};
-use asd4op_engine::{Levels, NUM_ALGORITHMS, NUM_OPS, Phases, Rules};
+use asd4op_engine::{FilterType, Levels, NUM_ALGORITHMS, NUM_OPS, Phases, Rules};
 use std::time::{Duration, Instant};
 
 /// How far the pointer may move during a click. Beyond it, it drags.
@@ -69,6 +71,8 @@ pub struct Controls {
     presets: Presets,
     /// The filter page shows the filter's envelope.
     filter_envelope: bool,
+    /// The poles that the ladder had when the user last chose another kind of filter.
+    poles: u8,
     /// What the input just handled asks for.
     request: Option<PresetRequest>,
     /// The levels of the operators' drawn waves, as the caller last showed them.
@@ -408,6 +412,18 @@ fn change(edits: &mut Vec<Edit>, param: usize, old: f64, value: f64) {
     }
 }
 
+/// The edits of several whole changes, so that all of them are held at the same time. That makes them one
+/// change for the host.
+fn as_one_change(mut changes: Vec<Edit>) -> Vec<Edit> {
+    let order = |edit: &Edit| match edit {
+        Edit::Begin(_) => 0,
+        Edit::Set(..) => 1,
+        Edit::End(_) => 2,
+    };
+    changes.sort_by_key(order);
+    changes
+}
+
 /// Puts a parameter back to where it stands in a new sound.
 fn reset(edits: &mut Vec<Edit>, param: usize, values: &dyn Fn(usize) -> f64) {
     let new = params::param(param).in_new_sound();
@@ -428,6 +444,7 @@ impl Controls {
             accent,
             presets: Presets::default(),
             filter_envelope: false,
+            poles: 4,
             request: None,
             drawn: [wave::sine_levels(); NUM_OPS],
             phases: [[0.0; MAX_PARTIALS]; NUM_OPS],
@@ -655,13 +672,15 @@ impl Controls {
         view.bar = self.pointed_bar(&view);
         view.step = self.pointed_step(&view);
         let sliders = view.sliders().into_iter().map(|slider| slider.knob);
-        for knob in view.knobs().chain(sliders) {
+        let switches = view.switches().iter().copied();
+        for knob in view.knobs().chain(sliders).chain(switches) {
             let id = knob.param(self.selected);
             let def = params::param(id);
-            let shown = match params::choices(id) {
-                // A kind of FM from a newer asd.4op is kept, and says so.
-                Some(_) if knob != Knob::Fm => settled(id, value(id)),
-                _ => value(id),
+            // The other choices may be of a newer asd.4op. Those are kept, and say so.
+            let shown = if knob == Knob::Sync {
+                settled(id, value(id))
+            } else {
+                value(id)
             };
             view.readouts[knob] = Readout {
                 position: position(id, shown) as f32,
@@ -1173,14 +1192,7 @@ impl Controls {
         for (from, to) in operator_params(from).zip(operator_params(to)) {
             change(&mut changes, to, values(to), values(from));
         }
-        // All of them are held at the same time, which makes them one change for the host.
-        let order = |edit: &Edit| match edit {
-            Edit::Begin(_) => 0,
-            Edit::Set(..) => 1,
-            Edit::End(_) => 2,
-        };
-        changes.sort_by_key(order);
-        edits.extend(changes);
+        edits.extend(as_one_change(changes));
         self.replace_drawn(to, self.drawn[from], self.phases[from]);
     }
 
@@ -1483,11 +1495,24 @@ impl Controls {
                 match (page.content().press)(at, view, &self.fonts) {
                     Some(PagePress::Flip(param)) => self.flip(param, values, edits),
                     Some(PagePress::Set(param, value)) => {
-                        change(edits, param, settled(param, values(param)), value);
+                        let old = match params::choices(param) {
+                            Some(_) => values(param),
+                            None => settled(param, values(param)),
+                        };
+                        change(edits, param, old, value);
                     }
                     Some(PagePress::SetAll(all)) => {
                         for (param, value) in all {
                             change(edits, param, settled(param, values(param)), value);
+                        }
+                    }
+                    Some(PagePress::FilterType(filter_type)) => {
+                        self.leave_ladder(filter_type, view, values, edits);
+                    }
+                    Some(PagePress::Ladder) => {
+                        if view.patch.filter.ladder == 0 {
+                            let old = values(FILTER_LADDER);
+                            change(edits, FILTER_LADDER, old, self.poles.into());
                         }
                     }
                     Some(PagePress::ChooseTarget(param)) => self.choose_target(param),
@@ -1556,6 +1581,25 @@ impl Controls {
                 }
             }
         }
+    }
+
+    /// Has the filter be one of its types. A number of poles that is not known here goes too.
+    fn leave_ladder(
+        &mut self,
+        filter_type: FilterType,
+        view: &View,
+        values: &dyn Fn(usize) -> f64,
+        edits: &mut Vec<Edit>,
+    ) {
+        let poles = view.patch.filter.ladder;
+        if poles > 0 {
+            self.poles = poles;
+        }
+        let mut changes = Vec::new();
+        change(&mut changes, FILTER_LADDER, values(FILTER_LADDER), 0.0);
+        let old = settled(FILTER_TYPE, values(FILTER_TYPE));
+        change(&mut changes, FILTER_TYPE, old, filter_type as u8 as f64);
+        edits.extend(as_one_change(changes));
     }
 
     /// A press on an envelope's corners or on its way to loop. Returns whether it was there.

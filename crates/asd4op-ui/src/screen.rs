@@ -280,6 +280,7 @@ mod tests {
             Knob::FILTER_FREQUENCY,
             Knob::FILTER_RESONANCE,
             Knob::FILTER_DRIVE,
+            Knob::FILTER_SATURATION,
             Knob::FILTER_ENVELOPE,
             Knob::FILTER_BY_VELOCITY,
             Knob::FILTER_BY_KEY,

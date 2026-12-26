@@ -1,24 +1,32 @@
-//! The filter page: how loud the filter leaves each frequency, and what it is set with.
+//! The filter page: how loud the filter leaves each frequency, and what it is set with. The saturation
+//! after it is here too, and works without it.
 
 use crate::canvas::{Align, Canvas};
-use crate::envelope::{self, Owner, PLOT_LEFT, PLOT_RIGHT};
+use crate::envelope::{self, BASELINE, HEIGHT, LOOP_BASELINE, Owner, PLOT_LEFT, PLOT_RIGHT};
 use crate::geometry::{Point, Rect};
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::page::{Content, ON_SWITCH, Press, Slider};
 use crate::path::BezPath;
-use crate::switch::{HEADER_BASELINE, HEADER_LEFT, draw_switches, switch_at};
+use crate::switch::{
+    HEADER, HEADER_BASELINE, HEADER_LEFT, HEADER_RIGHT, draw_row, draw_switches, lefts, lefts_from,
+    row_end, switch_at, switch_in_row,
+};
 use crate::text::{Face, Fonts, Style};
 use crate::theme::{LABEL, LINE, PANEL, TEXT};
 use crate::view::{Knob, View};
 use asd4op_engine::env::{EnvParams, EnvShape};
-use asd4op_engine::params::{FILTER_ON, FILTER_STEEP, FILTER_TYPE};
-use asd4op_engine::{FILTER_HZ_MAX, FILTER_HZ_MIN, FilterPatch, FilterType};
+use asd4op_engine::params::{
+    FILTER_LADDER, FILTER_ON, FILTER_SATURATION, FILTER_SATURATION_CURVE, FILTER_STEEP,
+};
+use asd4op_engine::reach::movers;
+use asd4op_engine::{FILTER_HZ_MAX, FILTER_HZ_MIN, FilterPatch, FilterType, SaturationCurve};
 
 pub(super) const CONTENT: Content = Content {
     name: "filter",
     knob_rows: |_| [ENVELOPE, FILTER],
     targets: &[],
     on: Some(FILTER_ON),
+    switches: &[Knob::FILTER_LADDER, Knob::FILTER_SATURATION_CURVE],
     draw,
     differs,
     envelope: |view| view.filter_envelope.then_some(Owner::Filter),
@@ -38,21 +46,28 @@ const FILTER: &[Knob] = &[
     Knob::FILTER_FREQUENCY,
     Knob::FILTER_RESONANCE,
     Knob::FILTER_DRIVE,
+    Knob::FILTER_SATURATION,
     Knob::FILTER_ENVELOPE,
 ];
 
 fn differs(before: &View, after: &View) -> bool {
+    if kinds(before) != kinds(after) {
+        return true;
+    }
     if after.filter_envelope {
         return before.patch.filter != after.patch.filter;
     }
-    // The drive and the envelope are only on their knobs.
+    // The drive, the saturation and the envelope are only on their knobs.
     let shown = |view: &View| FilterPatch {
         drive: 0.0,
+        saturation: 0.0,
         env: EnvParams::default(),
         env_shape: EnvShape::default(),
         ..view.patch.filter
     };
     shown(before) != shown(after)
+        || saturates(before) != saturates(after)
+        || unknown_curve(before) != unknown_curve(after)
 }
 
 fn sliders(view: &View) -> Vec<Slider> {
@@ -63,38 +78,137 @@ fn sliders(view: &View) -> Vec<Slider> {
     }
 }
 
-/// The switches in the header: whether the panel shows the envelope, the types, of which one is
-/// always on, the slope, and the switch of every page.
+/// The switches in the header: whether the panel shows the envelope, the kinds of filter, of which one is
+/// always on, and the switch of every page.
 const SWITCHES: [&str; 7] = [
     "envelope",
     "low",
     "high",
     "band",
     "notch",
-    "24 dB",
+    "ladder",
     ON_SWITCH[0],
 ];
 const ENVELOPE_SWITCH: usize = 0;
 const FIRST_TYPE: usize = 1;
-const STEEP: usize = FIRST_TYPE + FilterType::ALL.len();
+const LADDER: usize = FIRST_TYPE + FilterType::ALL.len();
 
-fn press(at: Point, _: &View, fonts: &Fonts) -> Option<Press> {
-    match switch_at(at, fonts, SWITCHES)? {
-        ENVELOPE_SWITCH => Some(Press::ShowEnvelope),
-        STEEP => Some(Press::Flip(FILTER_STEEP)),
-        number if number < STEEP => Some(Press::Set(FILTER_TYPE, (number - FIRST_TYPE) as f64)),
-        _ => None,
+/// The name of the ladder. With a number of poles from a newer asd.4op, which is kept until a kind is
+/// chosen, it has that number. The filter then plays as one of the types. Beside the envelope there is no room
+/// for it, because the values of its points stand there.
+fn ladder_name(view: &View) -> String {
+    let poles = &view.readouts[Knob::FILTER_LADDER].text;
+    match poles.strip_prefix("off ") {
+        Some(number) if !view.filter_envelope => format!("{} {number}", SWITCHES[LADDER]),
+        _ => SWITCHES[LADDER].to_string(),
     }
 }
 
+/// The names of the header's switches, and which are on.
+fn kinds(view: &View) -> ([String; SWITCHES.len()], [bool; SWITCHES.len()]) {
+    let filter = &view.patch.filter;
+    let mut names = SWITCHES.map(str::to_string);
+    names[LADDER] = ladder_name(view);
+    let is_ladder = filter.ladder > 0;
+    let is = |filter_type| !is_ladder && filter.filter_type == filter_type;
+    let [low, high, band, notch] = FilterType::ALL.map(is);
+    let envelope = view.filter_envelope;
+    let on = [envelope, low, high, band, notch, is_ladder, filter.on];
+    (names, on)
+}
+
+/// Under the plot, where the envelope has its loop, are the slope and the curve of the saturation. A
+/// type has two slopes, and the ladder one for each of its poles.
+const ROW_BASELINE: f64 = LOOP_BASELINE;
+const SLOPES: [&str; 2] = ["12 dB", "24 dB"];
+const POLES: [&str; 4] = ["1", "2", "3", "4 poles"];
+const CURVES: [&str; SaturationCurve::ALL.len()] = ["soft", "warm", "hard", "fold"];
+/// Between the name of the curves and what follows it.
+const CURVES_GAP: f64 = 16.0;
+
+/// The number of the switch at a point of the row, if it is one of these from the left end on.
+fn slope_at<const N: usize>(at: Point, fonts: &Fonts, names: [&str; N]) -> Option<usize> {
+    let lefts = lefts_from(fonts, names, HEADER_LEFT);
+    let right = row_end(fonts, names, lefts);
+    switch_in_row(at, lefts, right, ROW_BASELINE)
+}
+
+/// Whether the saturation bends anything, now or when a source moves it. Only then its curve matters.
+fn saturates(view: &View) -> bool {
+    let mut movers = movers(FILTER_SATURATION, &view.patch);
+    view.patch.filter.saturation > 0.0 || movers.any(|(_, amount)| amount != 0.0)
+}
+
+/// What stands for a curve from a newer asd.4op, which is kept until another is chosen.
+fn unknown_curve(view: &View) -> Option<&str> {
+    let text = view.readouts[Knob::FILTER_SATURATION_CURVE].text.as_str();
+    (!text.is_empty() && !CURVES.contains(&text)).then_some(text)
+}
+
+fn press(at: Point, view: &View, fonts: &Fonts) -> Option<Press> {
+    let (names, _) = kinds(view);
+    match switch_at(at, fonts, names.each_ref().map(String::as_str)) {
+        Some(ENVELOPE_SWITCH) => return Some(Press::ShowEnvelope),
+        Some(LADDER) => return Some(Press::Ladder),
+        Some(number) => {
+            let filter_type = FilterType::ALL.get(number - FIRST_TYPE)?;
+            return Some(Press::FilterType(*filter_type));
+        }
+        None if view.filter_envelope => return None,
+        None => {}
+    }
+    if view.patch.filter.ladder > 0 {
+        if let Some(number) = slope_at(at, fonts, POLES) {
+            return Some(Press::Set(FILTER_LADDER, number as f64 + 1.0));
+        }
+    } else if let Some(number) = slope_at(at, fonts, SLOPES) {
+        return Some(Press::Set(FILTER_STEEP, number as f64));
+    }
+    let curves = lefts(fonts, CURVES);
+    let number = switch_in_row(at, curves, HEADER_RIGHT, ROW_BASELINE)?;
+    saturates(view).then_some(Press::Set(FILTER_SATURATION_CURVE, number as f64))
+}
+
+fn draw_under_plot(canvas: &mut Canvas, view: &View) {
+    let accent = view.accent.colour();
+    let filter = &view.patch.filter;
+    if filter.ladder > 0 {
+        let lefts = lefts_from(canvas.fonts(), POLES, HEADER_LEFT);
+        let on = std::array::from_fn(|n| n + 1 == usize::from(filter.ladder));
+        draw_row(canvas, lefts, POLES, on, accent, ROW_BASELINE);
+    } else {
+        let lefts = lefts_from(canvas.fonts(), SLOPES, HEADER_LEFT);
+        let on = [!filter.steep, filter.steep];
+        draw_row(canvas, lefts, SLOPES, on, accent, ROW_BASELINE);
+    }
+    if !saturates(view) {
+        return;
+    }
+    let unknown = unknown_curve(view);
+    let is = |curve| unknown.is_none() && filter.saturation_curve == curve;
+    let lefts = lefts(canvas.fonts(), CURVES);
+    let on = SaturationCurve::ALL.map(is);
+    draw_row(canvas, lefts, CURVES, on, accent, ROW_BASELINE);
+    let mut right = lefts[0] - CURVES_GAP;
+    if let Some(text) = unknown {
+        canvas.text(text, (right, ROW_BASELINE), Align::Right, HEADER, TEXT);
+        right -= canvas.fonts().width(text, HEADER) + CURVES_GAP;
+    }
+    let name = Knob::FILTER_SATURATION.name();
+    canvas.text(name, (right, ROW_BASELINE), Align::Right, HEADER, LABEL);
+}
+
 const TITLE: Style = Style::new(Face::Medium, 14.0);
-const BASELINE: f64 = 276.0;
-const HEIGHT: f64 = 166.0;
 /// From the bottom of the plot to its top.
 const RANGE_DB: f64 = 60.0;
-/// How far up a frequency is that the filter leaves as loud as it was. Full resonance still
+/// How far up a frequency is that the filter leaves as loud as it was. Full resonance of the types still
 /// fits above.
 const UNCHANGED: f64 = 0.62;
+/// How high the line goes for what is louder than the plot has room for. That is over its top, where the
+/// line is cut off.
+const HIGHEST: f64 = 1.2;
+/// The line is cut off so far over the plot. The glow of all that fits has room there.
+const OVER_PLOT: f64 = 8.0;
 const STEPS: usize = 302;
 
 /// How far along the plot a frequency is, 0..=1.
@@ -109,26 +223,17 @@ fn draw(canvas: &mut Canvas, view: &View) {
     let accent = view.accent.colour();
     let title = (HEADER_LEFT, HEADER_BASELINE);
     canvas.text("filter", title, Align::Left, TITLE, TEXT);
-    let is = |filter_type| filter.filter_type == filter_type;
-    let [low, high, band, notch] = FilterType::ALL.map(is);
-    let on = [
-        view.filter_envelope,
-        low,
-        high,
-        band,
-        notch,
-        filter.steep,
-        filter.on,
-    ];
-    draw_switches(canvas, SWITCHES, on, accent);
+    let (names, on) = kinds(view);
+    draw_switches(canvas, names.each_ref().map(String::as_str), on, accent);
     if view.filter_envelope {
         envelope::draw_envelope(canvas, view, Owner::Filter, filter.on);
         return;
     }
     draw_grid(canvas);
+    draw_under_plot(canvas, view);
 
-    // What is too quiet for the plot leaves it through the bottom.
-    let top = display_panel(view).y0;
+    // What is too quiet for the plot leaves it through the bottom, and what is too loud through the top.
+    let top = BASELINE - HEIGHT - OVER_PLOT;
     canvas.begin_clip(Rect::new(PLOT_LEFT, top, PLOT_RIGHT, BASELINE));
     let line = curve(filter);
     let mut below = line.clone();
@@ -155,6 +260,7 @@ fn draw(canvas: &mut Canvas, view: &View) {
     canvas.end_clip();
 }
 
+/// The line of the response. Where a ladder sounds by itself its peak has no end, so it goes out of the plot.
 fn curve(filter: &FilterPatch) -> BezPath {
     let mut hz: Vec<f32> = (0..=STEPS)
         .map(|step| {
@@ -171,10 +277,11 @@ fn curve(filter: &FilterPatch) -> BezPath {
     let place = hz.partition_point(|hz| *hz < tip);
     hz.insert(place, tip);
 
+    let response = filter.responses();
     let point = |hz: f32| {
         Point::new(
             PLOT_LEFT + (PLOT_RIGHT - PLOT_LEFT) * along(hz),
-            BASELINE - HEIGHT * height(filter.response(hz)),
+            BASELINE - HEIGHT * height(response(hz)),
         )
     };
     let mut path = BezPath::new();
@@ -185,11 +292,12 @@ fn curve(filter: &FilterPatch) -> BezPath {
     path
 }
 
-/// How far up in the plot a loudness is. A little below the plot for all that is quieter.
+/// How far up in the plot a loudness is. A little below the plot for all that is quieter, and over it for
+/// what is louder.
 fn height(gain: f32) -> f64 {
     const LOWEST: f64 = -0.1;
     if gain > 0.0 {
-        (UNCHANGED + 20.0 * f64::from(gain).log10() / RANGE_DB).clamp(LOWEST, 1.0)
+        (UNCHANGED + 20.0 * f64::from(gain).log10() / RANGE_DB).clamp(LOWEST, HIGHEST)
     } else {
         LOWEST
     }
@@ -219,19 +327,36 @@ fn draw_grid(canvas: &mut Canvas) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::switch::lefts;
+    use asd4op_engine::params::{LAST_LADDER, LAST_SATURATION_CURVE};
 
     #[test]
     fn the_header_has_room_for_all_switches() {
         let fonts = Fonts::new();
         let title = HEADER_LEFT + fonts.width("filter", TITLE);
-        assert!(title + 20.0 < lefts(&fonts, SWITCHES)[0]);
-        let types = FilterType::ALL.map(FilterType::name);
-        assert_eq!(SWITCHES[FIRST_TYPE..STEEP], types);
+        let unknown = format!("ladder ({LAST_LADDER})");
+        let mut names = SWITCHES;
+        names[LADDER] = &unknown;
+        assert!(title + 20.0 < lefts(&fonts, names)[0]);
+        assert_eq!(
+            SWITCHES[FIRST_TYPE..LADDER],
+            FilterType::ALL.map(FilterType::name)
+        );
     }
 
     #[test]
-    fn full_resonance_stays_in_the_plot() {
+    fn the_row_under_the_plot_has_room_for_all_switches() {
+        let fonts = Fonts::new();
+        let end_of =
+            |names: [&str; 4]| row_end(&fonts, names, lefts_from(&fonts, names, HEADER_LEFT));
+        let curve = format!("warm ({LAST_SATURATION_CURVE})");
+        let texts = ["saturation", &curve].map(|text| fonts.width(text, HEADER) + CURVES_GAP);
+        let left = lefts(&fonts, CURVES)[0] - texts.iter().sum::<f64>();
+        assert!(end_of(POLES) + 40.0 < left);
+        assert_eq!(CURVES, SaturationCurve::ALL.map(SaturationCurve::name));
+    }
+
+    #[test]
+    fn full_resonance_of_the_types_stays_in_the_plot() {
         for filter_type in FilterType::ALL {
             for steep in [false, true] {
                 let filter = FilterPatch {
@@ -245,10 +370,32 @@ mod tests {
         }
     }
 
+    fn highest(filter: &FilterPatch) -> f64 {
+        let path = curve(filter);
+        let ends = path.elements().iter().filter_map(|e| e.end_point());
+        let top = ends.map(|end| end.y).fold(f64::INFINITY, f64::min);
+        (BASELINE - top) / HEIGHT
+    }
+
+    #[test]
+    fn the_line_leaves_the_plot_at_the_top_while_the_ladder_sounds_by_itself() {
+        for ladder in 1..=4 {
+            for (resonance, sounds) in [(0.0, false), (0.5, false), (0.7, true), (1.0, true)] {
+                let filter = FilterPatch {
+                    ladder,
+                    resonance,
+                    ..FilterPatch::default()
+                };
+                let over = highest(&filter) > 1.0 + OVER_PLOT / HEIGHT;
+                assert_eq!(over, sounds, "{ladder} poles at {resonance}");
+            }
+        }
+    }
+
     #[test]
     fn odd_values_stay_near_the_plot() {
         for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -1.0, 0.0] {
-            assert!((-0.1..=1.0).contains(&height(value)), "{value}");
+            assert!((-0.1..=HIGHEST).contains(&height(value)), "{value}");
         }
     }
 }

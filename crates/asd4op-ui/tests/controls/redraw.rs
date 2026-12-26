@@ -144,8 +144,8 @@ fn drags_redraw_only_what_they_change() {
         assert_eq!(window.drag(window.user.dial(knob)), expected);
     }
     // The low type last, because a new asd.4op has it already.
-    for index in [1, 2, 3, 0, 4] {
-        let switch = filter::SWITCHES[index];
+    let [low, high, band, notch] = filter::SWITCHES;
+    for switch in [high, band, notch, low, filter::SLOPES[1], filter::LADDER] {
         assert_eq!(window.click(switch), parts(&[Part::Display]));
     }
 }

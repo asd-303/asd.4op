@@ -1,19 +1,15 @@
 //! Every parameter of the plugin can be changed from the screen.
 
 use crate::envelope::{FILTER_ENVELOPE, LOOPS};
+use crate::filter::LADDER;
 use crate::lfo::{STEPS, SYNC, TARGET, TARGET_2};
 use crate::matrix::target_name;
 use crate::user::{FILTER, FIXED, GLOBAL, LFO, MAIN, MATRIX, OPERATORS, PITCH, User, changed, id};
 use crate::wave::{SHAPES, WAVE_TAB};
-use asd4op_engine::params::{
-    FILTER_LADDER, FILTER_SATURATION, FILTER_SATURATION_CURVE, PARAMS, choices, param,
-};
+use asd4op_engine::params::{PARAMS, choices, param};
 use asd4op_ui::{Edit, HEIGHT, Point, Vec2, WIDTH};
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
-
-/// Those whose control is still to come. Until then only hosts can change them.
-const WITHOUT_A_CONTROL: [usize; 3] = [FILTER_LADDER, FILTER_SATURATION, FILTER_SATURATION_CURVE];
 
 /// Clicks that lead a new asd.4op to one arrangement of the screen.
 type Clicks = Vec<Point>;
@@ -23,6 +19,8 @@ fn arranged(clicks: &Clicks) -> User {
     let mut user = User::new();
     // Without an attack the first points of the pitch envelope lie on each other.
     user.automate("Pitch Attack", 0.15);
+    // The curve of the saturation is there while that does something.
+    user.automate("Filter Saturation", 0.2);
     for place in clicks {
         user.click(*place);
     }
@@ -51,6 +49,7 @@ fn changed_at(clicks: &Clicks, at: Point) -> BTreeSet<usize> {
 fn arrangements() -> Vec<(Clicks, usize)> {
     let mut arrangements = vec![
         (vec![FILTER], 12),
+        (vec![FILTER, LADDER], 12),
         (vec![FILTER, FILTER_ENVELOPE], 12),
         (vec![FILTER, FILTER_ENVELOPE, LOOPS[2]], 12),
         (vec![FILTER, FILTER_ENVELOPE, LOOPS[3]], 12),
@@ -126,7 +125,7 @@ fn every_parameter_in_the_table_can_be_changed() {
     let ids = PARAMS.iter().map(|def| def.id);
     let ids = ids.filter(|id| choices(*id).is_none_or(|choices| choices.len() > 1));
     let missing = names(ids.filter(|id| !reached.contains(id)));
-    assert_eq!(missing, names(WITHOUT_A_CONTROL.into_iter()));
+    assert!(missing.is_empty(), "no control for {missing:?}");
 }
 
 /// Turns whatever can be turned, on every page, and double-clicks it: where it was grabbed, as for

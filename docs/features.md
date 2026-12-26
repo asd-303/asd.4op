@@ -114,17 +114,21 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   and key through the matrix. Drive bends at twice the sample rate, so at 25 % what folds back is at
   least 70 dB down. Notes with drive run ahead by the 5 samples that this takes, so they are heard when
   they are played; at 0 it does nothing and costs nothing
-- 🟡 A ladder in place of these, off in a new sound: ✅ in the engine and for hosts, ⬜ on the screen. Four
+- ✅ A ladder in place of these, off in a new sound: "ladder", beside them, with 1 to 4 poles in place of the
+  slope. Choosing another one keeps its settings, and the ladder comes back with the poles it had. Four
   stages of one pole in a loop with one soft limit after the first, heard after 1, 2, 3 or 4 of them, so 6,
   12, 18 or 24 dB. The limit bends at normal level already. Resonance takes from the bass, and drive, up to
   24 dB into the ladder, brings it back. From 60 % of resonance on it sounds by itself, within 5 cents of
   its frequency, up to where the loss of its stages ends it: at about 11 kHz at full resonance. It works at
   twice the sample rate, and a note runs ahead by the 5 samples that this takes. Envelope, velocity, key,
   matrix and LFO move it as they move the other filters
-- 🟡 Saturation of each note after the filter, off in a new sound: ✅ in the engine and for hosts, ⬜ on the
-  screen. Soft, warm, hard and fold; warm holds one side of the wave lower than the other, which brings even
-  partials. The notes of a chord make no tones with each other. It works with every filter and without one,
-  and leaves a wave of full height as high as it was
+- ✅ The plot shows what the ladder does to a quiet sound. While it sounds by itself the peak goes out of the
+  top, and the rest is what gets through beside its own tone (measured within 0.4 dB up to 1.7 times its
+  frequency; around three times it, up to 5 dB off)
+- ✅ Saturation of each note after the filter, off in a new sound: a knob beside drive, and under the plot
+  its curve, while it is above 0 or a source moves it. Soft, warm, hard and fold; warm holds one side of the
+  wave lower than the other, which brings even partials. The notes of a chord make no tones with each
+  other. It works with every filter and without one, and leaves a wave of full height as high as it was
 - ✅ With the ladder or the saturation on, the volume of the note acts after them, as the mean of the
   envelopes of its carriers by their levels. So a ladder that sounds by itself fades with its note. The
   volume falls no faster than to half in a millisecond, so a release of 0 does not click. What is below
