@@ -2,6 +2,7 @@
 //! and load them, and that of the panel to save and delete them. The files are the caller's.
 
 use crate::input::{Key, Modifiers};
+use crate::preset_category::{PresetCategory, preset_kind};
 use crate::preset_sheet::{PER_PAGE, SheetPart};
 use crate::save_panel::PanelPart;
 use crate::text_field;
@@ -140,19 +141,36 @@ impl PresetView {
     }
 }
 
+/// What the tiles of the sheet are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SheetContent {
+    /// The categories.
+    #[default]
+    Overview,
+    /// The presets of one.
+    Category(PresetCategory),
+    /// What the search finds among all presets.
+    Found,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PresetSheet {
+    pub content: SheetContent,
+    /// The user has saved a preset, so there is a category for them.
+    pub has_own: bool,
+    /// The one in the overview that the current preset is in.
+    pub current_category: Option<PresetCategory>,
     /// The first tile is the sound of a new asd.4op, and those of the names follow. It is so on the
-    /// first page, unless something is searched for: what the user types is the name of a preset,
+    /// first page of all presets, but not of a search: what the user types is the name of a preset,
     /// so Enter never loads anything else.
     pub new_sound: bool,
-    /// Of those that the search finds, the ones on the page that is shown.
+    /// Those on the page that is shown. None in the overview.
     pub names: Vec<String>,
     /// Those of `names` that are factory sounds and not the user's own.
     pub factory: Vec<String>,
     /// Counted from 0.
     pub page: usize,
-    /// As many as it takes for all that the search finds.
+    /// As many as it takes for the category, or for all that the search finds.
     pub pages: usize,
     pub search: PresetField,
     pub problem: Option<PresetProblem>,
@@ -213,14 +231,61 @@ pub(crate) struct Presets {
     names: Vec<String>,
     /// Those of `names` that can be neither replaced nor deleted.
     factory: Vec<String>,
+    /// The one that is open, or `None` for the overview. A search leaves it as it is, to come back
+    /// to.
+    category: Option<PresetCategory>,
+    in_category: Pages,
     search: PresetField,
-    /// The places in `names` of those that the search finds, in the order to show them. Kept,
-    /// because the screen asks for them much more often than they change.
-    found: Vec<usize>,
-    page: usize,
+    found: Pages,
     saving: Option<Saving>,
     problem: Option<PresetProblem>,
     way_back: bool,
+}
+
+/// Presets on pages, one of which is shown.
+#[derive(Default)]
+struct Pages {
+    /// The places of the presets among all names, in the order to show them. Kept, because the
+    /// screen asks for them much more often than they change.
+    presets: Vec<usize>,
+    /// The sound of a new asd.4op comes before them.
+    new_sound: bool,
+    /// The one that is shown.
+    page: usize,
+}
+
+impl Pages {
+    /// How many tiles come before those of the presets.
+    fn tiles_before(&self) -> usize {
+        usize::from(self.new_sound)
+    }
+
+    fn count(&self) -> usize {
+        let tiles = self.tiles_before() + self.presets.len();
+        tiles.div_ceil(PER_PAGE).max(1)
+    }
+
+    /// The presets on the page that is shown, and those after it.
+    fn shown_and_later(&self) -> &[usize] {
+        let first = (self.page * PER_PAGE).saturating_sub(self.tiles_before());
+        self.presets.get(first..).unwrap_or_default()
+    }
+
+    fn shows_new_sound(&self) -> bool {
+        self.new_sound && self.page == 0
+    }
+
+    /// The page is still there afterwards, or the last one is shown instead.
+    fn replace(&mut self, presets: Vec<usize>) {
+        self.presets = presets;
+        self.page = self.page.min(self.count() - 1);
+    }
+
+    fn turn_to(&mut self, place: Option<usize>) {
+        if let Some(place) = place {
+            self.page = (self.tiles_before() + place) / PER_PAGE;
+        }
+    }
 }
 
 /// The open panel to save.
@@ -280,17 +345,25 @@ impl Presets {
     }
 
     fn sheet(&self) -> PresetSheet {
-        let new_sound = self.page == 0 && self.offers_new_sound();
+        let pages = self.shown();
+        let new_sound = pages.shows_new_sound();
         let room = PER_PAGE - usize::from(new_sound);
-        let shown = self.found.iter().skip(self.first_on_page()).take(room);
+        let shown = pages.shown_and_later().iter().take(room);
         let names: Vec<String> = shown.map(|place| self.names[*place].clone()).collect();
         let factory = names.iter().filter(|name| self.is_factory(name));
         PresetSheet {
+            content: match self.category {
+                _ if self.has_search() => SheetContent::Found,
+                Some(category) => SheetContent::Category(category),
+                None => SheetContent::Overview,
+            },
+            has_own: self.has_own(),
+            current_category: self.category_of_current(),
             new_sound,
             factory: factory.cloned().collect(),
             names,
-            page: self.page,
-            pages: self.pages(),
+            page: pages.page,
+            pages: pages.count(),
             search: self.search.clone(),
             // The panel tells of its own.
             problem: self.problem.filter(|_| !self.is_saving()),
@@ -311,23 +384,20 @@ impl Presets {
         }
     }
 
-    fn offers_new_sound(&self) -> bool {
-        self.search.is_blank()
+    fn shown(&self) -> &Pages {
+        if self.has_search() {
+            &self.found
+        } else {
+            &self.in_category
+        }
     }
 
-    /// How many tiles come before those of the presets.
-    fn tiles_before(&self) -> usize {
-        usize::from(self.offers_new_sound())
-    }
-
-    /// The place in `found` of the first preset on the page that is shown.
-    fn first_on_page(&self) -> usize {
-        (self.page * PER_PAGE).saturating_sub(self.tiles_before())
-    }
-
-    fn pages(&self) -> usize {
-        let tiles = self.tiles_before() + self.found.len();
-        tiles.div_ceil(PER_PAGE).max(1)
+    fn shown_mut(&mut self) -> &mut Pages {
+        if self.has_search() {
+            &mut self.found
+        } else {
+            &mut self.in_category
+        }
     }
 
     fn deletable(&self) -> Option<&String> {
@@ -339,6 +409,26 @@ impl Presets {
         self.factory.contains(name)
     }
 
+    fn has_own(&self) -> bool {
+        self.names.iter().any(|name| !self.is_factory(name))
+    }
+
+    fn is_in(&self, category: PresetCategory, name: &String) -> bool {
+        match category {
+            PresetCategory::All => true,
+            PresetCategory::Mine => !self.is_factory(name),
+            PresetCategory::Kind(kind) => preset_kind(name) == Some(kind),
+        }
+    }
+
+    /// Its kind, or "mine" for a preset of the user that has none.
+    fn category_of_current(&self) -> Option<PresetCategory> {
+        let current = self.current.as_ref()?;
+        let is_own = self.names.contains(current) && !self.is_factory(current);
+        let kind = preset_kind(current).map(PresetCategory::Kind);
+        kind.or(is_own.then_some(PresetCategory::Mine))
+    }
+
     /// The preset that has a name already.
     fn taken(&self, name: &str) -> Option<&String> {
         let mut names = self.names.iter();
@@ -346,11 +436,9 @@ impl Presets {
         exact.or_else(|| names.find(|other| same_letters(other, name)))
     }
 
-    /// The sheet opens, with nothing searched for.
+    /// The sheet opens where the user left it, but with nothing searched for.
     pub(crate) fn open_sheet(&mut self) -> PresetRequest {
         self.search = PresetField::default();
-        self.page = 0;
-        self.list(Vec::new());
         PresetRequest::List
     }
 
@@ -377,40 +465,85 @@ impl Presets {
     }
 
     pub(crate) fn list(&mut self, names: Vec<String>) {
-        let is_new = self.place_of_current().is_none();
+        let new_in_category = self.place_of_current(&self.in_category).is_none();
+        let newly_found = self.place_of_current(&self.found).is_none();
         self.names = names;
-        self.found = find(&self.names, &self.search.text);
-        self.page = self.page.min(self.pages() - 1);
-        if is_new {
-            self.turn_to_current();
+        self.fill_category();
+        self.find_again();
+        if new_in_category {
+            self.turn_category_to_current();
+        }
+        if newly_found {
+            self.turn_found_to_current();
         }
     }
 
+    /// Follows [`Self::list`]. Only now is it known which presets are the user's own.
     pub(crate) fn set_factory(&mut self, names: Vec<String>) {
+        let is_other = self.factory != names;
         self.factory = names;
+        if self.category != Some(PresetCategory::Mine) {
+            return;
+        }
+        if !self.has_own() {
+            self.open(None);
+        } else if is_other {
+            self.fill_category();
+            self.turn_category_to_current();
+        }
+    }
+
+    /// For other names or another category.
+    fn fill_category(&mut self) {
+        let places = 0..self.names.len();
+        let presets = match self.category {
+            Some(category) => places
+                .filter(|place| self.is_in(category, &self.names[*place]))
+                .collect(),
+            None => Vec::new(),
+        };
+        self.in_category.new_sound = self.category == Some(PresetCategory::All);
+        self.in_category.replace(presets);
+    }
+
+    /// For other names or another search.
+    fn find_again(&mut self) {
+        self.found.replace(find(&self.names, &self.search.text));
+    }
+
+    /// A category, or the overview.
+    fn open(&mut self, category: Option<PresetCategory>) {
+        self.category = category;
+        self.in_category.page = 0;
+        self.fill_category();
+        self.turn_category_to_current();
     }
 
     pub(crate) fn set_current(&mut self, name: Option<String>, sound: SavedSound) {
         self.current = name;
         self.sound = sound;
-        self.turn_to_current();
+        self.turn_category_to_current();
+        self.turn_found_to_current();
     }
 
     pub(crate) fn offer_way_back(&mut self, offered: bool) {
         self.way_back = offered;
     }
 
-    /// Among those that the search finds.
-    fn place_of_current(&self) -> Option<usize> {
+    fn place_of_current(&self, pages: &Pages) -> Option<usize> {
         let current = self.current.as_ref()?;
-        let mut found = self.found.iter();
-        found.position(|place| self.names[*place] == *current)
+        let mut presets = pages.presets.iter();
+        presets.position(|place| self.names[*place] == *current)
     }
 
-    fn turn_to_current(&mut self) {
-        if let Some(place) = self.place_of_current() {
-            self.page = (self.tiles_before() + place) / PER_PAGE;
-        }
+    fn turn_category_to_current(&mut self) {
+        let place = self.place_of_current(&self.in_category);
+        self.in_category.turn_to(place);
+    }
+
+    fn turn_found_to_current(&mut self) {
+        let place = self.place_of_current(&self.found);
+        self.found.turn_to(place);
     }
 
     pub(crate) fn show_problem(&mut self, problem: PresetProblem) {
@@ -460,14 +593,20 @@ impl Presets {
         match part {
             SheetPart::NewSound => return Some(PresetRequest::New),
             SheetPart::Preset(index) => {
-                let place = *self.found.get(self.first_on_page() + index)?;
+                let place = *self.shown().shown_and_later().get(index)?;
                 return Some(PresetRequest::Load(self.names[place].clone()));
             }
             SheetPart::PreviousPage => {
-                self.page = self.page.checked_sub(1).unwrap_or(self.pages() - 1);
+                let pages = self.shown_mut();
+                pages.page = pages.page.checked_sub(1).unwrap_or(pages.count() - 1);
             }
-            SheetPart::NextPage => self.page = (self.page + 1) % self.pages(),
+            SheetPart::NextPage => {
+                let pages = self.shown_mut();
+                pages.page = (pages.page + 1) % pages.count();
+            }
             SheetPart::Search => self.search.press(was_searching),
+            SheetPart::Category(category) => self.open(Some(category)),
+            SheetPart::Overview => self.open(None),
         }
         None
     }
@@ -503,7 +642,7 @@ impl Presets {
                 self.search = PresetField::default();
             }
             Key::Enter => {
-                let first = *self.found.first()?;
+                let first = *self.found.presets.first()?;
                 return Some(PresetRequest::Load(self.names[first].clone()));
             }
             Key::Escape => {
@@ -522,11 +661,8 @@ impl Presets {
     }
 
     fn search_changed(&mut self) {
-        self.found = find(&self.names, &self.search.text);
-        self.page = 0;
-        if self.search.is_blank() {
-            self.turn_to_current();
-        }
+        self.found.page = 0;
+        self.find_again();
     }
 
     /// A key while the name to save under is typed.

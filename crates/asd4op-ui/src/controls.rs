@@ -572,7 +572,8 @@ impl Controls {
         self.rules = rules;
     }
 
-    /// The presets there are, in the order to show them.
+    /// The presets there are, in the order to show them. If some are factory sounds,
+    /// [`Self::set_factory_presets`] has to follow.
     pub fn list_presets(&mut self, names: Vec<String>) {
         self.presets.list(names);
     }

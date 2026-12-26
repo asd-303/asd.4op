@@ -23,6 +23,9 @@ pub const SEARCH: Point = Point::new(778.0, 83.0);
 /// The first tile, unless something is searched for.
 pub const NEW_SOUND: Point = Point::new(365.5, 143.0);
 
+/// The tile in the overview that opens all presets. The sheet opens there again afterwards.
+pub const ALL_PRESETS: Point = Point::new(349.0, 135.0);
+
 /// The tile of a preset on the first page, where "new sound" comes before them.
 pub fn preset(index: usize) -> Point {
     place(index + 1)
@@ -64,11 +67,12 @@ pub fn user_of(name: Option<&str>) -> User {
     user
 }
 
-/// The sheet of these presets, with the first of them loaded.
+/// All of these presets on the sheet, with the first of them loaded.
 pub fn user_at_sheet(presets: &[&str]) -> User {
     let mut user = user_of(presets.first().copied());
     assert_eq!(user.click(NAME).preset, Some(PresetRequest::List));
     user.controls.list_presets(names(presets));
+    user.click(ALL_PRESETS);
     user
 }
 
@@ -214,7 +218,8 @@ fn the_tile_of_the_new_sound_is_lit_while_that_is_the_sound() {
 
 #[test]
 fn more_than_eleven_presets_take_pages() {
-    let mut user = user_of(None);
+    let mut user = user_at_sheet(&[]);
+    user.click(NAME);
     for (count, pages) in [(0, 1), (11, 1), (12, 2), (23, 2), (500, 42)] {
         user.click(NAME);
         user.controls.list_presets(numbered(count));
@@ -241,6 +246,7 @@ fn more_than_eleven_presets_take_pages() {
 fn the_page_follows_the_current_preset() {
     let mut user = user_of(Some("030"));
     user.click(NAME);
+    user.click(ALL_PRESETS);
     user.controls.list_presets(numbered(40));
     assert_eq!(sheet(&user).page, 2);
     user.controls
@@ -318,6 +324,7 @@ fn every_step_on_the_sheet_redraws_what_it_changes() {
         user.controls.list_presets(numbered(20));
     };
     window.check(open, None);
+    window.check(|user| drop(user.click(ALL_PRESETS)), Some(display));
     window.check(|user| drop(user.click(NEXT_PAGE)), Some(display));
     window.check(|user| drop(user.click(SEARCH)), Some(display));
     window.check(|user| user.write("013"), Some(display));

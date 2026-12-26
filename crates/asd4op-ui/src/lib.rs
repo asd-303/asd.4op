@@ -26,6 +26,7 @@ mod page;
 mod parallel;
 mod path;
 mod picture;
+mod preset_category;
 mod preset_field;
 mod preset_sheet;
 mod presets;
@@ -53,9 +54,10 @@ pub use geometry::{Point, Rect, Vec2};
 pub use input::{Button, Edit, Input, Key, Modifiers, Redraw, Response};
 pub use layout::{HEIGHT, KEYBOARD_HEIGHT, Part, WIDTH, area};
 pub use page::{Page, step_bars};
+pub use preset_category::{PRESET_KINDS, PresetCategory, preset_kind};
 pub use presets::{
     Deletion, PresetField, PresetProblem, PresetRequest, PresetSheet, PresetView, SavePanel,
-    SavedSound, same_letters,
+    SavedSound, SheetContent, same_letters,
 };
 pub use range::PointedKnob;
 pub use screen::{PixelArea, Screen};

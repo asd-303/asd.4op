@@ -161,7 +161,8 @@ mod tests {
     use crate::range::PointedKnob;
     use crate::screen_keyboard::{KeyboardView, Played};
     use crate::view::{Copying, Knob, Readout, Readouts, Typing};
-    use crate::{Accent, Deletion, PresetField, PresetSheet, PresetView, Rect, SavePanel};
+    use crate::{Accent, Deletion, Rect, SavePanel};
+    use crate::{PresetCategory, PresetField, PresetSheet, PresetView, SheetContent};
     use asd4op_engine::params::matrix_amount;
     use asd4op_engine::reach::Mover;
     use asd4op_engine::wave::MAX_PARTIALS;
@@ -333,6 +334,9 @@ mod tests {
                     factory: Vec::new(),
                     page: 9,
                     pages: 10,
+                    content: SheetContent::Category(PresetCategory::Mine),
+                    current_category: None,
+                    has_own: true,
                     search: field.clone(),
                     problem: None,
                 },
@@ -347,7 +351,9 @@ mod tests {
             });
             let mut unsaved = presets.clone();
             unsaved.display = Display::Envelope;
-            views.extend([presets, unsaved, saving]);
+            let mut overview = presets.clone();
+            overview.presets.sheet.content = SheetContent::Overview;
+            views.extend([presets, overview, unsaved, saving]);
         }
         views.push(view(Display::Envelope, 1, true));
         let mut fixed = view(Display::Envelope, 4, false);
