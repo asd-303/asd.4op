@@ -9,8 +9,8 @@ use crate::env::EnvParams;
 use crate::filter::{FILTER_HZ_MAX, FILTER_HZ_MIN};
 use crate::wave::{DRAWN_COUNTS, PARTIAL_COUNTS};
 use crate::{
-    FilterType, LfoShape, Looping, MatrixSource, OpPatch, Patch, Random, Rules, Series, Shape,
-    ShaperCurve, Target, VoiceMode,
+    FilterType, FmKind, LfoShape, Looping, MatrixSource, OpPatch, Patch, Random, Rules, Series,
+    Shape, ShaperCurve, Target, VoiceMode,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,6 +95,9 @@ pub enum Kind {
     /// Off (0) or the operator that restarts another one, from 1 for A, stepped. Of these only some
     /// have a meaning for each operator, see [`choices`].
     Sync,
+    /// The number of a [`FmKind`](crate::FmKind), stepped, 0..=[`LAST_FM_KIND`]. Not all of them have a
+    /// kind, see [`choices`].
+    Fm,
 }
 
 impl Kind {
@@ -122,6 +125,7 @@ impl Kind {
                 | Kind::Partials
                 | Kind::Series
                 | Kind::Sync
+                | Kind::Fm
         )
     }
 }
@@ -369,10 +373,10 @@ pub use matrix::{matrix_amount, matrix_target};
 use note_length::NOTE_LENGTHS;
 pub use note_length::note_beats;
 pub use operators::{
-    ALGORITHM, GAIN, OP_BASE, OP_EXTRA_BASE, OP_EXTRA_PARAMS, OP_FEEDBACK, OP_LEVEL_BY_KEY,
-    OP_LEVEL_BY_VELOCITY, OP_PARAMS, OP_SYNC, choices,
+    ALGORITHM, GAIN, LAST_FM_KIND, OP_BASE, OP_EXTRA_BASE, OP_EXTRA_PARAMS, OP_FEEDBACK, OP_FM,
+    OP_LEVEL_BY_KEY, OP_LEVEL_BY_VELOCITY, OP_PARAMS, OP_SYNC, choices,
 };
-use operators::{SYNCS, leader};
+use operators::{SYNCS, fm_kind, leader};
 pub use pitch_envelope::{
     PITCH_AMOUNT, PITCH_ATTACK, PITCH_ATTACK_CURVE, PITCH_DECAY, PITCH_DECAY_CURVE, PITCH_END,
     PITCH_INITIAL, PITCH_LOOP, PITCH_LOOP_BEATS, PITCH_LOOP_STEP, PITCH_ON, PITCH_RELEASE,
@@ -457,6 +461,7 @@ pub fn operator_params(x: usize) -> impl Iterator<Item = usize> {
         OP_LEVEL_BY_VELOCITY[x],
         OP_LEVEL_BY_KEY[x],
         OP_SYNC[x],
+        OP_FM[x],
     ];
     let rest = single.into_iter().chain(wave).chain(envelope);
     first.chain(further).chain(rest)
@@ -588,6 +593,11 @@ fn format_by(rules: Rules, kind: Kind, v: f64) -> String {
         Kind::Partials => partials_count(v).to_string(),
         Kind::Series => Series::from_step(v).name().to_string(),
         Kind::Sync => SYNCS[leader(v).map_or(0, |x| x + 1)].to_string(),
+        // Every number needs a text of its own, to be found again by it.
+        Kind::Fm => match fm_kind(v) {
+            Some(kind) => kind.name().to_string(),
+            None => format!("{} ({:.0})", FmKind::default().name(), v.round()),
+        },
     }
 }
 
@@ -731,6 +741,9 @@ fn parse_by(rules: Rules, kind: Kind, text: &str) -> Option<f64> {
             let place = names.position(|name| name.to_lowercase() == text)?;
             Some(place as f64)
         }
+        Kind::Fm => (0..=LAST_FM_KIND as u8)
+            .map(f64::from)
+            .find(|number| format_value(Kind::Fm, *number) == text),
     }
 }
 
@@ -763,6 +776,7 @@ fn patch_by(rules: Rules, value: impl Fn(usize) -> f64) -> Patch {
             feedback: value(OP_FEEDBACK[x]) as f32,
             wave: wave::wave(&value, x),
             sync: leader(value(OP_SYNC[x])),
+            fm: fm_kind(value(OP_FM[x])).unwrap_or_default(),
         }
     };
     Patch {

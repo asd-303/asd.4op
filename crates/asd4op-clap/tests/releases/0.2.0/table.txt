@@ -98,6 +98,10 @@ sound out 1 | main | 2 channels
 67 | B Sync | Operator B | 0 to 4 | 0 | sync | sync | stepped
 68 | C Sync | Operator C | 0 to 4 | 0 | sync | sync | stepped
 69 | D Sync | Operator D | 0 to 4 | 0 | sync | sync | stepped
+70 | A FM | Operator A | 0 to 7 | 0 | fm kind | fm kind | stepped
+71 | B FM | Operator B | 0 to 7 | 0 | fm kind | fm kind | stepped
+72 | C FM | Operator C | 0 to 7 | 0 | fm kind | fm kind | stepped
+73 | D FM | Operator D | 0 to 7 | 0 | fm kind | fm kind | stepped
 100 | Pitch On | Pitch | 0 to 1 | 1 | switch | switch | stepped
 101 | Pitch Amount | Pitch | -60 to 60 | 0 | semitones | semitones | smooth
 102 | Pitch Attack | Pitch | 0 to 1 | 0 | time | time | smooth
@@ -404,6 +408,10 @@ cents by rules 1 | 0 = 0, 20 = 20, 100 = 100
 3 of B | C restarts B
 4 of B | D restarts B
 4 of C | D restarts C
+
+[fm kinds]
+0 | phase | moves the phase
+1 | up | raises the frequency
 
 [algorithms]
 # number | which operator modulates which | which are heard

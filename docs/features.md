@@ -47,6 +47,20 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   down and the partials keep their levels. Partials without room even there are left out, and come
   back softly as the modulation fades. A saw, a square or noise as the modulator, or strong feedback,
   throws the phase from one sample to the next, and that still folds
+- 🟡 A second kind of FM for each modulator, "FM": ✅ "up" raises the frequency of the operators it
+  modulates: that is multiplied by 1 + 16 × level × envelope × (1 + wave) / 2. So one amount moves the
+  depth and the mean pitch together, and whatever moves the level or the FM depth does so. "Phase", as
+  it always was, is what a new and every old sound has; ⬜ on the screen: until then hosts set it
+  - Several modulators of one operator add up what they raise it by, and those of the other kind move its
+    phase beside that. A fixed frequency is raised as others are. Feedback stays phase modulation; on a
+    modulator, strong feedback takes its wave more below 0, and the pitch with it
+  - What is left of the sound after taking away the formula is 70 dB down, up to key 68 at five sample
+    rates from 44.1 to 192 kHz; on higher keys only the highest partials are later, by the way back from
+    twice the rate. A saw raised by a sine folds nothing above -80 dB under 20 kHz
+  - An operator that is restarted can be raised too, but not yet exactly. One that restarts others does
+    that at its pitch, which this does not move
+  - Changed under a note, one kind fades out and the other in, in 10 ms
+  - Notes with it are played at twice the rate. Without it nothing costs more
 - ✅ Hard sync: "sync", beside the phase, names the operator that starts this one's wave again in each of
   its own cycles, at the start phase. The sound then has that operator's pitch, and this one's ratio
   shapes it. As in the algorithms only a later letter can lead (B, C or D for A), so D has no such knob.

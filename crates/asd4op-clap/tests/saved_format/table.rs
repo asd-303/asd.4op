@@ -4,12 +4,12 @@
 //! The matches here have no `_`, so that whoever adds a kind of value has to say what it means.
 
 use asd4op_clap::params::{
-    ENV_BASE, GAIN, Kind, LFO_FADE_IN, LFO_PHASE, LFO_RATE, OP_BASE, OP_EXTRA_BASE, OP_SYNC,
+    ENV_BASE, GAIN, Kind, LFO_FADE_IN, LFO_PHASE, LFO_RATE, OP_BASE, OP_EXTRA_BASE, OP_FM, OP_SYNC,
     OP_WAVE_BASE, PARAMS, ParamDef, TONE, choices, matrix_target,
 };
 use asd4op_engine::{
-    ALGORITHMS, LfoRate, LfoShape, Looping, MatrixSource, NUM_OPS, Patch, ROUTES, Random, Rules,
-    Series, ShaperCurve, Target,
+    ALGORITHMS, FmKind, LfoRate, LfoShape, Looping, MatrixSource, NUM_OPS, Patch, ROUTES, Random,
+    Rules, Series, ShaperCurve, Target,
 };
 use asd4op_ui::Page;
 use std::collections::BTreeMap;
@@ -89,6 +89,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Partials => "partials",
         Kind::Series => "series",
         Kind::Sync => "sync",
+        Kind::Fm => "fm kind",
     }
 }
 
@@ -211,6 +212,7 @@ pub fn meaning(kind: Kind) -> Meaning {
             format!("of the first 6 partials {}", joined(partials))
         }),
         Kind::Sync => Own,
+        Kind::Fm => Own,
     }
 }
 
@@ -413,6 +415,22 @@ pub fn of_this_build(ports: &[String], project: &[u8]) -> String {
         })
     });
     section("sync", "", sync.collect());
+
+    // Without the numbers that have no kind yet: those may get one.
+    let kinds_of_fm = choices(OP_FM[1]).unwrap().iter().map(|number| {
+        let name = Rules::NEWEST.format_value(Kind::Fm, *number);
+        let raises = made_of(Rules::NEWEST, OP_FM[1], *number, |p| match p.ops[1].fm {
+            FmKind::Phase => 0.0,
+            FmKind::Up => 1.0,
+        });
+        let acts = if raises == 0.0 {
+            "moves the phase"
+        } else {
+            "raises the frequency"
+        };
+        format!("{number} | {name} | {acts}")
+    });
+    section("fm kinds", "", kinds_of_fm.collect());
 
     let algorithms = (1..).zip(&ALGORITHMS).map(|(number, algorithm)| {
         let ways = ('A'..).zip(algorithm.mods).flat_map(|(to, mods)| {

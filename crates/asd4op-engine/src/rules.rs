@@ -93,6 +93,7 @@ impl Rules {
     /// fastest, at twice the sample rate if some would have none.
     ///
     /// Before 1 it has those that its pitch alone has room for, and under modulation they fold.
+    /// Only upward FM, which came later, is followed there too.
     pub(crate) fn tables_follow_the_phase(self) -> bool {
         self.0 >= 1
     }

@@ -1,7 +1,7 @@
 //! The gain, the operators and the algorithm.
 
 use super::{Kind, ParamDef};
-use crate::NUM_OPS;
+use crate::{FmKind, NUM_OPS};
 
 // Ids.
 pub const GAIN: usize = 0;
@@ -26,6 +26,8 @@ pub const OP_LEVEL_BY_VELOCITY: [usize; NUM_OPS] = [58, 60, 62, 64];
 pub const OP_LEVEL_BY_KEY: [usize; NUM_OPS] = [59, 61, 63, 65];
 /// Which operator restarts each of them, see [`OpPatch::sync`](crate::OpPatch::sync).
 pub const OP_SYNC: [usize; NUM_OPS] = [66, 67, 68, 69];
+/// How each of them acts on those it modulates, see [`OpPatch::fm`](crate::OpPatch::fm).
+pub const OP_FM: [usize; NUM_OPS] = [70, 71, 72, 73];
 
 /// 1000^(2/3) = 100 Hz exactly.
 const FIXED_FREQ_100_HZ: f64 = 2.0 / 3.0;
@@ -151,18 +153,36 @@ pub(super) const PARAMS: &[ParamDef] = &[
     p!(67, "B Sync", "Operator B", 0.0, 4.0, 0.0, Sync),
     p!(68, "C Sync", "Operator C", 0.0, 4.0, 0.0, Sync),
     p!(69, "D Sync", "Operator D", 0.0, 4.0, 0.0, Sync),
+    // At 0 a modulator moves the phase, as all did before these came. A modulates nothing in any
+    // algorithm, and has one for those that may come.
+    p!(70, "A FM", "Operator A", 0.0, LAST_FM_KIND, 0.0, Fm),
+    p!(71, "B FM", "Operator B", 0.0, LAST_FM_KIND, 0.0, Fm),
+    p!(72, "C FM", "Operator C", 0.0, LAST_FM_KIND, 0.0, Fm),
+    p!(73, "D FM", "Operator D", 0.0, LAST_FM_KIND, 0.0, Fm),
 ];
+
+/// The end of the range of the parameters that hold a kind of FM. It can never change, so the numbers
+/// without a kind yet are room for that list to grow, as with [`LAST_TARGET`](super::LAST_TARGET).
+pub const LAST_FM_KIND: f64 = 7.0;
+const _: () = assert!(FmKind::ALL.len() <= LAST_FM_KIND as usize + 1);
+
+/// The kind of FM that a value stands for, or `None` for a number that this asd.4op does not know. The
+/// parameter keeps such a number, and plays as phase modulation.
+pub(super) fn fm_kind(value: f64) -> Option<FmKind> {
+    FmKind::from_number(value.round() as u8)
+}
 
 /// What a value of Sync is called, from 0 on.
 pub(super) const SYNCS: [&str; NUM_OPS + 1] = ["off", "A", "B", "C", "D"];
 
 /// The values that a parameter can be set to if its range has others too, which do nothing: for an
-/// operator's Sync off and the operators after it.
+/// operator's Sync off and the operators after it, for its FM the kinds there are, if it modulates any.
 pub fn choices(id: usize) -> Option<&'static [f64]> {
-    const CHOICES: [&[f64]; NUM_OPS] =
-        [&[0.0, 2.0, 3.0, 4.0], &[0.0, 3.0, 4.0], &[0.0, 4.0], &[0.0]];
-    let operator = OP_SYNC.iter().position(|own| *own == id)?;
-    Some(CHOICES[operator])
+    const SYNC: [&[f64]; NUM_OPS] = [&[0.0, 2.0, 3.0, 4.0], &[0.0, 3.0, 4.0], &[0.0, 4.0], &[0.0]];
+    const FM: [&[f64]; NUM_OPS] = [&[0.0], &[0.0, 1.0], &[0.0, 1.0], &[0.0, 1.0]];
+    let mut all = OP_SYNC.iter().zip(SYNC).chain(OP_FM.iter().zip(FM));
+    let (_, choices) = all.find(|(own, _)| **own == id)?;
+    Some(choices)
 }
 
 /// The operator that a value of Sync stands for.

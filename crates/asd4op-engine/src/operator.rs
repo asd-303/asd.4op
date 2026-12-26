@@ -3,7 +3,7 @@
 use crate::env::{EnvParams, EnvShape};
 use crate::matrix::{limited, octaves_from_middle_c};
 use crate::wave::Wave;
-use crate::{Offsets, Rules, Target};
+use crate::{FmKind, Offsets, Rules, Target};
 
 /// Fixed-frequency mode is clamped to this range, in Hz.
 pub const FIXED_HZ_MIN: f32 = 0.1;
@@ -42,6 +42,8 @@ pub struct OpPatch {
     /// The operator that starts the wave of this one again in each of its own cycles. Not every one
     /// can, see [`Patch::leaders`](crate::Patch::leaders).
     pub sync: Option<usize>,
+    /// How it acts on the operators it modulates.
+    pub fm: FmKind,
 }
 
 impl Default for OpPatch {
@@ -63,6 +65,7 @@ impl Default for OpPatch {
             feedback: 0.0,
             wave: Wave::default(),
             sync: None,
+            fm: FmKind::default(),
         }
     }
 }

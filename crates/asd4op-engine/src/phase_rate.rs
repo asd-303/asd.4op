@@ -6,14 +6,18 @@
 
 use std::f64::consts::TAU;
 
-/// What an operator does at most to the phase of those it modulates.
+/// What an operator does at most to the phase of those it modulates, or to their frequency.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Pull {
-    /// How high its wave gets.
+    /// How high its wave gets, as far as it is not too steep.
     height: f64,
     /// The frequency of the sine that is as steep as its wave at its steepest, in cycles per
     /// sample.
     steepness: f64,
+    /// How high its wave gets, however steep it is. A frequency that jumps throws no phase.
+    loudness: f64,
+    /// How fast its own phase goes, in cycles per sample.
+    rate: f64,
 }
 
 impl Pull {
@@ -36,11 +40,17 @@ impl Pull {
         let beyond_a_sine = (partial - 1.0).max(0.0) * rate;
         let share = (2.0 - 8.0 * beyond_a_sine).clamp(0.0, 1.0);
         if share == 0.0 {
-            return Self::default();
+            return Self {
+                loudness: height,
+                rate,
+                ..Self::default()
+            };
         }
         Self {
             height: height * share,
             steepness: partial * rate,
+            loudness: height,
+            rate,
         }
     }
 }
@@ -48,8 +58,12 @@ impl Pull {
 /// The phase of one operator.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PhaseRate {
+    /// Of its pitch alone, in cycles per sample.
+    pitch: f64,
     /// The highest rate it reaches, in cycles per sample.
     highest: f64,
+    /// Whether anything modulates it.
+    is_moved: bool,
     /// How far it is moved at most, in radians.
     moved: f64,
     /// The steepest of what moves it, as a frequency.
@@ -60,7 +74,9 @@ impl PhaseRate {
     /// Of an operator alone whose pitch is so many cycles per sample.
     pub(crate) fn of_pitch(increment: f64) -> Self {
         Self {
+            pitch: increment,
             highest: increment,
+            is_moved: false,
             moved: 0.0,
             steepest: 0.0,
         }
@@ -73,8 +89,25 @@ impl PhaseRate {
             // A sine that moves the phase by `moved` radians is that many cycles of its own
             // ahead of the pitch where it is steepest.
             self.highest += moved * pull.steepness;
+            self.is_moved = true;
             self.moved += moved;
             self.steepest = self.steepest.max(pull.steepness);
+        }
+    }
+
+    /// Adds an operator that raises the frequency of this one by up to so many times its pitch at full
+    /// height.
+    pub(crate) fn add_raising(&mut self, pull: &Pull, times: f64) {
+        let raised = pull.loudness * times * self.pitch;
+        if raised > 0.0 {
+            self.highest += raised;
+            self.is_moved = true;
+            if pull.rate > 0.0 {
+                // Around its mean the frequency goes half of that up and down, which moves the phase
+                // as much as this.
+                self.moved += 0.5 * raised / pull.rate;
+                self.steepest = self.steepest.max(pull.rate);
+            }
         }
     }
 
@@ -85,7 +118,7 @@ impl PhaseRate {
     /// The most partials that stay below `limit`, in cycles per sample, or `None` if nothing moves the
     /// phase. At least one.
     pub(crate) fn most_partials(&self, limit: f64) -> Option<usize> {
-        if self.moved == 0.0 {
+        if !self.is_moved {
             return None;
         }
         // The partials around a partial go on for a little beyond the highest rate, which only
