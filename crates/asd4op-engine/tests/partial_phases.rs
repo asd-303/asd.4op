@@ -123,7 +123,7 @@ fn half_a_cycle_turns_a_partial_over() {
 fn a_triangle_can_be_drawn_with_its_own_outline() {
     let phases = std::array::from_fn(|place| if place % 4 == 2 { 180.0 } else { 0.0 });
     let drawn = alone(1500.0, Series::All);
-    let mut classic = drawn.clone();
+    let mut classic = drawn;
     classic.ops[OP_A].wave.shape = Shape::Triangle;
     let height = 8.0 / (std::f32::consts::PI * std::f32::consts::PI);
     let levels = starting_levels(Shape::Triangle).map(|level| level * height);
