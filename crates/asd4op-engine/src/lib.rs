@@ -7,6 +7,7 @@
 
 pub mod algorithm;
 mod band_edge;
+mod detour;
 mod drawn;
 mod drive;
 pub mod env;
