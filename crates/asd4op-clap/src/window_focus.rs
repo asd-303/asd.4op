@@ -24,14 +24,22 @@ impl WindowFocus {
         }
     }
 
-    /// To be called for every key event of the window: whether the key is `down` or up again,
-    /// and whether it `stays` in asd.4op. Only X11 needs this: elsewhere baseview passes keys on,
-    /// as far as it can.
+    /// To be called first for every key event of the window: whether it is part of a repeat of a
+    /// held key. On X11 a repeat is a release and a press, elsewhere only a press.
     #[cfg(target_os = "linux")]
-    pub(crate) fn key(&self, down: bool, stays: bool) {
+    pub(crate) fn repeats(&self, down: bool) -> bool {
+        self.x11
+            .as_ref()
+            .is_some_and(|x11| x11.repeats(down).unwrap_or(false))
+    }
+
+    /// Sends the key event that [`Self::repeats`] was last called for on to the host. Only X11
+    /// needs this: elsewhere baseview passes keys on, as far as it can.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn send_to_host(&self) {
         if let Some(x11) = &self.x11 {
             // If it fails, the host misses a key. There is no one to tell.
-            let _ = x11.key(down, stays);
+            let _ = x11.send_to_host();
         }
     }
 }

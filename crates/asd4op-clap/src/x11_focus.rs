@@ -1,12 +1,12 @@
 //! The keyboard focus on X11, where baseview can take it but neither give it back nor pass on
 //! keys that asd.4op has no use for.
 
+use crate::key_events::KeyEvents;
 use baseview::WindowContext;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use x11rb::connection::Connection;
 use x11rb::errors::ReplyError;
-use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
     ChangeWindowAttributesAux, ConnectionExt, EventMask, GetInputFocusReply, InputFocus,
     KEY_PRESS_EVENT, KEY_RELEASE_EVENT, KeyPressEvent, MapState, Window,
@@ -21,10 +21,13 @@ pub(crate) struct X11Focus {
     window: Window,
     /// Who had the focus before asd.4op took it.
     previous: Cell<Option<GetInputFocusReply>>,
+    keys: RefCell<KeyEvents>,
+    /// The key event that baseview has told of last.
+    key: Cell<Option<KeyPressEvent>>,
 }
 
 impl X11Focus {
-    /// To be called before the window is shown, so that [`Self::key`] misses no key.
+    /// To be called before the window is shown, so that [`Self::repeats`] misses no key.
     pub(crate) fn new(window: &WindowContext) -> Option<Self> {
         let RawWindowHandle::Xlib(handle) = window.window_handle().ok()?.as_raw() else {
             return None;
@@ -34,6 +37,8 @@ impl X11Focus {
             connection,
             window: handle.window.try_into().ok()?,
             previous: Cell::new(None),
+            keys: RefCell::default(),
+            key: Cell::new(None),
         };
         focus.listen_to_keys().ok()?;
         Some(focus)
@@ -102,21 +107,34 @@ impl X11Focus {
         Ok(true)
     }
 
-    /// Follows the key events that baseview gets, one call for each, and sends those that do
-    /// not stay in asd.4op on to the host. There are such keys even when asd.4op does not have the
-    /// focus: X11 gives a key to the window under the pointer if that is inside the window with
-    /// the focus.
-    pub(crate) fn key(&self, down: bool, stays: bool) -> Result<(), ReplyError> {
-        // The answer comes after all events that baseview has got so far.
-        let focus = self.current()?.focus;
-        let Some(key) = self.next_key(down)? else {
+    /// Follows the key events that baseview gets, one call for each. Returns whether this one is
+    /// part of a repeat of a held key.
+    pub(crate) fn repeats(&self, down: bool) -> Result<bool, ReplyError> {
+        self.key.set(None);
+        // The answer comes after all events that baseview has got so far. Only that matters here.
+        self.current()?;
+        let mut keys = self.keys.borrow_mut();
+        while let Some(event) = self.connection.poll_for_event()? {
+            keys.add(event);
+        }
+        let next = keys.next(down);
+        self.key.set(next.map(|(key, _)| key));
+        Ok(next.is_some_and(|(_, repeated)| repeated))
+    }
+
+    /// Sends the last key event on to the host. asd.4op gets keys that are the host's even when
+    /// it does not have the focus: X11 gives a key to the window under the pointer if that is
+    /// inside the window with the focus.
+    pub(crate) fn send_to_host(&self) -> Result<(), ReplyError> {
+        let Some(key) = self.key.take() else {
             return Ok(());
         };
         // A key sent by a program comes from the host, and could go back and forth forever.
         let sent = !matches!(key.response_type, KEY_PRESS_EVENT | KEY_RELEASE_EVENT);
-        if stays || sent {
+        if sent {
             return Ok(());
         }
+        let focus = self.current()?.focus;
         let nowhere = [NONE, InputFocus::POINTER_ROOT.into()].contains(&focus);
         let to = if nowhere || focus == self.window {
             self.parent()?
@@ -132,18 +150,5 @@ impl X11Focus {
         self.connection
             .send_event(false, to, EventMask::NO_EVENT, key)?
             .check()
-    }
-
-    /// The next press or release. The server tells everyone but the maker of a window of one
-    /// more release just before each press, and those have to be skipped.
-    fn next_key(&self, down: bool) -> Result<Option<KeyPressEvent>, ReplyError> {
-        while let Some(event) = self.connection.poll_for_event()? {
-            match event {
-                Event::KeyPress(key) if down => return Ok(Some(key)),
-                Event::KeyRelease(key) if !down => return Ok(Some(key)),
-                _ => {}
-            }
-        }
-        Ok(None)
     }
 }

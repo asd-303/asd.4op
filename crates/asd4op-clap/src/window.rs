@@ -170,14 +170,15 @@ impl WindowScreen {
         })
     }
 
-    /// Gives an event to the screen. Returns whether it stays here. Other keys are for the host.
-    fn pass_on(&self, event: &Event) -> bool {
+    /// Gives an event to the screen, also that of a `repeated` key. Returns whether it stays here.
+    /// Other keys are for the host.
+    fn pass_on(&self, event: &Event, repeated: bool) -> bool {
         let mut screen = self.screen.borrow_mut();
         let mut input = self.input.borrow_mut();
         let translated = input.translate(event, |x, y| screen.place(x, y));
         let used = translated.is_some_and(|input| screen.handle(input));
         match event {
-            Event::Keyboard(key) => input.keeps(key, used),
+            Event::Keyboard(key) => input.keeps(key, used, repeated),
             _ => used,
         }
     }
@@ -287,11 +288,19 @@ impl WindowHandler for WindowScreen {
         if matches!(event, Event::Window(WindowEvent::Unfocused)) && !self.keyboard.left() {
             return EventStatus::Ignored;
         }
-        let keep = self.pass_on(&event);
+        #[cfg(target_os = "linux")]
+        let repeated = matches!(&event, Event::Keyboard(key)
+            if self.keyboard.system().repeats(key.state.is_down()));
+        // Elsewhere the host decides about the repeats of its keys.
+        #[cfg(not(target_os = "linux"))]
+        let repeated = false;
+        let keep = self.pass_on(&event, repeated);
         self.settle_keyboard();
         #[cfg(target_os = "linux")]
-        if let Event::Keyboard(key) = &event {
-            self.keyboard.system().key(key.state.is_down(), keep);
+        if matches!(event, Event::Keyboard(_)) && !keep {
+            // Not the repeats of a held key: a host cannot tell those that it is sent from new
+            // presses, and may play a note for each.
+            self.keyboard.system().send_to_host();
         }
         // Events can come much faster than pictures. The timer shows what the last ones did.
         if self.updated.get().elapsed() >= SHORTEST_PAUSE {

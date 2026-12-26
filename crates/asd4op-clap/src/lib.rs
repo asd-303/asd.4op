@@ -9,6 +9,10 @@ pub mod entry;
 pub mod factory_sounds;
 mod flush_timer;
 mod gui;
+#[cfg(all(test, target_os = "linux"))]
+mod held_key_on_x11;
+#[cfg(target_os = "linux")]
+pub mod key_events;
 pub mod keyboard_focus;
 pub mod live_screen;
 pub mod params;
