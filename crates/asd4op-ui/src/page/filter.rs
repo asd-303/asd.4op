@@ -78,7 +78,7 @@ const ENVELOPE_SWITCH: usize = 0;
 const FIRST_TYPE: usize = 1;
 const STEEP: usize = FIRST_TYPE + FilterType::ALL.len();
 
-fn press(at: Point, fonts: &Fonts) -> Option<Press> {
+fn press(at: Point, _: &View, fonts: &Fonts) -> Option<Press> {
     match switch_at(at, fonts, SWITCHES)? {
         ENVELOPE_SWITCH => Some(Press::ShowEnvelope),
         STEEP => Some(Press::Flip(FILTER_STEEP)),

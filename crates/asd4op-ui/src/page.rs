@@ -63,7 +63,7 @@ pub(crate) struct Content {
     pub(crate) envelope: fn(&View) -> Option<Owner>,
     /// What a press at a point of the large panel does, apart from the switch [`ON_SWITCH`] and
     /// the envelope.
-    pub(crate) press: fn(Point, &Fonts) -> Option<Press>,
+    pub(crate) press: fn(Point, &View, &Fonts) -> Option<Press>,
 }
 
 /// A press on a page's own controls. The parameters are given by their ids.

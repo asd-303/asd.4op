@@ -20,7 +20,7 @@ pub(super) const CONTENT: Content = Content {
     draw,
     differs,
     envelope: |_| Some(Owner::Pitch),
-    press: |_, _| None,
+    press: |_, _, _| None,
 };
 
 const ENVELOPE: &[Knob] = &[

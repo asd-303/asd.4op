@@ -1480,7 +1480,7 @@ impl Controls {
                     self.press_steps(press, bars.place_at(at.x), view, values, edits);
                     return;
                 }
-                match (page.content().press)(at, &self.fonts) {
+                match (page.content().press)(at, view, &self.fonts) {
                     Some(PagePress::Flip(param)) => self.flip(param, values, edits),
                     Some(PagePress::Set(param, value)) => {
                         change(edits, param, settled(param, values(param)), value);

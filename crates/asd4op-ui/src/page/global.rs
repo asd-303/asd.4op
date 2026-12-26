@@ -67,7 +67,7 @@ fn soft_top_ends(fonts: &Fonts) -> ([f64; 1], f64) {
 const SWITCHES: [&str; 4] = ["soft", "hard", "fold", "shaper"];
 const SHAPER_SWITCH: usize = ShaperCurve::ALL.len();
 
-fn press(at: Point, fonts: &Fonts) -> Option<Press> {
+fn press(at: Point, _: &View, fonts: &Fonts) -> Option<Press> {
     let (lefts, right) = soft_top_ends(fonts);
     if switch_in_row(at, lefts, right, HEADER_BASELINE).is_some() {
         return Some(Press::Flip(SOFT_TOP));

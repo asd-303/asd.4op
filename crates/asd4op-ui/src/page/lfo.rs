@@ -101,7 +101,7 @@ fn wave_tiles(fonts: &Fonts) -> [(LfoWave, Rect); 7] {
     })
 }
 
-fn press(at: Point, fonts: &Fonts) -> Option<Press> {
+fn press(at: Point, _: &View, fonts: &Fonts) -> Option<Press> {
     if switch_at(at, fonts, SWITCHES) == Some(0) {
         return Some(Press::Flip(LFO_SYNC));
     }
