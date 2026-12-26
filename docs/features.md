@@ -191,9 +191,11 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 - ✅ Factory sounds, built into the plugin and listed among the user's own, whose names are brighter.
   They cannot be saved over or deleted; a preset of the user with the same name takes their
   place. There are 63
-- ✅ The list of presets stays open while sounds are loaded from it, to try one after the other; its
-  name in the top bar or Esc closes it. The first tile of "all", "new sound", is the sound of a new
-  asd.4op
+- ✅ Picking a sound on the list of presets loads it, closes the list and goes back to the page it was
+  opened from. The name in the top bar opens it again, in the same category at the current preset,
+  and closes it, as Esc does. A preset that cannot be loaded leaves it open, with the reason. The
+  arrows in the top bar try one preset after the other without the list. The first tile of "all",
+  "new sound", is the sound of a new asd.4op
 - ✅ "back to my changes" stands in the top bar after a preset or the new sound has replaced a sound
   with changes, and brings that back whole: every value, the drawn waves, the preset's name and the
   mark. It stays while other presets are tried and when the window is closed, until the next edit on
@@ -201,17 +203,16 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   moves do not
 - ✅ A search on the preset page, always among all presets: each letter leaves the names that have
   every word typed, in any order and whatever the case, those that start with the text first. Enter
-  loads the first and gives the keyboard back, with what was found still there to click on; Esc
-  empties the search, which goes back to where the user was, and an empty one closes the list.
-  Nothing typed or pressed there saves or deletes; the arrows in the top bar still go through all
-  presets
+  loads the first, which ends the search and gives the keyboard back; Esc empties the search, which
+  goes back to where the user was, and an empty one closes the list. Nothing typed or pressed there
+  saves or deletes; the arrows in the top bar still go through all presets
 - ✅ The list of presets opens with an overview of categories: "all", "mine" with the presets of the user
   once there is one, and one for each kind of factory sound, which is the first word of its name
   (bass, brass, chord, clap, crash, fm, fx, hat, keys, kick, lead, pad, perc, pluck, ride, snare,
   strings, wind). The one that the current preset is in is lit. A click on one shows its presets, and
   a click on the title above them goes back. A preset of the user whose name starts with a kind,
-  whatever the case, stands there too. Nothing about it is saved in a preset or a project. Until the
-  window is closed, the list opens again where it was left
+  whatever the case, stands there too. Nothing about it is saved in a preset or a project. The overview
+  comes first in each window; after that the list opens where it was left
 - ✅ "save" in the top bar, on every page, opens a small panel with the name to save under, "replace"
   when a preset has it, and "delete" for the current one. Esc or a click elsewhere closes it and
   changes nothing

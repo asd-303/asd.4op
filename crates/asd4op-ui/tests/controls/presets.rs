@@ -166,11 +166,80 @@ fn a_tile_asks_for_its_preset() {
         assert_eq!(user.click(preset(index)).preset, load(name));
     }
     assert_eq!(user.click(preset(3)).preset, None, "an empty place");
-    for name in ["b", "c"] {
-        user.controls.set_preset(Some(name.to_string()), defaults());
-        user.controls.end_preset_search();
-        assert_eq!(user.view().display, Display::Presets, "to try another");
+}
+
+#[test]
+fn a_loaded_sound_closes_the_sheet_and_the_screen_is_as_before() {
+    let search = |user: &mut User| {
+        user.click(SEARCH);
+        user.write("b");
+        user.key(Key::Enter).preset
+    };
+    let found = |user: &mut User| {
+        user.click(SEARCH);
+        user.write("b");
+        user.click(place(0)).preset
+    };
+    let picks: [(&dyn Fn(&mut User) -> Option<PresetRequest>, _); 4] = [
+        (&|user| user.click(preset(1)).preset, load("b")),
+        (
+            &|user| user.click(NEW_SOUND).preset,
+            Some(PresetRequest::New),
+        ),
+        (&search, load("b")),
+        (&found, load("b")),
+    ];
+    for place in [None, Some(OPERATORS[2]), Some(MAIN), Some(LFO)] {
+        for (pick, expected) in &picks {
+            let mut user = user_of(Some("a"));
+            if let Some(place) = place {
+                user.click(place);
+            }
+            let (display, selected) = (user.view().display, user.view().selected);
+            user.click(NAME);
+            user.controls.list_presets(names(&["a", "b", "c"]));
+            user.click(ALL_PRESETS);
+            assert_eq!(pick(&mut user), *expected);
+            assert_eq!(user.view().display, Display::Presets, "not loaded yet");
+            user.controls.close_presets();
+            assert_eq!(user.view().display, display);
+            assert_eq!(user.view().selected, selected);
+            assert!(!user.is_typing(), "the host has the keys");
+            assert_eq!(user.edits, []);
+        }
     }
+}
+
+#[test]
+fn a_preset_that_is_not_loaded_leaves_the_sheet_open() {
+    let mut user = user_at_sheet(&["a", "b"]);
+    assert_eq!(user.click(preset(1)).preset, load("b"));
+    user.controls.show_preset_problem(PresetProblem::NotLoaded);
+    assert_eq!(user.view().display, Display::Presets);
+    assert_eq!(sheet(&user).problem, Some(PresetProblem::NotLoaded));
+    assert_eq!(sheet(&user).names, ["a", "b"]);
+    assert_eq!(user.click(preset(1)).preset, load("b"), "to try again");
+}
+
+#[test]
+fn a_double_click_on_a_preset_does_not_press_what_the_sheet_lay_over() {
+    let mut user = user_of(Some("a"));
+    user.click(LFO);
+    user.click(crate::lfo::STEPS);
+    user.click(NAME);
+    user.controls.list_presets(names(&["a", "b", "c", "d"]));
+    user.click(ALL_PRESETS);
+    user.edits.clear();
+    // One of the steps lies under it, and takes the level of any press.
+    let at = preset(4 - 1);
+    assert_eq!(user.click(at).preset, load("d"));
+    user.controls.close_presets();
+    user.wait(150);
+    user.press(at);
+    user.release();
+    assert_eq!(user.edits, []);
+    user.click(at);
+    assert_ne!(user.edits, [], "a click of its own");
 }
 
 #[test]
@@ -333,7 +402,7 @@ fn every_step_on_the_sheet_redraws_what_it_changes() {
     window.check(|user| drop(user.give(Input::FocusLost)), Some(display));
     let pick = |user: &mut User| user.controls.set_preset(Some("013".into()), defaults());
     window.check(pick, Some(&[Part::Display, Part::Strip]));
-    window.check(|user| drop(user.click(NAME)), None);
+    window.check(|user| user.controls.close_presets(), None);
 }
 
 #[test]

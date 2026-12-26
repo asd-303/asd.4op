@@ -111,11 +111,15 @@ fn enter_loads_the_first_name_found() {
     assert!(user.is_typing());
     assert_eq!(user.key(Key::Enter).preset, load("bell"));
     // Now it could: the host gets the keys, to play the sound.
-    user.controls.end_preset_search();
+    user.controls.close_presets();
     assert!(!user.is_typing());
-    assert_eq!(user.view().display, Display::Presets, "to try the next");
-    assert_eq!(sheet(&user).names, ["bell", "a bell"], "found as before");
-    assert_eq!(user.click(place(1)).preset, load("a bell"));
+    assert_eq!(user.view().display, Display::Envelope);
+    // The search is over.
+    user.click(NAME);
+    user.controls
+        .list_presets(names(&["a bell", "bell", "fog"]));
+    assert_eq!(sheet(&user).search.text, "");
+    assert_eq!(sheet(&user).names, ["a bell", "bell", "fog"]);
 }
 
 #[test]

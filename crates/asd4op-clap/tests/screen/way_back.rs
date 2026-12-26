@@ -58,21 +58,18 @@ fn it_restores_every_value_the_drawn_waves_the_name_and_the_mark() {
             screen.click(NAME);
             screen.click(ALL_PRESETS);
             screen.click(NEW_SOUND);
-            screen.click(NAME);
         },
         // The same preset again, without the changes.
         |screen| {
             screen.click(NAME);
             screen.click(ALL_PRESETS);
             screen.click(FIRST_PRESET);
-            screen.click(NAME);
         },
         |screen| {
             screen.click(NAME);
             screen.click(SEARCH);
             screen.key(Key::Text("organ".to_string()));
             screen.key(Key::Enter);
-            screen.click(NAME);
         },
     ];
     for replace in replace {
@@ -158,9 +155,17 @@ fn trying_many_presets_keeps_it_until_the_next_edit() {
     assert_ne!(params.get(LEVEL), f64::from(0.1f32));
     screen.click(NAME);
     screen.click(ALL_PRESETS);
+    screen.click(NAME);
     for _ in 0..3 {
-        screen.click(FIRST_PRESET + Vec2::new(163.0, 0.0));
-        screen.click(NEW_SOUND);
+        let picks = [
+            (FIRST_PRESET + Vec2::new(163.0, 0.0), Some("fog")),
+            (NEW_SOUND, None),
+        ];
+        for (tile, expected) in picks {
+            screen.click(NAME);
+            screen.click(tile);
+            assert_eq!(whole(&mut host, &params).1.as_deref(), expected);
+        }
         screen.click(NEXT);
     }
     screen.click(WAY_BACK);
@@ -325,7 +330,7 @@ fn the_new_sound_is_that_of_a_new_asd4op() {
 }
 
 #[test]
-fn the_sheet_stays_open_to_try_one_preset_after_the_other() {
+fn a_sound_picked_on_the_sheet_closes_it_and_it_opens_again_for_the_next() {
     let (_folder, mut host, params, mut screen) = with_three_presets();
     screen.click(MAIN);
     screen.update();
@@ -335,6 +340,8 @@ fn the_sheet_stays_open_to_try_one_preset_after_the_other() {
     for (column, level) in [(1.0, 0.1), (2.0, 0.2), (3.0, 0.3), (1.0, 0.1)] {
         screen.click(NEW_SOUND + Vec2::new(163.0 * column, 0.0));
         assert_eq!(params.get(LEVEL), f64::from(level as f32));
+        assert!(!screen.key(Key::Escape), "for the host: it is closed");
+        screen.click(NAME);
     }
     // With a search too, from which the first is loaded with Enter.
     screen.click(SEARCH);
@@ -342,16 +349,40 @@ fn the_sheet_stays_open_to_try_one_preset_after_the_other() {
     screen.key(Key::Enter);
     assert_eq!(whole(&mut host, &params).1.as_deref(), Some("organ"));
     assert!(!screen.live.is_typing(), "the host can play it");
+    screen.click(NAME);
+    screen.click(SEARCH);
+    screen.key(Key::Text("o".to_string()));
     screen.click(FIRST_PRESET);
     assert_eq!(whole(&mut host, &params).1.as_deref(), Some("fog"));
+    assert!(!screen.key(Key::Escape), "for the host");
 
+    screen.click(NAME);
     assert!(screen.key(Key::Escape), "it closes the sheet");
     assert!(!screen.key(Key::Escape), "for the host");
     screen.click(NAME);
     screen.click(NEW_SOUND);
-    screen.click(NAME);
     screen.update();
     assert_same_picture(&screen.pixels, &main);
+}
+
+#[test]
+fn a_preset_that_cannot_be_loaded_leaves_the_sheet_open_with_the_reason() {
+    let (folder, mut host, params, mut screen) = with_three_presets();
+    let before = whole(&mut host, &params);
+    screen.click(NAME);
+    screen.click(ALL_PRESETS);
+    // Another window has deleted it.
+    std::fs::remove_file(folder.path().join("bell.4op")).unwrap();
+    screen.click(FIRST_PRESET);
+    assert!(whole(&mut host, &params) == before);
+    screen.update();
+    let with_reason = screen.pixels.clone();
+    // Any press takes the reason away, also one on an empty place.
+    screen.click(NEW_SOUND + Vec2::new(0.0, 135.0));
+    screen.update();
+    assert!(screen.pixels != with_reason);
+    assert!(screen.key(Key::Escape), "it was still open");
+    assert!(!screen.key(Key::Escape), "for the host");
 }
 
 #[test]
