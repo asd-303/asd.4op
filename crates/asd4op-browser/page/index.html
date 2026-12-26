@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Nothing comes from anywhere else, and nothing is sent. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src data:">
+<title>asd.4op</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<p id="sound" class="off" role="status">loading</p>
+<main id="room"><canvas id="screen" width="0" height="0" aria-label="The screen of asd.4op"></canvas></main>
+<footer>
+<span>Keys: <kbd>Z</kbd> to <kbd>/</kbd> and <kbd>Q</kbd> to <kbd>P</kbd></span>
+<span><kbd>↑</kbd> <kbd>↓</kbd> octave, now <kbd>Z</kbd> is <b id="octave"></b></span>
+<button id="midi" hidden>connect MIDI keyboards</button>
+</footer>
+</body>
+</html>

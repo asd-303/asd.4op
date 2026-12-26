@@ -1,0 +1,25 @@
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex;
+  flex-direction: column;
+  background: #191816;
+  color: #a5a29b;
+  font: 14px/20px system-ui, sans-serif;
+  overflow: hidden;
+}
+#sound { margin: 0; padding: 8px 16px; text-align: center; }
+#sound.off { background: #bfff00; color: #191816; font-weight: 600; cursor: pointer; }
+#sound.failed { color: #ff8a70; }
+#room { flex: 1; min-height: 0; overflow: hidden; }
+#screen { display: block; touch-action: none; user-select: none; }
+footer { display: flex; flex-wrap: wrap; gap: 4px 28px; justify-content: center; padding: 8px 16px; }
+kbd, b { color: #e8e5de; font: inherit; }
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #e8e5de;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

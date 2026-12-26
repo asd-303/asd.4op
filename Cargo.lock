@@ -23,6 +23,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "asd4op-browser"
+version = "0.1.0"
+dependencies = [
+ "asd4op-engine",
+ "asd4op-instrument",
+ "asd4op-ui",
+]
+
+[[package]]
 name = "asd4op-clap"
 version = "0.1.0"
 dependencies = [
