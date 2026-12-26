@@ -13,6 +13,7 @@
 //! end of the band and three times that folds to above the band, and goes on the way back.
 
 use crate::band_edge::BandEdge;
+use crate::fm::Raise;
 use crate::unison::MAX_UNISON;
 use crate::{NUM_OPS, OpPatch, Patch, Shape};
 use std::f64::consts::{PI, TAU};
@@ -73,12 +74,15 @@ struct Run {
     phase: f64,
     /// Samples since it began to fade in.
     age: f32,
+    raise: Raise,
 }
 
 /// A leader restarts others at most once in four samples, as its frequency is below a quarter of the
 /// doubled rate. So three may fade in over a fourth, and one more has room for a leader that has just
 /// become faster or slower. The newest is not among these.
 const MOST_OLDER: usize = 4;
+/// All runs that a copy can have, the newest first.
+pub(crate) const MOST_RUNS: usize = 1 + MOST_OLDER;
 
 /// What is left of the runs of one copy before the newest one, while that fades in.
 #[derive(Clone, Copy, Debug, Default)]
@@ -95,6 +99,8 @@ struct Older {
 pub(crate) struct Runs {
     /// Where the newest one is, in cycles, 0..1.
     pub(crate) phase: [f64; MAX_UNISON],
+    /// What upward FM does to the newest one.
+    raise: [Raise; MAX_UNISON],
     /// How many of the leader's cycles to come have their restart begun already: a whole number.
     ahead: [f64; MAX_UNISON],
     older: [Older; MAX_UNISON],
@@ -129,42 +135,58 @@ impl Runs {
         }
     }
 
-    /// All runs of a copy together, given what the wave is at the newest one's phase and at any other.
+    /// All runs of a copy together, given what the wave is at the newest one's phase, and at that of any
+    /// other by its place after the newest.
     #[inline]
-    pub(crate) fn heard(&self, copy: usize, newest: f32, mut wave: impl FnMut(f64) -> f32) -> f32 {
+    pub(crate) fn heard(
+        &self,
+        copy: usize,
+        newest: f32,
+        mut wave: impl FnMut(usize, f64) -> f32,
+    ) -> f32 {
         let older = &self.older[copy];
         let Some((last, between)) = older.runs[..older.count].split_last() else {
             return newest;
         };
         let mut covered = share_after(older.age);
         let mut sum = covered * newest;
-        for run in between {
+        for (place, run) in between.iter().enumerate() {
             let share = share_after(run.age);
-            sum += (share - covered) * wave(run.phase);
+            sum += (share - covered) * wave(place + 1, run.phase);
             covered = share;
         }
-        sum + (1.0 - covered) * wave(last.phase)
+        sum + (1.0 - covered) * wave(older.count, last.phase)
     }
 
-    /// Leads all runs of a copy so many cycles further, or back.
-    #[inline]
-    pub(crate) fn lead(&mut self, copy: usize, step: f64) {
+    /// How many runs a copy has.
+    pub(crate) fn count(&self, copy: usize) -> usize {
+        1 + self.older[copy].count
+    }
+
+    /// How many samples the newest run of a copy has to the start of its wave, if it has just begun.
+    pub(crate) fn samples_to_start(&self, copy: usize) -> Option<f64> {
+        self.raise[copy].samples_to_start()
+    }
+
+    /// Lets upward FM lead each run of a copy on to this sample, at which it raises their frequencies by
+    /// so many cycles per sample, the newest first. Until the newest is at the start of its wave it
+    /// raises it by `until_start` on the mean.
+    pub(crate) fn lead(&mut self, copy: usize, raised: [f64; MOST_RUNS], until_start: f64) {
+        let [newest, others @ ..] = raised;
+        let step = self.raise[copy].go_on(newest, until_start);
+        self.phase[copy] = wrapped(self.phase[copy] + step);
         let older = &mut self.older[copy];
-        let runs = older.runs[..older.count].iter_mut();
-        for phase in std::iter::once(&mut self.phase[copy]).chain(runs.map(|run| &mut run.phase)) {
-            let next = *phase + step;
-            *phase = next - next.floor();
+        for (run, raised) in older.runs[..older.count].iter_mut().zip(others) {
+            run.phase = wrapped(run.phase + run.raise.go_on(raised, raised));
         }
     }
 
-    /// Goes on by a sample, in which the wave of each copy goes on by `increment` cycles and is then
-    /// led on by about `raised`, see [`Self::lead`], to where the leader is at `cycles`. Restarts lead
-    /// to the phase `start`.
+    /// Goes on by a sample, in which the wave of each copy goes on by `increment` cycles, to where the
+    /// leader is at `cycles`. Restarts lead to the phase `start`.
     #[inline]
     pub(crate) fn advance<const N: usize>(
         &mut self,
         increment: &[f64; N],
-        raised: &[f64; N],
         start: f64,
         cycles: Option<&Cycles<N>>,
     ) {
@@ -185,8 +207,7 @@ impl Runs {
             let (phase, own) = (cycles.phase[copy], cycles.increment[copy]);
             let (left, is_new) = (self.ahead[copy] + 1.0 - phase, cycles.are_new[copy]);
             if is_new || left < AHEAD * own {
-                let speeds = [*increment, raised[copy]];
-                self.follow(copy, start, speeds, (phase, own, is_new));
+                self.follow(copy, start, *increment, (phase, own, is_new));
             }
         }
     }
@@ -198,13 +219,13 @@ impl Runs {
         &mut self,
         copy: usize,
         start: f64,
-        speeds: [f64; 2],
+        increment: f64,
         (phase, own, is_new): (f64, f64, bool),
     ) {
         if is_new {
             if self.ahead[copy] == 0.0 {
                 // The leader got here so fast that nobody saw it coming.
-                self.restart(copy, -phase / own, start, speeds);
+                self.restart(copy, -phase / own, start, increment);
             } else {
                 self.ahead[copy] -= 1.0;
             }
@@ -214,27 +235,31 @@ impl Runs {
             if left >= AHEAD * own || left.is_nan() {
                 break;
             }
-            self.restart(copy, left / own, start, speeds);
+            self.restart(copy, left / own, start, increment);
             self.ahead[copy] += 1.0;
         }
     }
 
-    /// Begins the run of a copy that is at `start` in so many samples, if FM goes on raising its
-    /// frequency as now.
-    fn restart(&mut self, copy: usize, samples: f64, start: f64, [increment, raised]: [f64; 2]) {
+    /// Begins the run of a copy that is at `start` in so many samples.
+    fn restart(&mut self, copy: usize, samples: f64, start: f64, increment: f64) {
         let older = &mut self.older[copy];
         older.runs.rotate_right(1);
         older.runs[0] = Run {
             phase: self.phase[copy],
             age: older.age,
+            raise: self.raise[copy],
         };
         older.count = (older.count + 1).min(MOST_OLDER);
         // From the start of its fade, even if that is late.
         older.age = (AHEAD - samples).min(1.0) as f32;
-        // All runs are led on by `raised` before they are heard.
-        let phase = start - samples * (increment + raised) - raised;
+        let phase = start - samples * increment;
         self.phase[copy] = phase - phase.floor();
+        self.raise[copy] = Raise::from_restart(samples);
     }
+}
+
+fn wrapped(cycles: f64) -> f64 {
+    cycles - cycles.floor()
 }
 
 impl Older {
@@ -329,6 +354,7 @@ impl HardSync {
     pub(crate) fn split(&mut self) {
         for runs in &mut self.runs {
             runs.phase[1] = runs.phase[0];
+            runs.raise[1] = runs.raise[0];
             runs.ahead[1] = runs.ahead[0];
             runs.older[1] = runs.older[0];
         }
@@ -384,10 +410,10 @@ mod tests {
                 increment: [increment],
                 are_new: [is_new],
             };
-            runs.advance(&[0.2], &[0.0], 0.3, Some(&cycles));
+            runs.advance(&[0.2], 0.3, Some(&cycles));
             assert!(runs.older[0].count <= MOST_OLDER);
             assert!((0.0..1.0).contains(&runs.phase[0]));
-            let heard = runs.heard(0, 1.0, |_| 1.0);
+            let heard = runs.heard(0, 1.0, |_, _| 1.0);
             assert!((heard - 1.0).abs() < 1e-5, "{heard}");
         }
     }

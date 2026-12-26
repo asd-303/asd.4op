@@ -249,6 +249,20 @@ impl<'a> Bank<'a> {
             - 1
     }
 
+    /// The same for a count that changes all the time: between two places, by how far it is from the
+    /// count of one to that of the other, so that no partial comes or goes at once.
+    pub(crate) fn place_between(&self, most: f64) -> f32 {
+        let place = self.place(most as usize);
+        let count = |place: usize| f64::from(PARTIAL_COUNTS[place]);
+        if place + 1 < self.slopes.len() {
+            let (fewer, more) = (count(place), count(place + 1));
+            let share = (most - fewer) / (more - fewer);
+            place as f32 + share.clamp(0.0, 1.0) as f32
+        } else {
+            place as f32
+        }
+    }
+
     /// The table at a place. The last one is also at every place after it.
     #[inline]
     pub(crate) fn table(&self, place: usize) -> &'a [AtomicU32] {
