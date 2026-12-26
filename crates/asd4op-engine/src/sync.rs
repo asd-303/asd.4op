@@ -146,12 +146,25 @@ impl Runs {
         sum + (1.0 - covered) * wave(last.phase)
     }
 
-    /// Goes on by a sample, in which the wave of each copy goes on by `increment` cycles, to where the
-    /// leader is at `cycles`. Restarts lead to the phase `start`.
+    /// Leads all runs of a copy so many cycles further, or back.
+    #[inline]
+    pub(crate) fn lead(&mut self, copy: usize, step: f64) {
+        let older = &mut self.older[copy];
+        let runs = older.runs[..older.count].iter_mut();
+        for phase in std::iter::once(&mut self.phase[copy]).chain(runs.map(|run| &mut run.phase)) {
+            let next = *phase + step;
+            *phase = next - next.floor();
+        }
+    }
+
+    /// Goes on by a sample, in which the wave of each copy goes on by `increment` cycles and is then
+    /// led on by about `raised`, see [`Self::lead`], to where the leader is at `cycles`. Restarts lead
+    /// to the phase `start`.
     #[inline]
     pub(crate) fn advance<const N: usize>(
         &mut self,
         increment: &[f64; N],
+        raised: &[f64; N],
         start: f64,
         cycles: Option<&Cycles<N>>,
     ) {
@@ -172,7 +185,8 @@ impl Runs {
             let (phase, own) = (cycles.phase[copy], cycles.increment[copy]);
             let (left, is_new) = (self.ahead[copy] + 1.0 - phase, cycles.are_new[copy]);
             if is_new || left < AHEAD * own {
-                self.follow(copy, start, *increment, (phase, own, is_new));
+                let speeds = [*increment, raised[copy]];
+                self.follow(copy, start, speeds, (phase, own, is_new));
             }
         }
     }
@@ -184,13 +198,13 @@ impl Runs {
         &mut self,
         copy: usize,
         start: f64,
-        increment: f64,
+        speeds: [f64; 2],
         (phase, own, is_new): (f64, f64, bool),
     ) {
         if is_new {
             if self.ahead[copy] == 0.0 {
                 // The leader got here so fast that nobody saw it coming.
-                self.restart(copy, -phase / own, start, increment);
+                self.restart(copy, -phase / own, start, speeds);
             } else {
                 self.ahead[copy] -= 1.0;
             }
@@ -200,13 +214,14 @@ impl Runs {
             if left >= AHEAD * own || left.is_nan() {
                 break;
             }
-            self.restart(copy, left / own, start, increment);
+            self.restart(copy, left / own, start, speeds);
             self.ahead[copy] += 1.0;
         }
     }
 
-    /// Begins the run of a copy that is at `start` in so many samples.
-    fn restart(&mut self, copy: usize, samples: f64, start: f64, increment: f64) {
+    /// Begins the run of a copy that is at `start` in so many samples, if FM goes on raising its
+    /// frequency as now.
+    fn restart(&mut self, copy: usize, samples: f64, start: f64, [increment, raised]: [f64; 2]) {
         let older = &mut self.older[copy];
         older.runs.rotate_right(1);
         older.runs[0] = Run {
@@ -216,7 +231,8 @@ impl Runs {
         older.count = (older.count + 1).min(MOST_OLDER);
         // From the start of its fade, even if that is late.
         older.age = (AHEAD - samples).min(1.0) as f32;
-        let phase = start - samples * increment;
+        // All runs are led on by `raised` before they are heard.
+        let phase = start - samples * (increment + raised) - raised;
         self.phase[copy] = phase - phase.floor();
     }
 }
@@ -368,7 +384,7 @@ mod tests {
                 increment: [increment],
                 are_new: [is_new],
             };
-            runs.advance(&[0.2], 0.3, Some(&cycles));
+            runs.advance(&[0.2], &[0.0], 0.3, Some(&cycles));
             assert!(runs.older[0].count <= MOST_OLDER);
             assert!((0.0..1.0).contains(&runs.phase[0]));
             let heard = runs.heard(0, 1.0, |_| 1.0);

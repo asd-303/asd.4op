@@ -4,6 +4,7 @@ use crate::algorithm::Routing;
 use crate::band_edge;
 use crate::env::{Env, EnvRates, EnvShape};
 use crate::filter::{self, Filter, Sweep};
+use crate::fm::{self, Upward};
 use crate::half_band::{DELAY_DOWN, Rest, Rows};
 use crate::lfo::RunningLfo;
 use crate::matrix::{Controllers, Glide, key_position, octaves_from_middle_c};
@@ -118,10 +119,26 @@ impl Block<'_> {
         }
     }
 
-    /// How strongly operator `from` can modulate `to` in the block, 0..=1.
+    /// How strongly operator `from` can move the phase of `to` in the block, 0..=1.
     fn edge(&self, from: usize, to: usize) -> f32 {
         let edge = |routing: &Routing| routing.edge[from][to] * routing.on[from];
         edge(&self.routing).max(edge(self.target))
+    }
+
+    /// The same for how strongly it can raise its frequency.
+    fn raising(&self, from: usize, to: usize) -> f32 {
+        let edge = |routing: &Routing| routing.raising[from][to] * routing.on[from];
+        edge(&self.routing).max(edge(self.target))
+    }
+
+    /// Whether an operator that is heard as it is set, or any if they are `modulated`, raises the
+    /// frequency of another.
+    fn raises(&self, modulated: bool) -> bool {
+        (self.routing.raises() || self.target.raises())
+            && (0..NUM_OPS).any(|from| {
+                (modulated || self.patch.ops[from].level > 0.0)
+                    && (0..from).any(|to| self.raising(from, to) > 0.0)
+            })
     }
 
     /// The gain that sources move to by `offsets`, so many samples into the block.
@@ -139,15 +156,18 @@ impl Block<'_> {
     }
 
     /// Whether an operator that is heard as it is set, or any if they are `modulated`, moves the
-    /// phase of one that plays from tables. Not if noise moves one too: what folds then is noise in
-    /// noise, and without it the sound would be another one.
+    /// phase of one that plays from tables, or raises its frequency. Not if noise does so too: what
+    /// folds then is noise in noise, and without it the sound would be another one.
     fn turns_tables(&self, modulated: bool) -> bool {
-        if !self.patch.rules.tables_follow_the_phase() {
+        let follow = self.patch.rules.tables_follow_the_phase();
+        if !follow && !self.raises(modulated) {
             return false;
         }
         let ops = &self.patch.ops;
         let moves = |from: usize, to: usize| {
-            self.edge(from, to) > 0.0 && (modulated || ops[from].level > 0.0)
+            let edge = if follow { self.edge(from, to) } else { 0.0 };
+            // Upward FM came after those rules.
+            edge.max(self.raising(from, to)) > 0.0 && (modulated || ops[from].level > 0.0)
         };
         let pairs = || (0..NUM_OPS).flat_map(|to| (to + 1..NUM_OPS).map(move |from| (from, to)));
         let has_tables = |x: usize| !matches!(ops[x].wave.shape, Shape::Sine | Shape::Noise);
@@ -169,6 +189,7 @@ impl Block<'_> {
     ) -> [Option<usize>; NUM_OPS] {
         let higher = |of: fn(&Settings, usize) -> f32, x| of(ends[0], x).max(of(ends[1], x));
         let index = f64::from(higher(|end, _| end.index, 0));
+        let follow = self.patch.rules.tables_follow_the_phase();
         let mut pulls = [Pull::default(); NUM_OPS];
         let mut places = [None; NUM_OPS];
         // D first, as they sound: what moves a phase comes before the phase.
@@ -176,7 +197,10 @@ impl Block<'_> {
             let increment = ends[0].increment[x].max(ends[1].increment[x]) * detune;
             let mut rate = PhaseRate::of_pitch(increment);
             for (from, pull) in pulls.iter().enumerate().skip(x + 1) {
-                rate.add(pull, index * f64::from(self.edge(from, x)));
+                if follow {
+                    rate.add(pull, index * f64::from(self.edge(from, x)));
+                }
+                rate.add_raising(pull, raise_at(index) * f64::from(self.raising(from, x)));
             }
             let slope = match (self.bank(x), self.patch.ops[x].wave.shape) {
                 (Some(bank), _) => {
@@ -387,6 +411,7 @@ pub(crate) struct Voice {
     has_tables: bool,
     twice: Twice,
     sync: HardSync,
+    upward: Upward,
     /// Fading in, because it takes the place of what it was itself until now.
     rise: Option<Fade>,
 }
@@ -394,7 +419,8 @@ pub(crate) struct Voice {
 /// What a voice needs beside the rest of it to play its operators at twice the sample rate. Those
 /// notes do that in which operators move the phase of a wave with many partials: at twice the rate
 /// the partials have room to go up and down without folding, and few have to be left out. So do those
-/// in which an operator restarts another, see [`crate::sync`].
+/// in which an operator restarts another, see [`crate::sync`], or raises its frequency: that goes far up,
+/// and the way of the phase is four times as exact.
 #[derive(Clone, Copy, Debug, Default)]
 struct Twice {
     /// Whether it does so, from the start of its note to the end.
@@ -494,6 +520,7 @@ impl Voice {
         }
         self.twice.back[1] = self.twice.back[0];
         self.sync.split();
+        self.upward.split();
         self.filter.split();
         for [_, second] in self.gains.iter_mut().flatten() {
             *second = 0.0;
@@ -923,15 +950,15 @@ impl Voice {
             let increment = first().increment;
             self.sync.begin(&b.patch.ops, &self.phase, &increment);
         }
+        self.upward.is_on |= b.raises(true);
         let turns_twice = self.sync.is_on && !self.twice.is_on;
         if is_new || turns_twice {
             let first = first();
             let detune = &placing.now.detune;
+            let may_move = modulated || b.may_move_operators();
             self.twice.is_on = self.sync.is_on
-                || limited
-                    && (modulated
-                        || b.may_move_operators()
-                        || self.needs_twice(b, &first, placing.highest(copies, 0)));
+                || b.raises(may_move)
+                || limited && (may_move || self.needs_twice(b, &first, placing.highest(copies, 0)));
             // The filter of a note that has begun is ahead already.
             let filter = if is_new { self.filter.delay() } else { 0 };
             // Between the samples its feedback goes on from what it was on them.
@@ -1115,13 +1142,45 @@ impl Voice {
         g: &Routing,
         now: &Settings,
         detune: &EachCopy<f64>,
+        sounds: (&[Sound; NUM_OPS], usize),
+    ) -> [f32; N] {
+        if self.upward.is_on {
+            return self.signal_with_upward_fm(tap, env, g, now, detune, sounds);
+        }
+        self.signal_at_its_rate::<N, false>(tap, env, g, now, detune, sounds)
+    }
+
+    /// [`Self::signal`] of a voice in which operators raise the frequency of others.
+    // Not inlined, or the voices that do not need it would be slower.
+    #[inline(never)]
+    fn signal_with_upward_fm<const N: usize>(
+        &mut self,
+        tap: Tap,
+        env: &[f32; NUM_OPS],
+        g: &Routing,
+        now: &Settings,
+        detune: &EachCopy<f64>,
+        sounds: (&[Sound; NUM_OPS], usize),
+    ) -> [f32; N] {
+        self.signal_at_its_rate::<N, true>(tap, env, g, now, detune, sounds)
+    }
+
+    /// [`Self::signal`], with upward FM only if `UP`.
+    #[inline(always)]
+    fn signal_at_its_rate<const N: usize, const UP: bool>(
+        &mut self,
+        tap: Tap,
+        env: &[f32; NUM_OPS],
+        g: &Routing,
+        now: &Settings,
+        detune: &EachCopy<f64>,
         (sounds, sample): (&[Sound; NUM_OPS], usize),
     ) -> [f32; N] {
         if self.sync.is_on {
-            return self.signal_of_two::<N, true>(tap, env, g, now, detune, (sounds, sample));
+            return self.signal_of_two::<N, true, UP>(tap, env, g, now, detune, (sounds, sample));
         }
         if self.twice.is_on {
-            return self.signal_of_two::<N, false>(tap, env, g, now, detune, (sounds, sample));
+            return self.signal_of_two::<N, false, UP>(tap, env, g, now, detune, (sounds, sample));
         }
         let mut play = Play {
             sounds,
@@ -1129,16 +1188,18 @@ impl Voice {
             noise_height: 1.0,
             sample,
             detune,
+            upward: &mut self.upward,
         };
         let (phase, fb) = (&mut self.phase, &mut self.fb);
-        let out = operate::<N, false>(phase, fb, env, g, now, &mut play, &mut self.sync);
+        let out = operate::<N, false, UP>(phase, fb, env, g, now, &mut play, &mut self.sync);
         tapped(tap, g, out)
     }
 
-    /// [`Self::signal`] at twice the sample rate, and back, where operators restart others if `SYNC`.
+    /// [`Self::signal`] at twice the sample rate, and back, where operators restart others if `SYNC` and
+    /// raise their frequency if `UP`.
     // Not inlined, or the voices that do not need it would be slower.
     #[inline(never)]
-    fn signal_of_two<const N: usize, const SYNC: bool>(
+    fn signal_of_two<const N: usize, const SYNC: bool, const UP: bool>(
         &mut self,
         tap: Tap,
         env: &[f32; NUM_OPS],
@@ -1158,12 +1219,13 @@ impl Voice {
             noise_height: SQRT_2,
             sample,
             detune,
+            upward: &mut self.upward,
         };
         let (phase, sync) = (&mut self.phase, &mut self.sync);
         // Each of the two has the feedback of its own last samples, which are as far apart as those
         // of a voice at the sample rate. So feedback bends a wave as it does there.
         let [early, late] = [&mut self.fb, &mut self.twice.fb].map(|fb| {
-            let out = operate::<N, SYNC>(phase, fb, env, g, &now, &mut play, sync);
+            let out = operate::<N, SYNC, UP>(phase, fb, env, g, &now, &mut play, sync);
             tapped(tap, g, out)
         });
         let back = &mut self.twice.back;
@@ -1336,6 +1398,7 @@ struct Play<'a, 'b> {
     sample: usize,
     /// What the phase steps of each copy are multiplied by.
     detune: &'a EachCopy<f64>,
+    upward: &'a mut Upward,
 }
 
 impl Play<'_, '_> {
@@ -1400,10 +1463,18 @@ fn wave_at<const N: usize, const M: usize>(
     }
 }
 
-/// One sample of the operators of the first `N` copies of a note. Returns what each operator puts out
-/// and the modulation that arrives at each. Operators restart others only if `SYNC`.
+/// By how many times itself a modulator at full level raises a frequency at the top of its wave, where it
+/// would move a phase by `index`. FM depth is in both.
 #[inline]
-fn operate<const N: usize, const SYNC: bool>(
+fn raise_at(index: f64) -> f64 {
+    fm::DEPTH / f64::from(MAX_MOD_INDEX) * index
+}
+
+/// One sample of the operators of the first `N` copies of a note. Returns what each operator puts out
+/// and the modulation that arrives at each. Operators restart others only if `SYNC`, and raise the
+/// frequency of others only if `UP`.
+#[inline]
+fn operate<const N: usize, const SYNC: bool, const UP: bool>(
     phase: &mut [EachCopy<f64>; NUM_OPS],
     fb: &mut [[EachCopy<f32>; 2]; NUM_OPS],
     env: &[f32; NUM_OPS],
@@ -1415,10 +1486,32 @@ fn operate<const N: usize, const SYNC: bool>(
     let mut op_out = [[0.0f32; N]; NUM_OPS];
     let mut modulation = [[0.0f32; N]; NUM_OPS];
     let mut cycles = [Cycles::<N>::default(); NUM_OPS];
+    // The waves alone, without envelope and level.
+    let mut waves = [[0.0f32; N]; NUM_OPS];
     let detune = play.detune;
     // D first: every modulator is ready before the operators it modulates.
     for x in (0..NUM_OPS).rev() {
         let phase = &mut phase[x];
+        // What modulators add to the frequency now, in cycles per sample.
+        let mut raised = [0.0f64; N];
+        if UP {
+            for from in x + 1..NUM_OPS {
+                let height = f64::from(env[from] * now.level[from] * g.on[from]);
+                let most = height * f64::from(g.raising[from][x]) * raise_at(now.index.into());
+                for copy in 0..N {
+                    raised[copy] += most * 0.5 * (1.0 + f64::from(waves[from][copy]));
+                }
+            }
+            for copy in 0..N {
+                raised[copy] *= now.increment[x] * detune[copy];
+            }
+            let steps = play.upward.go_on(x, &raised);
+            if SYNC && sync.has_runs[x] {
+                for (copy, step) in steps.into_iter().enumerate() {
+                    sync.runs[x].lead(copy, step);
+                }
+            }
+        }
         let mut moved = [0.0f32; N];
         for (edges, out) in g.edge[x + 1..].iter().zip(&op_out[x + 1..]) {
             for copy in 0..N {
@@ -1448,9 +1541,15 @@ fn operate<const N: usize, const SYNC: bool>(
                         })
                     })
                 } else {
-                    let phase = std::array::from_fn(|copy| phase[copy]);
+                    let phase = std::array::from_fn(|copy| match UP {
+                        true => play.upward.lead(x, copy, phase[copy]),
+                        false => phase[copy],
+                    });
                     wave_at::<N, N>(play, x, phase, moved, held)
                 };
+            if UP {
+                waves[x] = raw;
+            }
             for copy in 0..N {
                 before[copy] = last[copy];
                 last[copy] = raw[copy];
@@ -1470,8 +1569,11 @@ fn operate<const N: usize, const SYNC: bool>(
         if SYNC && sync.has_runs[x] {
             // The leader comes before those it leads, so it is where they go to now.
             let leader = sync.leaders[x].map(|leader| &cycles[leader]);
-            sync.runs[x].advance(&cycles[x].increment, sync.starts[x], leader);
+            sync.runs[x].advance(&cycles[x].increment, &raised, sync.starts[x], leader);
         }
+    }
+    if UP {
+        play.upward.end_sample();
     }
     (op_out, modulation)
 }

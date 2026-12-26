@@ -1,7 +1,7 @@
 //! Sounds, what they play, and whether they use all that a sound can be saved with.
 
 use super::table::{Meaning, kinds, meaning};
-use asd4op_clap::params::{Kind, OP_SYNC, PARAMS, Params, choices, position};
+use asd4op_clap::params::{Kind, OP_FM, OP_SYNC, PARAMS, Params, choices, position};
 use asd4op_engine::wave::{MAX_PARTIALS, sine_levels};
 use asd4op_engine::{
     DrawnWaves, Engine, Levels, NUM_ALGORITHMS, NUM_OPS, Phases, Rules, Target, Transport,
@@ -192,7 +192,8 @@ impl Need {
         }
     }
 
-    /// Nothing can be heard of it: an operator's Sync that has no other operator to go by.
+    /// Nothing can be heard of it: an operator's Sync that has no other operator to go by, or the FM of
+    /// one that modulates none.
     fn is_silent(&self) -> bool {
         matches!(self, Need::Parameter(id) if choices(*id).is_some_and(|all| all.len() == 1))
     }
@@ -262,7 +263,7 @@ pub fn needs() -> Vec<Need> {
             }
             Kind::Algorithm => (1..=NUM_ALGORITHMS).map(|number| number as f64).collect(),
             // Which numbers mean something is another for each of them.
-            Kind::Sync => Vec::new(),
+            Kind::Sync | Kind::Fm => Vec::new(),
             // The table has how long each of them is.
             Kind::NoteLength => Vec::new(),
             Kind::Multiplier | Kind::Partials => numbers_of(first.min, first.max),
@@ -275,9 +276,9 @@ pub fn needs() -> Vec<Need> {
                 .map(|number| Need::Value(ids.clone(), number)),
         );
     }
-    for id in OP_SYNC {
-        let leaders = choices(id).unwrap().iter().filter(|number| **number != 0.0);
-        needs.extend(leaders.map(|number| Need::Value(vec![id], *number)));
+    for id in OP_SYNC.into_iter().chain(OP_FM) {
+        let others = choices(id).unwrap().iter().filter(|number| **number != 0.0);
+        needs.extend(others.map(|number| Need::Value(vec![id], *number)));
     }
     needs.extend((0..NUM_OPS).map(Need::DrawnWave));
     needs.extend((0..NUM_OPS).map(Need::Phases));

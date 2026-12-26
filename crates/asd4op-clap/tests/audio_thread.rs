@@ -61,6 +61,7 @@ fn build(part: &str, file: &str) -> PathBuf {
 
 /// The factory sounds, those of asd.4op 0.1.0, which have its rules, and each of these again with the
 /// newest ones, whose drive and waves are played in another way, and with phases in A's drawn wave.
+/// After them those that use all that a sound can have, such as sync and upward FM.
 fn sounds() -> Vec<PathBuf> {
     let sounds_in = |folder: &str| {
         let files = std::fs::read_dir(Path::new(CRATE).join(folder)).unwrap();
@@ -89,7 +90,8 @@ fn sounds() -> Vec<PathBuf> {
             new
         })
         .collect();
-    let mut sounds = [sounds_in("../../presets"), old, newest].concat();
+    let all = sounds_in("tests/releases/0.2.0/format");
+    let mut sounds = [sounds_in("../../presets"), old, newest, all].concat();
     sounds.sort_unstable();
     sounds
 }

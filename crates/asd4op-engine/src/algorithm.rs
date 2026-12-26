@@ -1,6 +1,6 @@
 //! Routing algorithms: which operator modulates which, and which ones are heard.
 
-use crate::{NUM_OPS, OP_A, OP_B, OP_C, OP_D, Patch};
+use crate::{FmKind, NUM_OPS, OP_A, OP_B, OP_C, OP_D, Patch};
 
 /// One routing algorithm. Operator X is bit `1 << X` (A = bit 0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,11 +51,17 @@ pub fn algorithm(number: u8) -> &'static Algorithm {
     &ALGORITHMS[index]
 }
 
+/// `edges[src][dst]`: how much of `src` goes to `dst`.
+type Edges = [[f32; NUM_OPS]; NUM_OPS];
+
 /// The routing as gains (0 = absent, 1 = present), so a change can morph instead of jump.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Routing {
-    /// `edge[src][dst]`: how much of `src` modulates `dst`.
-    pub(crate) edge: [[f32; NUM_OPS]; NUM_OPS],
+    /// How much each operator moves the phase of each other.
+    pub(crate) edge: Edges,
+    /// How much each operator raises the frequency of each other, see [`FmKind::Up`]. An edge goes from
+    /// one to the other as from one algorithm to another, so another kind of FM does not click.
+    pub(crate) raising: Edges,
     pub(crate) carrier: [f32; NUM_OPS],
     /// How much each operator modulates itself, 0..=1. It is an edge from an operator to itself,
     /// so it glides like the others, and a turn of its knob does not click.
@@ -76,14 +82,16 @@ fn approach(cur: &mut [f32; NUM_OPS], target: &[f32; NUM_OPS], max_step: f32) {
 impl Routing {
     pub(crate) fn of(p: &Patch) -> Self {
         let a = algorithm(p.algorithm);
-        let mut edge = [[0.0; NUM_OPS]; NUM_OPS];
-        for (src, row) in edge.iter_mut().enumerate() {
-            for (dst, g) in row.iter_mut().enumerate() {
-                *g = gain(a.mods[dst] & (1 << src) != 0);
-            }
-        }
+        let edges = |kind: FmKind| {
+            std::array::from_fn(|src| {
+                std::array::from_fn(|dst| {
+                    gain(a.mods[dst] & (1 << src) != 0 && p.ops[src].fm == kind)
+                })
+            })
+        };
         Self {
-            edge,
+            edge: edges(FmKind::Phase),
+            raising: edges(FmKind::Up),
             carrier: std::array::from_fn(|x| gain(a.carriers & (1 << x) != 0)),
             feedback: p.ops.map(|o| o.feedback.clamp(0.0, 1.0)),
             on: p.ops.map(|o| gain(o.on)),
@@ -97,21 +105,22 @@ impl Routing {
     /// either routing has (for example C>B and B>A at half strength), which sounds as a
     /// burst of brightness in the middle of the switch.
     pub(crate) fn step(&mut self, target: &Self, max_step: f32) {
-        let removing = self
-            .edge
-            .iter()
-            .flatten()
-            .zip(target.edge.iter().flatten())
-            .any(|(c, t)| c > t);
-        for (row, t_row) in self.edge.iter_mut().zip(&target.edge) {
-            for (c, t) in row.iter_mut().zip(t_row) {
-                if !removing || *c > *t {
-                    *c += (t - *c).clamp(-max_step, max_step);
-                }
+        let target_edges = || target.edge.iter().chain(&target.raising).flatten();
+        let edges = self.edge.iter().chain(&self.raising).flatten();
+        let removing = edges.zip(target_edges()).any(|(c, t)| c > t);
+        let edges = self.edge.iter_mut().chain(&mut self.raising).flatten();
+        for (c, t) in edges.zip(target_edges()) {
+            if !removing || *c > *t {
+                *c += (t - *c).clamp(-max_step, max_step);
             }
         }
         approach(&mut self.carrier, &target.carrier, max_step);
         approach(&mut self.feedback, &target.feedback, max_step);
         approach(&mut self.on, &target.on, max_step);
+    }
+
+    /// Whether an operator raises the frequency of another one.
+    pub(crate) fn raises(&self) -> bool {
+        self.raising.as_flattened().iter().any(|edge| *edge > 0.0)
     }
 }

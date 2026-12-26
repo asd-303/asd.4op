@@ -3,7 +3,7 @@
 
 use asd4op_engine::env::{EnvParams, EnvShape, Looping};
 use asd4op_engine::{
-    Engine, FilterPatch, Global, Lfo, LfoShape, Matrix, MatrixSource, Patch, PitchEnvelope,
+    Engine, FilterPatch, FmKind, Global, Lfo, LfoShape, Matrix, MatrixSource, Patch, PitchEnvelope,
     Playing, Route, Shape, Shaper, ShaperCurve, Source, Target, Unison,
 };
 use std::time::{Duration, Instant};
@@ -294,6 +294,33 @@ fn cost_of_sync() {
                 }
                 for (with, patch) in [("without", patch), ("with", synced)] {
                     let name = format!("{name}, {}, {voices} copies, {with} sync", shape.name());
+                    measure_engine(&name, playing(&patch, 8), still);
+                }
+            }
+        }
+    }
+}
+
+/// Eight notes of a stack of four, whose operators modulate each other in one way or the other.
+#[test]
+#[ignore = "measures, checks nothing"]
+fn cost_of_upward_fm() {
+    let still = |_: &mut Engine, _: usize| {};
+    for shape in [Shape::Sine, Shape::Saw] {
+        for voices in [1, 8] {
+            for sync in [None, Some(3)] {
+                for fm in [FmKind::Phase, FmKind::Up] {
+                    let mut patch = stack();
+                    patch.global.unison.voices = voices;
+                    for op in &mut patch.ops {
+                        op.fm = fm;
+                        op.level = 0.2;
+                    }
+                    patch.ops[0].wave.shape = shape;
+                    patch.ops[0].sync = sync;
+                    let with = if sync.is_some() { ", with sync" } else { "" };
+                    let name = shape.name();
+                    let name = format!("{}, {name}, {voices} copies{with}", fm.name());
                     measure_engine(&name, playing(&patch, 8), still);
                 }
             }

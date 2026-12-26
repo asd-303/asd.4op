@@ -65,6 +65,7 @@ pub fn is_off_partials(k: usize, bin: usize) -> bool {
     (k % bin).min(bin - k % bin) > REACH
 }
 
+#[allow(dead_code)] // Not every test that shares this file needs it.
 /// The energy of a sound that is away from every multiple of `bin`, in decibels below all of it.
 pub fn energy_off_partials(sound: &[f32], bin: usize) -> f64 {
     let bins = windowed_spectrum(sound);
