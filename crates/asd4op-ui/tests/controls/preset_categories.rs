@@ -232,7 +232,7 @@ fn a_search_goes_through_all_presets_and_back_to_where_the_user_was() {
 }
 
 #[test]
-fn after_a_search_the_page_is_the_one_before_unless_a_preset_was_loaded() {
+fn after_a_search_the_page_is_the_one_before_or_that_of_a_preset_loaded_meanwhile() {
     let mut user = user_of(Some("001"));
     user.click(NAME);
     user.controls.list_presets(numbered(60));
@@ -247,8 +247,10 @@ fn after_a_search_the_page_is_the_one_before_unless_a_preset_was_loaded() {
     user.key(Key::Escape);
     assert_eq!(sheet(&user).page, 2);
     user.write("050");
-    assert_eq!(user.key(Key::Enter).preset, load("050"));
+    // The arrows leave the list open.
+    assert_eq!(user.click(NEXT_PRESET).preset, Some(PresetRequest::Next));
     set(&mut user, Some("050"));
+    user.click(SEARCH);
     user.key(Key::Escape);
     assert_eq!(sheet(&user).page, 4);
     assert!(sheet(&user).names.contains(&"050".to_string()));
@@ -373,4 +375,45 @@ fn going_to_a_category_and_back_redraws_only_the_large_panel() {
         };
         assert_eq!(parts, [Part::Display]);
     }
+}
+
+#[test]
+fn after_a_sound_is_loaded_the_list_opens_in_the_category_from_before() {
+    // From the search, which is over then.
+    let mut user = user_playing(Some("kick"), &[]);
+    open(&mut user, "bass");
+    user.click(SEARCH);
+    user.write("organ");
+    assert_eq!(user.key(Key::Enter).preset, load("keys organ"));
+    set(&mut user, Some("keys organ"));
+    user.controls.close_presets();
+    user.click(NAME);
+    list(&mut user, &[]);
+    assert_eq!(content(&user), kind("bass"));
+    assert_eq!(sheet(&user).search.text, "");
+    assert_eq!(sheet(&user).names, ["bass acid", "bass sub"]);
+}
+
+#[test]
+fn the_list_opens_at_the_page_of_the_current_preset() {
+    let mut user = user_of(Some("001"));
+    user.click(NAME);
+    user.controls.list_presets(numbered(60));
+    open(&mut user, "all");
+    user.click(NEXT_PAGE);
+    assert_eq!(user.click(place(0)).preset, load("012"));
+    set(&mut user, Some("012"));
+    user.controls.close_presets();
+    // The arrows go on while it is closed.
+    set(&mut user, Some("050"));
+    user.click(NAME);
+    user.controls.list_presets(numbered(60));
+    assert_eq!(content(&user), ALL);
+    assert_eq!(sheet(&user).page, 4);
+    // Closed on another page.
+    user.click(NEXT_PAGE);
+    user.click(NAME);
+    user.click(NAME);
+    user.controls.list_presets(numbered(60));
+    assert_eq!(sheet(&user).page, 4);
 }

@@ -116,6 +116,8 @@ enum Spot {
     ModWheel,
     /// The link to the downloads.
     Downloads,
+    /// A sound on the sheet of presets, which closes when it is loaded.
+    Sound,
 }
 
 #[derive(Clone, Copy)]
@@ -534,10 +536,12 @@ impl Controls {
         self.display == Display::Presets
     }
 
-    /// Gives the keys back, once the preset searched for is loaded: they may be for playing it.
-    /// What was found stays on the sheet.
-    pub fn end_preset_search(&mut self) {
-        self.presets.end_search();
+    /// Closes the sheet of presets, once the sound picked there is loaded. The keys go back to the
+    /// host with it: they may be for playing the sound.
+    pub fn close_presets(&mut self) {
+        if self.shows_presets() {
+            self.close_sheet();
+        }
     }
 
     /// Closes the panel to save, once the preset is saved.
@@ -1231,9 +1235,13 @@ impl Controls {
         values: &dyn Fn(usize) -> f64,
         edits: &mut Vec<Edit>,
     ) {
-        let was_searching = self.presets.settle();
         let earlier = self.pressed.take();
         let press = Press { at, time, earlier };
+        if press.is_second_on(Spot::Sound) {
+            // It would fall on what the sheet lay over, and could change the sound just loaded.
+            return;
+        }
+        let was_searching = self.presets.settle();
         if self.presets.is_saving() {
             // Outside of it a press only closes the panel, so that nothing else changes.
             self.request = self.presets.press_panel(save_panel::part_at(at));
@@ -1457,6 +1465,11 @@ impl Controls {
             Display::Presets => {
                 if let Some(part) = preset_sheet::part_at(at, view) {
                     self.request = self.presets.press_sheet(part, was_searching);
+                    if self.request.is_some() {
+                        let Press { at, time, .. } = press;
+                        let spot = Spot::Sound;
+                        self.pressed = Some(SpotPress { spot, at, time });
+                    }
                 }
             }
             Display::Algorithms => {

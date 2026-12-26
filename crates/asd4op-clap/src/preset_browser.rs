@@ -122,11 +122,14 @@ impl PresetBrowser {
             PresetRequest::Load(name) => match self.read(&name) {
                 Some(sound) => {
                     self.take(Some(name), sound, controls);
-                    controls.end_preset_search();
+                    controls.close_presets();
                 }
                 None => controls.show_preset_problem(PresetProblem::NotLoaded),
             },
-            PresetRequest::New => self.take(None, self.params.new_sound(), controls),
+            PresetRequest::New => {
+                self.take(None, self.params.new_sound(), controls);
+                controls.close_presets();
+            }
             PresetRequest::Back => self.go_back(controls),
             PresetRequest::Previous => self.step(true, controls),
             PresetRequest::Next => self.step(false, controls),

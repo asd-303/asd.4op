@@ -94,7 +94,6 @@ fn a_new_user_finds_and_loads_every_factory_sound() {
         screen.key(Key::Enter);
         assert!(is_of(&host.save(), name), "{name}");
         assert!(params.save() == expected.save(), "{name}");
-        screen.click(NAME);
     }
     assert!(!folder.path().exists(), "nothing is written for the user");
 }
@@ -259,9 +258,11 @@ fn mine_shows_the_presets_of_the_user_until_the_last_is_deleted() {
     assert_eq!(params.get(LEVEL), 0.75, "not the factory sound");
 
     save_as(&mut screen, "fog");
+    screen.click(NAME);
     for name in ["fog", "kick"] {
         screen.click(FIRST_FOUND);
         assert_eq!(name_in(&host.save()).as_deref(), Some(name));
+        screen.click(NAME);
         screen.click(STRIP_SAVE);
         screen.click(DELETE);
         screen.click(DELETE);

@@ -14,7 +14,7 @@ use std::mem;
 /// [`Controls::set_factory_presets`](crate::Controls::set_factory_presets),
 /// [`Controls::set_preset`](crate::Controls::set_preset),
 /// [`Controls::offer_way_back`](crate::Controls::offer_way_back),
-/// [`Controls::end_preset_search`](crate::Controls::end_preset_search),
+/// [`Controls::close_presets`](crate::Controls::close_presets),
 /// [`Controls::close_saving`](crate::Controls::close_saving) and
 /// [`Controls::show_preset_problem`](crate::Controls::show_preset_problem).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -436,9 +436,12 @@ impl Presets {
         exact.or_else(|| names.find(|other| same_letters(other, name)))
     }
 
-    /// The sheet opens where the user left it, but with nothing searched for.
+    /// The sheet opens where the user left it, but with nothing searched for, and at the current
+    /// preset if that is there.
     pub(crate) fn open_sheet(&mut self) -> PresetRequest {
         self.search = PresetField::default();
+        // The names come next, and turn to the current preset if it was not there before.
+        self.in_category.presets.clear();
         PresetRequest::List
     }
 
@@ -558,10 +561,6 @@ impl Presets {
     /// Whether there is a text to search for.
     pub(crate) fn has_search(&self) -> bool {
         !self.search.is_blank()
-    }
-
-    pub(crate) fn end_search(&mut self) {
-        self.search.typing = false;
     }
 
     pub(crate) fn is_naming(&self) -> bool {

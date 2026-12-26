@@ -164,8 +164,7 @@ fn a_sound_saved_under_a_name_is_the_same_in_a_new_project() {
     }
     assert_eq!(name_in(&host.save()).as_deref(), Some("glass bell"));
 
-    // With the sheet closed again, the strip says where the sound came from.
-    screen.click(NAME);
+    // The sheet has closed, and the strip says where the sound came from.
     let mut controls = untouched();
     let saved = PARAMS.iter().map(|d| (d.id, second.get(d.id))).collect();
     let name = Some("glass bell".to_string());
@@ -365,7 +364,6 @@ fn a_preset_is_searched_heard_changed_and_saved_under_a_new_name() {
     assert_eq!(params.get(LEVEL), f64::from(0.2f32));
     assert!(!screen.live.is_typing(), "the host can play it");
     assert_eq!(snapshot(&folder), before);
-    screen.click(NAME);
 
     params.edit(LEVEL, 0.75);
     save_as(&mut screen, "lead mine");
