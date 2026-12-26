@@ -28,6 +28,7 @@ pub mod reach;
 mod rules;
 mod shaper;
 mod sine;
+mod soft_top;
 mod song;
 mod steps;
 mod sync;
@@ -57,6 +58,7 @@ pub use random::Random;
 pub use rules::Rules;
 use shaper::Shaping;
 pub use shaper::{SHAPER_DELAY, Shaper, ShaperCurve};
+use soft_top::Curve;
 use song::Song;
 pub use song::Transport;
 use std::sync::Arc;
@@ -187,6 +189,8 @@ pub struct Engine {
     /// The shaper and the tone of the left channel and of the right.
     shaping: [Shaping; 2],
     tilt: [Tilt; 2],
+    /// See [`Block::soft_top`].
+    soft_top: [Curve; 2],
     /// Whether a note sounded at the end of the last block.
     sounded: bool,
     tap: Tap,
@@ -250,6 +254,7 @@ impl Engine {
             random: RANDOM_SEED,
             shaping: [Shaping::default(); 2],
             tilt: [Tilt::default(); 2],
+            soft_top: [1.0, 2.0].map(|times| Curve::new(sample_rate, times)),
             sounded: false,
             tap: Tap::Mix,
             drawn,
@@ -698,6 +703,7 @@ impl Engine {
             staged: self.patch.pitch_envelope.is_staged(),
             serial: self.serial,
             filter: &self.filter,
+            soft_top: &self.soft_top,
             unison: &self.unison,
             sample_rate: self.sample_rate,
             clock: self.clock,

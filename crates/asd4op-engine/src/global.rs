@@ -35,6 +35,8 @@ pub struct Global {
     /// 0..=1: how much the velocity decides how loud a note is. At 0 every note is as loud as the
     /// hardest, at 1 a note's gain is its velocity, and in between it has this share of the decibels.
     pub volume_by_velocity: f32,
+    /// Whether the highest partials of the waves are rounded off, before the filter.
+    pub soft_top: bool,
 }
 
 impl Default for Global {
@@ -51,6 +53,7 @@ impl Default for Global {
             voices: DEFAULT_VOICES as u8,
             unison: Unison::default(),
             volume_by_velocity: 1.0,
+            soft_top: false,
         }
     }
 }

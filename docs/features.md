@@ -167,6 +167,9 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   note's envelopes, LFO and voice, and have their own phases, feedback and filter. A new number is for
   the notes after it; detune and width move while a note sounds, by any source
 - ✅ Tone: tilts the whole sound around 1 kHz, up to 6 dB less lows and more highs or the other way
+- 🟡 Soft Top, off in a new sound: rounds off the highest partials of the waves before the filter, by 2 dB
+  at 14.6 kHz and 6 at 18.6, the same at every sample rate. Noise passes as it is. ⬜ Its control on the
+  screen
 - ✅ Pan, pan by key (from middle C) and random pan for each note · ✅ volume, up to +6 dB · ✅ Time
 - ✅ Volume by velocity, beside the volume: at 100 %, as in a new sound, half the velocity is half the
   height; at 50 % it takes half as many decibels, and at 0 % every note is as loud as the hardest

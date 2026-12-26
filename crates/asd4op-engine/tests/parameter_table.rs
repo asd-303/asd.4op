@@ -300,6 +300,7 @@ fn the_parameters_that_shape_the_whole_sound_never_change() {
             1.0,
             Percent,
         ),
+        (SOFT_TOP, 415, "Soft Top", 0.0, 1.0, 0.0, Switch),
     ];
     for (constant, id, name, min, max, default, kind) in expected {
         let def = param(id);

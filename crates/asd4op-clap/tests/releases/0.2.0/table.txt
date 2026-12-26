@@ -270,6 +270,7 @@ sound out 1 | main | 2 channels
 412 | Unison Detune | Global | 0 to 100 | 20 | cents | cents | smooth
 413 | Unison Width | Global | 0 to 1 | 1 | share | share | smooth
 414 | Volume by Velocity | Global | 0 to 1 | 1 | share | share | smooth
+415 | Soft Top | Global | 0 to 1 | 0 | switch | switch | stepped
 
 [in a new sound]
 # The parameters that have another value there than above. These alone may change.
