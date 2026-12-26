@@ -1,4 +1,5 @@
-// Compares wasm with the native build: every factory preset, its samples and its picture.
+// Compares wasm with the native build: every factory preset, its samples and its picture. Fails if they
+// differ by more than rounding.
 //
 //   cargo run --release -p asd4op-browser --example play_presets -- FOLDER
 //   node checks/compare_presets.mjs asd4op.wasm FOLDER
@@ -33,6 +34,9 @@ function comparePicture(name) {
 console.log(`new sound: ${comparePicture("new")}`);
 const decibels = (ratio) => (ratio > 0 ? 20 * Math.log10(ratio) : -Infinity);
 let same = 0;
+let failures = 0;
+// By the last bit of the maths functions they differ. More than this is something else.
+const MOST_DECIBELS = -80;
 for (let number = 0; existsSync(join(folder, `${number}.f32`)); number += 1) {
   play.nextPreset();
   const picture = comparePicture(number);
@@ -60,7 +64,9 @@ for (let number = 0; existsSync(join(folder, `${number}.f32`)); number += 1) {
     }
   }
   if (most === 0) same += 1;
-  const below = decibels(Math.sqrt(difference / power)).toFixed(0);
+  const level = decibels(Math.sqrt(difference / power));
+  if (level > MOST_DECIBELS || !picture.startsWith("0 ")) failures += 1;
+  const below = level.toFixed(0);
   console.log(
     `${String(below).padStart(9)} dB  largest ${most.toExponential(1)} of peak ${peak.toFixed(2)}  ` +
       `${names[number]}  (${picture})`,
@@ -68,3 +74,5 @@ for (let number = 0; existsSync(join(folder, `${number}.f32`)); number += 1) {
   play.silence();
 }
 console.log(`${same} presets are the same to the bit`);
+if (failures) console.log(`WRONG  ${failures} presets differ too much`);
+process.exit(failures ? 1 : 0);

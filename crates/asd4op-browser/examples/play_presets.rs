@@ -43,7 +43,7 @@ fn main() {
     let folder = Path::new(&folder);
     let mut player = Player::new(SAMPLE_RATE);
     let mut page = Page::new();
-    page.resize(960, 640);
+    page.resize(960, 640, false, 1.0);
     page.update(0.0);
     let write = |name: String, numbers: Vec<[u8; 4]>| {
         std::fs::write(folder.join(name), numbers.as_flattened()).expect("a file");

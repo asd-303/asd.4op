@@ -8,7 +8,7 @@ export function newSynth(module, sampleRate) {
   const synth = new WebAssembly.Instance(module).exports;
   synth.player_new(sampleRate);
   synth.page_new();
-  synth.page_resize(960, 640);
+  synth.page_resize(960, 640, false, 1);
   synth.page_update(0);
   const floats = (place, length) => new Float32Array(synth.memory.buffer, place, length);
   let latestRules = 0;

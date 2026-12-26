@@ -5,17 +5,23 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export async function openPage(address, { width = 1280, height = 900, scale = 1, onLoad = "" } = {}) {
+// `phone` is a screen for fingers without a mouse.
+export async function openPage(address, { width = 1280, height = 900, scale = 1, onLoad = "", phone = false, waits = true } = {}) {
   const profile = mkdtempSync(join(tmpdir(), "asd4op-chromium-"));
+  // Without a display there seems to be no mouse either. The numbers are chromium's own: 1 for none of a
+  // kind, 2 for one that can hover or is coarse, and 4 for one that is fine.
+  const [hover, pointer] = phone ? [1, 2] : [2, 4];
+  const pointers = `primaryHoverType=${hover},availableHoverTypes=${hover},` +
+    `primaryPointerType=${pointer},availablePointerTypes=${pointer}`;
   const flags = [
     "--headless=new", "--no-first-run", "--disable-gpu", "--disable-audio-output", "--mute-audio",
     "--remote-debugging-port=0", `--user-data-dir=${profile}`, `--force-device-scale-factor=${scale}`,
-    `--window-size=${width},${height}`, "about:blank",
+    `--window-size=${width},${height}`, `--blink-settings=${pointers}`, "about:blank",
   ];
   const env = { ...process.env };
   delete env.DISPLAY;
   delete env.WAYLAND_DISPLAY;
-  const browser = spawn("/usr/bin/chromium", flags, { env, stdio: ["ignore", "ignore", "pipe"] });
+  const browser = spawn(process.env.CHROMIUM ?? "chromium", flags, { env, stdio: ["ignore", "ignore", "pipe"] });
   const debug = await new Promise((found, failed) => {
     let said = "";
     browser.stderr.on("data", (data) => {
@@ -67,19 +73,39 @@ export async function openPage(address, { width = 1280, height = 900, scale = 1,
   const key = (type, code, key = "") =>
     send("Input.dispatchKeyEvent", { type, code, key, ...(key.length === 1 ? { text: key } : {}) });
 
+  const fingers = new Map();
+  // `what` is Start, Move, End or Cancel, the last for all of them.
+  const finger = (what, id, x, y) => {
+    if (what === "End") fingers.delete(id);
+    else if (what === "Cancel") fingers.clear();
+    else fingers.set(id, { id, x, y });
+    // Chromium only lets all of them go at once.
+    if (what === "End" && fingers.size) return undefined;
+    return send("Input.dispatchTouchEvent", { type: `touch${what}`, touchPoints: [...fingers.values()] });
+  };
+
   await send("Runtime.enable");
   await send("Log.enable");
   await send("Page.enable");
   if (onLoad) await send("Page.addScriptToEvaluateOnNewDocument", { source: onLoad });
+  const resize = (width, height, deviceScaleFactor) =>
+    send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor, mobile: phone });
+  await resize(width, height, scale);
+  if (phone) {
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  }
   await send("Page.navigate", { url: address });
-  for (let n = 0; n < 200 && !(await evaluate("Boolean(window.asd4op)").catch(() => false)); n += 1) {
+  for (let n = 0; waits && n < 200 && !(await evaluate("Boolean(window.asd4op)").catch(() => false)); n += 1) {
     await new Promise((later) => setTimeout(later, 50));
   }
   return {
     log,
     evaluate,
-    resize: (width, height, deviceScaleFactor) =>
-      send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor, mobile: false }),
+    resize,
+    send,
+    finger,
+    // As a phone's keyboard does it, without keys.
+    write: (text) => send("Input.insertText", { text }),
     mouse,
     key,
     press: (x, y) => mouse("mousePressed", x, y, left),

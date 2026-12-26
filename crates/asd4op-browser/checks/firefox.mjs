@@ -18,12 +18,15 @@ const NAMED = {
   Enter: "\uE007", Escape: "\uE00C", Tab: "\uE004", Backspace: "\uE003", ArrowUp: "\uE013", ArrowDown: "\uE015",
 };
 
-export async function openPage(address, { width = 1280, height = 900, scale = 1, onLoad = "" } = {}) {
+export async function openPage(address, { width = 1280, height = 900, scale = 1, onLoad = "", phone = false, waits = true } = {}) {
   const profile = mkdtempSync(join(tmpdir(), "asd4op-firefox-"));
   // No display, and a sound device that throws everything away. It takes sound as fast as it comes, so
   // time goes faster for the engine than for the page.
   const settings = { "media.volume_scale": "0.0", "media.cubeb.backend": "alsa" };
-  const lines = Object.entries(settings).map(([name, value]) => `user_pref("${name}", "${value}");\n`);
+  // A touch screen, and no mouse.
+  const touch = { "dom.w3c_touch_events.enabled": 1, "ui.primaryPointerCapabilities": 1, "ui.allPointerCapabilities": 1 };
+  const lines = Object.entries({ ...settings, ...(phone ? touch : {}) })
+    .map(([name, value]) => `user_pref("${name}", ${JSON.stringify(value)});\n`);
   writeFileSync(join(profile, "user.js"), lines.join(""));
   const devices = join(profile, "devices.conf");
   writeFileSync(devices, "pcm.!default { type null }\n");
@@ -36,7 +39,7 @@ export async function openPage(address, { width = 1280, height = 900, scale = 1,
   delete env.DISPLAY;
   delete env.WAYLAND_DISPLAY;
   const flags = ["--headless", "--no-remote", "--profile", profile, "--remote-debugging-port", "0"];
-  const browser = spawn("/usr/bin/firefox", flags, { env, stdio: ["ignore", "ignore", "pipe"] });
+  const browser = spawn(process.env.FIREFOX ?? "firefox", flags, { env, stdio: ["ignore", "ignore", "pipe"] });
   const debug = await new Promise((found, failed) => {
     let said = "";
     browser.stderr.on("data", (data) => {
@@ -87,7 +90,7 @@ export async function openPage(address, { width = 1280, height = 900, scale = 1,
   await resize(width, height, scale);
   if (onLoad) await send("script.addPreloadScript", { functionDeclaration: `() => {${onLoad}}` });
   await send("browsingContext.navigate", { context, url: address, wait: "complete" });
-  for (let n = 0; n < 200 && !(await evaluate("Boolean(window.asd4op)")); n += 1) {
+  for (let n = 0; waits && n < 200 && !(await evaluate("Boolean(window.asd4op)")); n += 1) {
     await new Promise((later) => setTimeout(later, 50));
   }
   const move = (x, y) =>
@@ -103,6 +106,17 @@ export async function openPage(address, { width = 1280, height = 900, scale = 1,
     },
     press: () => act("mouse", "pointer", [{ type: "pointerDown", button: 0 }]),
     release: () => act("mouse", "pointer", [{ type: "pointerUp", button: 0 }]),
+    async finger(what, id, x, y) {
+      const at = { x: Math.round(x), y: Math.round(y) };
+      const actions = {
+        Start: [{ type: "pointerMove", ...at }, { type: "pointerDown", button: 0 }],
+        Move: [{ type: "pointerMove", ...at }],
+        End: [{ type: "pointerUp", button: 0 }],
+      }[what];
+      const parameters = { pointerType: "touch" };
+      const source = { id: `finger${id}`, type: "pointer", parameters, actions };
+      return send("input.performActions", { context, actions: [source] });
+    },
     key: (type, _code, key) => act("keyboard", "key", [{ type, value: NAMED[key] ?? key }]),
     async screenshot() {
       const { data } = await send("browsingContext.captureScreenshot", { context });

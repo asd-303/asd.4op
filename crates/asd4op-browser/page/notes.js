@@ -55,8 +55,8 @@ export class TypedNotes {
 }
 
 // Listens to every MIDI keyboard there is and any that is plugged in later. `played` is called after
-// each message, and `show` with the names of the keyboards whenever they change.
-export async function connectMidi(synth, played, show) {
+// each message, and `show` with the names of the keyboards whenever they change. Ends with `signal`.
+export async function connectMidi(synth, played, show, signal) {
   const access = await navigator.requestMIDIAccess();
   const listen = () => {
     for (const input of access.inputs.values()) {
@@ -70,6 +70,10 @@ export async function connectMidi(synth, played, show) {
     const connected = [...access.inputs.values()].filter((input) => input.state === "connected");
     show(connected.map((input) => input.name));
   };
+  signal.addEventListener("abort", () => {
+    access.onstatechange = null;
+    for (const input of access.inputs.values()) input.onmidimessage = null;
+  });
   access.onstatechange = ({ port }) => {
     if (port.type !== "input") return;
     if (port.state === "disconnected") {

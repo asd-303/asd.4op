@@ -1,0 +1,49 @@
+:host { display: block; }
+#root {
+  position: relative;
+  background: #191816;
+  color: #a5a29b;
+  font: 14px/20px system-ui, sans-serif;
+  text-align: center;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#sound { margin: 0; padding: 8px 16px; }
+#sound.off { background: #bfff00; color: #191816; font-weight: 600; cursor: pointer; }
+#sound.failed { color: #ff8a70; }
+/* A double tap is one on the synth and no zoom. Whether a finger moves the page, the script decides. */
+#screen { display: block; margin: 0 auto; touch-action: manipulation; }
+#screen, #sound { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* Has the phone's keyboard come up, at the place of the text that is typed, and is not seen. */
+#typed {
+  position: absolute;
+  width: 96px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  /* A smaller one makes some phones zoom. */
+  font-size: 16px;
+}
+#more { display: flex; flex-wrap: wrap; gap: 4px 28px; justify-content: center; padding: 8px 16px; }
+kbd, b { color: #e8e5de; font: inherit; }
+button, #tempo {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #e8e5de;
+  font: inherit;
+}
+button { text-decoration: underline; cursor: pointer; }
+#tempo { width: 4em; padding: 0 4px; background: #2c2b28; }
+/* The height of the window with all of a phone's bars, which does not change while the page scrolls. */
+#window { position: fixed; top: 0; width: 0; visibility: hidden; height: 100vh; height: 100svh; }
+/* Without a keyboard and a mouse there is nothing to say about them, and no room to say it. */
+@media (hover: none) {
+  .keys { display: none; }
+  #more { gap: 4px 20px; }
+  #sound { position: absolute; z-index: 1; left: 0; right: 0; }
+  #sound.on { display: none; }
+}

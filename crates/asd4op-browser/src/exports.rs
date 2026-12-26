@@ -8,7 +8,7 @@
 use crate::messages::LENGTH;
 use crate::page::Page;
 use crate::player::Player;
-use asd4op_ui::{Button, DOWNLOADS, Key, Modifiers};
+use asd4op_ui::{Button, DOWNLOADS, Key, Modifiers, UPRIGHT_HEIGHT, UPRIGHT_WIDTH};
 use std::cell::RefCell;
 
 /// Room for the text of one key.
@@ -32,6 +32,11 @@ fn player<T>(act: impl FnOnce(&mut Player) -> T) -> T {
     PLAYER.with_borrow_mut(|player| act(player.as_mut().expect("no player yet")))
 }
 
+/// The text of so many bytes that the page has left.
+fn text(len: usize) -> String {
+    TEXT.with_borrow(|text| String::from_utf8_lossy(&text[..len.min(LONGEST_TEXT)]).into_owned())
+}
+
 /// Shift is 1, Alt 2, and Control, or Command on a Mac, 4.
 fn modifiers(held: u32) -> Modifiers {
     Modifiers {
@@ -50,9 +55,52 @@ pub extern "C" fn page_new() {
     PAGE.set(Some(Page::new()));
 }
 
+/// The canvas has so many pixels, and `density` of them side by side are one of the page. `upright` is
+/// the screen in pieces for a phone, which needs the shape that [`page_upright_shape`] gives.
 #[unsafe(no_mangle)]
-pub extern "C" fn page_resize(width: u16, height: u16) {
-    page(|page| page.resize(width, height));
+pub extern "C" fn page_resize(width: u16, height: u16, upright: bool, density: f64) {
+    page(|page| page.resize(width, height, upright, density));
+}
+
+/// The height of the upright screen for a width of 1.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_upright_shape() -> f64 {
+    UPRIGHT_HEIGHT / UPRIGHT_WIDTH
+}
+
+/// Goes to the preset whose name, in so many bytes, is where the text of a key goes. Returns whether
+/// there is one.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_open_preset(name_len: usize) -> bool {
+    let name = text(name_len);
+    page(|page| page.open_preset(&name))
+}
+
+/// A finger touches the canvas. Returns whether it plays or holds something, so that the page has to
+/// stay where it is.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_finger_down(id: i32, x: f64, y: f64, now: f64) -> bool {
+    page(|page| {
+        page.put_finger(id, (x, y), now);
+        page.fingers.hold()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn page_finger_moved(id: i32, x: f64, y: f64) {
+    page(|page| page.move_finger(id, (x, y)));
+}
+
+/// Whether any finger plays or holds something.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_fingers_hold() -> bool {
+    page(|page| page.fingers.hold())
+}
+
+/// `presses` is whether it went up where it was, and was not taken by the browser to move the page.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_finger_up(id: i32, presses: bool, now: f64) {
+    page(|page| page.lift_finger(id, presses, now));
 }
 
 /// How many areas of the picture have changed.
@@ -111,8 +159,8 @@ pub extern "C" fn page_button_released(is_left: bool) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn page_scrolled(steps: f64, held: u32, now: f64) {
-    page(|page| page.scroll(steps, modifiers(held), now));
+pub extern "C" fn page_scrolled(steps: f64, held: u32, now: f64) -> bool {
+    page(|page| page.scroll(steps, modifiers(held), now))
 }
 
 /// Where the text of a key goes, in UTF-8.
@@ -131,10 +179,7 @@ pub extern "C" fn page_text_room() -> usize {
 #[unsafe(no_mangle)]
 pub extern "C" fn page_key_pressed(which: u32, text_len: usize, held: u32) -> bool {
     let key = match which {
-        0 => TEXT.with_borrow(|text| {
-            let bytes = &text[..text_len.min(LONGEST_TEXT)];
-            Key::Text(String::from_utf8_lossy(bytes).into_owned())
-        }),
+        0 => Key::Text(text(text_len)),
         1 => Key::Enter,
         2 => Key::Escape,
         3 => Key::Tab,
@@ -275,6 +320,18 @@ pub extern "C" fn player_render(frames: usize) {
     player(|player| player.render(frames));
 }
 
+/// How long the last block took, in milliseconds.
+#[unsafe(no_mangle)]
+pub extern "C" fn player_took(ms: f64) {
+    player(|player| player.took(ms));
+}
+
+/// How many voices sounded in it.
+#[unsafe(no_mangle)]
+pub extern "C" fn player_voices() -> usize {
+    player(|player| player.voices())
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn player_left() -> *const f32 {
     player(|player| player.left.as_ptr())
@@ -283,4 +340,10 @@ pub extern "C" fn player_left() -> *const f32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn player_right() -> *const f32 {
     player(|player| player.right.as_ptr())
+}
+
+/// The tempo for what follows a song, in beats per minute.
+#[unsafe(no_mangle)]
+pub extern "C" fn player_set_tempo(tempo: f64) {
+    player(|player| player.set_tempo(tempo));
 }

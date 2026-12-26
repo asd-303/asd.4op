@@ -1,12 +1,15 @@
 // Uses the page as a visitor does and says what does not work, in chromium, or in firefox with
 // BROWSER_TO_CHECK=firefox.
 //
-//   node checks/use_page.mjs ADDRESS [SCREENSHOT.png]
+//   node checks/use_page.mjs FOLDER_OF_THE_PAGE [SCREENSHOT.png]
 
 import { readFileSync, writeFileSync } from "node:fs";
+import { serve } from "../serve.mjs";
 
 const { openPage } = await import(`./${process.env.BROWSER_TO_CHECK ?? "chromium"}.mjs`);
-const [address, screenshot] = process.argv.slice(2);
+const [folder, screenshot] = process.argv.slice(2);
+// In a folder of its own, as on another site.
+const address = `${await serve(folder)}some/folder/`;
 const wait = (ms) => new Promise((later) => setTimeout(later, ms));
 let failures = 0;
 function check(what, isRight, more = "") {
@@ -22,15 +25,15 @@ const onLoad = `
 `;
 const page = await openPage(address, { width: 960, height: 760, onLoad });
 await page.evaluate(`
-  window.meter = new AnalyserNode(asd4op.audio, { fftSize: 2048 });
-  asd4op.engine.connect(meter);
+  window.meter = new AnalyserNode(asd4op.inside.audio, { fftSize: 2048 });
+  asd4op.inside.engine.connect(meter);
   window.loudest = () => {
     const wave = new Float32Array(2048);
     meter.getFloatTimeDomainData(wave);
     return Math.max(...wave.map(Math.abs));
   };
   window.values = () => {
-    const { synth } = asd4op;
+    const { wasm: synth } = asd4op.inside;
     return [...new Float32Array(synth.memory.buffer, synth.page_values(), synth.page_values_len())];
   };
   1;
@@ -43,7 +46,7 @@ const changed = (before, after) => before.flatMap((v, n) => (v === after[n] ? []
 // A place on the screen, in its logical pixels, on the page.
 async function place(x, y) {
   const [left, top, width] = await page.evaluate(
-    "(() => { const r = asd4op.canvas.getBoundingClientRect(); return [r.left, r.top, r.width]; })()",
+    "(() => { const r = asd4op.inside.screen.getBoundingClientRect(); return [r.left, r.top, r.width]; })()",
   );
   return [left + (x * width) / 960, top + (y * width) / 960];
 }
@@ -80,8 +83,8 @@ const MIDDLE_C = [610, 610];
 
 // ---- Sound only after a click, and nothing played before it
 
-check("silent before a click", (await page.evaluate("asd4op.audio.state")) === "suspended");
-check("and says so", (await page.evaluate("document.getElementById('sound').className")) === "off");
+check("silent before a click", (await page.evaluate("asd4op.inside.audio.state")) === "suspended");
+check("and says so", (await page.evaluate("asd4op.inside.sound.className")) === "off");
 
 // ---- The picture
 
@@ -94,7 +97,7 @@ async function comparePicture(name) {
     const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }), options);
     const other = new OffscreenCanvas(image.width, image.height).getContext("2d");
     other.drawImage(image, 0, 0);
-    const { canvas } = asd4op;
+    const { screen: canvas } = asd4op.inside;
     if (canvas.width !== image.width || canvas.height !== image.height) {
       return "the canvas is " + canvas.width + " by " + canvas.height;
     }
@@ -122,7 +125,7 @@ await resize(1280, 860, 1);
 await wait(300);
 await click(...KEYBOARD_BUTTON);
 await wait(300);
-const shape = await page.evaluate("asd4op.canvas.width / asd4op.canvas.height");
+const shape = await page.evaluate("asd4op.inside.screen.width / asd4op.inside.screen.height");
 check("the keyboard is shown again", shape === 1.5);
 
 // ---- Pointer, wheel and typing
@@ -149,7 +152,7 @@ after = await values();
 check("the wheel turns it", changed(before, after).join() === attack.join(), after[attack[0]]);
 await wait(500);
 await click(...ATTACK_TEXT, 2);
-const isTyping = await page.evaluate("Boolean(asd4op.synth.page_is_typing())");
+const isTyping = await page.evaluate("Boolean(asd4op.inside.wasm.page_is_typing())");
 check("a double click on the number opens its field", isTyping);
 before = await values();
 await type("250");
@@ -177,7 +180,7 @@ await page.release(...at);
 await wait(1500);
 check("and stops", (await loudest()) < 1e-4, await loudest());
 
-await page.evaluate("document.getElementById('midi').click()");
+await page.evaluate("asd4op.inside.midi.click()");
 await wait(100);
 const midi = (...message) =>
   page.evaluate(`midiInput.onmidimessage({ data: new Uint8Array([${message}]) })`);
@@ -215,8 +218,27 @@ if (screenshot) {
 await page.key("keyUp", "KeyQ", "q");
 await page.key("keyUp", "KeyR", "r");
 
+// ---- A tab that nobody sees
+
+const hide = (hidden) => page.evaluate(`
+  Object.defineProperty(document, "hidden", { value: ${hidden}, configurable: true });
+  document.dispatchEvent(new Event("visibilitychange"));
+`);
+await page.key("keyDown", "KeyQ", "q");
+await wait(100);
+await hide(true);
+await wait(300);
+check("a hidden tab is silent", (await page.evaluate("asd4op.inside.audio.state")) === "suspended");
+await hide(false);
+await wait(300);
+check("and has its sound back later", (await page.evaluate("asd4op.inside.audio.state")) === "running");
+check("without the key held before", (await loudest()) < 1e-4, await loudest());
+await page.key("keyUp", "KeyQ", "q");
+
 // But for the one about how the pictures were compared here.
-const log = page.log.filter((line) => !line.includes("willReadFrequently"));
+// Nor about the sign of the page, which it has none of, nor that sound waits for a click.
+const known = ["willReadFrequently", "404 (Not Found)", "AudioContext was not allowed to start"];
+const log = page.log.filter((line) => !known.some((part) => line.includes(part)));
 check("no messages in the console", log.length === 0, log.join(" / "));
 await page.close();
 process.exit(failures ? 1 : 0);

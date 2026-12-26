@@ -33,7 +33,7 @@ static ALLOCATOR: Counting = Counting;
 #[test]
 fn the_player_takes_no_memory_after_its_start() {
     let (mut page, mut player) = (Page::new(), Player::new(48_000.0));
-    page.resize(960, 640);
+    page.resize(960, 640, false, 1.0);
     let mut waves = 0;
     for number in 0..FACTORY_SOUNDS.len() {
         // The arrow to the next preset.

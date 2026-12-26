@@ -2,23 +2,24 @@
 //! sound and what is played is collected here for the [`Player`](crate::player::Player) in the audio
 //! worklet.
 
+use crate::fingers::Fingers;
 use crate::messages::Outbox;
 use asd4op_engine::{Levels, NUM_OPS, Phases};
 use asd4op_instrument::factory_sounds::FACTORY_SOUNDS;
-use asd4op_instrument::live_screen::LiveScreen;
+use asd4op_instrument::live_screen::{LiveScreen, Zoom};
 use asd4op_instrument::params::Params;
 use asd4op_instrument::preset_folder::PresetFolder;
 use asd4op_instrument::preset_library::PresetLibrary;
 use asd4op_instrument::screen_keyboard::Players;
 use asd4op_instrument::settings::SettingsFile;
 use asd4op_instrument::system_opener::SystemOpener;
-use asd4op_ui::{Button, Input, Instant, Key, Modifiers, PixelArea, Point};
+use asd4op_ui::{Button, Input, Instant, Key, Modifiers, PixelArea};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub struct Page {
     params: Arc<Params>,
-    live: LiveScreen,
+    pub(crate) live: LiveScreen,
     players: Players,
     /// What was played since the worklet was last told.
     pub played: Outbox,
@@ -26,8 +27,13 @@ pub struct Page {
     /// both have let go.
     typed: u128,
     midi: u128,
+    pub(crate) fingers: Fingers,
+    /// Pixels of the canvas for each one of the page.
+    pub(crate) density: f64,
+    /// The part of the screen that the pointer holds something in.
+    held: Option<Zoom>,
     /// Presses do not say where they are.
-    pointer: Point,
+    pointer: (f64, f64),
     window: (u16, u16),
     /// The picture as a canvas takes it: red, green, blue and alpha, from the lowest byte.
     pub pixels: Vec<u32>,
@@ -54,12 +60,12 @@ fn keys(set: u128) -> impl Iterator<Item = u8> {
 
 /// A time on the page's clock, in milliseconds.
 #[cfg(target_family = "wasm")]
-fn instant(ms: f64) -> Instant {
+pub(crate) fn instant(ms: f64) -> Instant {
     Instant::at(ms)
 }
 
 #[cfg(not(target_family = "wasm"))]
-fn instant(ms: f64) -> Instant {
+pub(crate) fn instant(ms: f64) -> Instant {
     static OPENED: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
     *OPENED + std::time::Duration::from_secs_f64(ms / 1000.0)
 }
@@ -101,7 +107,10 @@ impl Page {
             played: Outbox::default(),
             typed: 0,
             midi: 0,
-            pointer: Point::ORIGIN,
+            fingers: Fingers::default(),
+            density: 1.0,
+            held: None,
+            pointer: (0.0, 0.0),
             window: (0, 0),
             pixels: Vec::new(),
             areas: Vec::new(),
@@ -117,11 +126,14 @@ impl Page {
         }
     }
 
-    /// The canvas has so many pixels.
-    pub fn resize(&mut self, width: u16, height: u16) {
+    /// The canvas has so many pixels, and so many of them are one of the page. `upright` is the screen in
+    /// pieces for a phone, for which the canvas has another shape.
+    pub fn resize(&mut self, width: u16, height: u16, upright: bool, density: f64) {
         self.window = (width, height);
+        self.density = density;
         self.pixels = vec![0; usize::from(width) * usize::from(height)];
         self.live.resize(width, height);
+        self.live.set_upright(upright);
     }
 
     /// Brings the pixels up to date and says in [`Self::areas`] which have changed.
@@ -168,16 +180,22 @@ impl Page {
 
     /// `x` and `y` are in pixels of the canvas.
     pub fn move_pointer(&mut self, x: f64, y: f64, modifiers: Modifiers) {
-        self.pointer = self.live.place(x, y);
-        self.live.handle(Input::Move {
-            at: self.pointer,
-            modifiers,
-        });
+        self.pointer = (x, y);
+        let at = match self.held {
+            Some(zoom) => zoom.place(x, y),
+            None => self.live.place(x, y),
+        };
+        self.live.handle(Input::Move { at, modifiers });
     }
 
     pub fn press_button(&mut self, button: Button, modifiers: Modifiers, now: f64) {
+        let (x, y) = self.pointer;
+        if self.live.press_operators(x, y) {
+            return;
+        }
+        self.held = self.live.zoom_at(x, y);
         self.live.handle(Input::Press {
-            at: self.pointer,
+            at: self.live.place(x, y),
             button,
             modifiers,
             time: instant(now),
@@ -185,6 +203,7 @@ impl Page {
     }
 
     pub fn release_button(&mut self, button: Button) {
+        self.held = None;
         self.live.handle(Input::Release { button });
     }
 
@@ -192,14 +211,26 @@ impl Page {
         self.live.handle(Input::PointerLeft);
     }
 
-    /// The wheel turned by so many notches, up being positive.
-    pub fn scroll(&mut self, steps: f64, modifiers: Modifiers, now: f64) {
+    /// Goes to a preset. Returns whether there is one of that name.
+    pub fn open_preset(&mut self, name: &str) -> bool {
+        self.live.open_preset(name)
+    }
+
+    /// A finger plays a key.
+    pub(crate) fn play_key(&mut self, key: u8, velocity: f32) {
+        (self.players).press(key, velocity, &self.params.keyboard, &mut self.played);
+    }
+
+    /// The wheel turned by so many notches, up being positive. Returns whether there is something to turn.
+    pub fn scroll(&mut self, steps: f64, modifiers: Modifiers, now: f64) -> bool {
+        let (x, y) = self.pointer;
+        let at = self.live.place(x, y);
         self.live.handle(Input::Scroll {
-            at: self.pointer,
+            at,
             steps,
             modifiers,
             time: instant(now),
-        });
+        })
     }
 
     /// Returns whether the screen had a use for the key. If not, it may play a note.
@@ -214,6 +245,7 @@ impl Page {
     /// The page no longer gets the keys that are let go of, so none may go on sounding.
     pub fn lose_focus(&mut self) {
         self.live.handle(Input::FocusLost);
+        self.lift_all_fingers();
         self.release_typed();
         self.play_screen();
     }
@@ -266,8 +298,8 @@ impl Page {
         (self.players).reset_wheels(&self.params.keyboard, &mut self.played);
     }
 
-    fn let_go(&mut self, key: u8) {
-        if (self.typed | self.midi) & bit(key) == 0 {
+    pub(crate) fn let_go(&mut self, key: u8) {
+        if (self.typed | self.midi) & bit(key) == 0 && !self.fingers.play(key) {
             (self.players).release(key, &self.params.keyboard, &mut self.played);
         }
     }
@@ -394,7 +426,7 @@ mod tests {
     #[test]
     fn the_picture_is_in_the_order_of_a_canvas() {
         let mut page = Page::new();
-        page.resize(960, 640);
+        page.resize(960, 640, false, 1.0);
         page.update(0.0);
         assert_eq!(page.areas, [0, 0, 960, 640]);
         // The background, which has less blue than red.
