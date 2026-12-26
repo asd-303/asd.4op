@@ -1,10 +1,10 @@
 //! How far sources move parameters: the reach that the screen shows is the one that sounds.
 
 use asd4op_engine::params::{
-    FILTER_FREQUENCY, FILTER_ON, FILTER_RESONANCE, GAIN, Kind, LFO_AMOUNT, LFO_AMOUNT_2, LFO_ON,
-    LFO_PHASE, LFO_RATE, LFO_SHAPE, LFO_STEP_BASE, LFO_STEP_COUNT, LFO_STEPS_ON, LFO_TARGET,
-    OP_BASE, OP_FEEDBACK, PARAMS, PITCH_AMOUNT, PITCH_SUSTAIN, UNISON_DETUNE, UNISON_VOICES,
-    UNISON_WIDTH, matrix_amount, matrix_target, param, patch,
+    FILTER_FREQUENCY, FILTER_ON, FILTER_RESONANCE, FILTER_SATURATION, GAIN, Kind, LFO_AMOUNT,
+    LFO_AMOUNT_2, LFO_ON, LFO_PHASE, LFO_RATE, LFO_SHAPE, LFO_STEP_BASE, LFO_STEP_COUNT,
+    LFO_STEPS_ON, LFO_TARGET, OP_BASE, OP_FEEDBACK, PARAMS, PITCH_AMOUNT, PITCH_SUSTAIN,
+    UNISON_DETUNE, UNISON_VOICES, UNISON_WIDTH, matrix_amount, matrix_target, param, patch,
 };
 use asd4op_engine::reach::{self, Mover};
 use asd4op_engine::{Engine, LfoShape, MatrixSource, Patch, Rules, Target};
@@ -164,6 +164,7 @@ fn the_targets_with_a_knob_are_these() {
         (Target::RatioB, vec![OP_BASE[1]]),
         (Target::RatioC, vec![OP_BASE[2]]),
         (Target::RatioD, vec![OP_BASE[3]]),
+        (Target::Saturation, vec![FILTER_SATURATION]),
     ];
     assert_eq!(found, expected);
 }
@@ -176,6 +177,15 @@ fn tolerance(target: Target, end: f64) -> f32 {
         // The LFO begins at its own rate, and takes up the moved one after its first step.
         Target::LfoRate => 4e-3,
         _ => 1e-3,
+    }
+}
+
+/// Where a knob does what a source does that leads to `end`. A source leads the saturation to where it
+/// bends nothing, but only its knob at 0 takes it out, and with it the pole at the end of its way.
+fn knob_at(target: Target, end: f64) -> f64 {
+    match target {
+        Target::Saturation => end.max(1e-5),
+        _ => end,
     }
 }
 
@@ -204,7 +214,7 @@ fn a_source_at_full_leads_to_the_end_of_its_reach() {
                 }
 
                 let moved = wheel.plays(1.0);
-                let set = at_rest.with(&ids, end).plays(0.0);
+                let set = at_rest.with(&ids, knob_at(target, end)).plays(0.0);
                 let off = difference(&moved, &set);
                 assert!(off < tolerance(target, end), "{what} leads to {end}: {off}");
                 let way = difference(&moved, &at_rest.plays(0.0));
@@ -234,7 +244,7 @@ fn the_lfo_reaches_to_both_sides() {
             assert!(low < value && value < high, "{target:?} at {value}");
             for (phase, end) in [(0.0, low), (180.0, high)] {
                 let moved = lfo.with(&[LFO_PHASE], phase).plays(0.0);
-                let set = still.with(&ids, end).plays(0.0);
+                let set = still.with(&ids, knob_at(target, end)).plays(0.0);
                 let off = difference(&moved, &set);
                 assert!(
                     off < tolerance(target, end),

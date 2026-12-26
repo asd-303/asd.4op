@@ -109,11 +109,26 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 
 ## Filter
 - ✅ Low-pass, high-pass, band-pass and notch, for each voice; ⬜ a morph through them
-- ✅ 12 and 24 dB slopes; ⬜ analog-style circuits beside the clean one
+- ✅ 12 and 24 dB slopes
 - ✅ Cutoff, resonance, drive; its own envelope, up to 9 octaves both ways, and cutoff by velocity
   and key through the matrix. Drive bends at twice the sample rate, so at 25 % what folds back is at
   least 70 dB down. Notes with drive run ahead by the 5 samples that this takes, so they are heard when
   they are played; at 0 it does nothing and costs nothing
+- 🟡 A ladder in place of these, off in a new sound: ✅ in the engine and for hosts, ⬜ on the screen. Four
+  stages of one pole in a loop with one soft limit after the first, heard after 1, 2, 3 or 4 of them, so 6,
+  12, 18 or 24 dB. The limit bends at normal level already. Resonance takes from the bass, and drive, up to
+  24 dB into the ladder, brings it back. From 60 % of resonance on it sounds by itself, within 5 cents of
+  its frequency, up to where the loss of its stages ends it: at about 11 kHz at full resonance. It works at
+  twice the sample rate, and a note runs ahead by the 5 samples that this takes. Envelope, velocity, key,
+  matrix and LFO move it as they move the other filters
+- 🟡 Saturation of each note after the filter, off in a new sound: ✅ in the engine and for hosts, ⬜ on the
+  screen. Soft, warm, hard and fold; warm holds one side of the wave lower than the other, which brings even
+  partials. The notes of a chord make no tones with each other. It works with every filter and without one,
+  and leaves a wave of full height as high as it was
+- ✅ With the ladder or the saturation on, the volume of the note acts after them, as the mean of the
+  envelopes of its carriers by their levels. So a ladder that sounds by itself fades with its note. The
+  volume falls no faster than to half in a millisecond, so a release of 0 does not click. What is below
+  14.65 Hz is taken away at the end
 - ✅ Shaper after the filter, on the whole sound: soft, hard and fold curves, drive up to +24 dB and
   dry/wet; bent at twice the sample rate, so even full drive on high notes keeps what folds back
   below hearing. On, it puts the sound 23 samples later, dry part too; off, it costs nothing
@@ -200,7 +215,7 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   to two targets with amounts from −100 to +100 %. Bend and mod wheel do nothing without a target; in a
   new sound the bend has the pitch, and the mod wheel none
 - 🟡 Targets: operator pitches (fixed frequencies too) and levels, feedback, FM depth, volume,
-  filter cutoff, resonance, pitch envelope amount, LFO rate and amount, unison detune and width;
+  filter cutoff, resonance, pitch envelope amount, LFO rate and amount, unison detune and width, saturation;
   ⬜ crossfades, filter morph and drive, filter envelope amount, shaper drive, pan, Tone, Time
 
 ## Interface and formats

@@ -160,6 +160,9 @@ sound out 1 | main | 2 channels
 158 | Filter Sustain | Filter | 0 to 1 | 0.6 | share | share | smooth
 159 | Filter Release | Filter | 0 to 1 | 0.35 | time | time | smooth
 160 | Filter 24 dB | Filter | 0 to 1 | 0 | switch | switch | stepped
+161 | Filter Ladder | Filter | 0 to 15 | 0 | ladder | ladder | stepped
+162 | Filter Saturation | Filter | 0 to 1 | 0 | share | share | smooth
+163 | Filter Saturation Curve | Filter | 0 to 15 | 1 | saturation curve | saturation curve | stepped
 200 | Velocity Target 1 | Matrix | 0 to 31 | 0 | target | target | stepped
 201 | Velocity Amount 1 | Matrix | -1 to 1 | 0 | share both ways | share both ways | smooth
 202 | Velocity Target 2 | Matrix | 0 to 31 | 0 | target | target | stepped
@@ -414,6 +417,19 @@ cents by rules 1 | 0 = 0, 20 = 20, 100 = 100
 0 | phase | moves the phase
 1 | up | raises the frequency
 
+[ladders]
+0 | off | 0 poles, 4 kHz times 0.062378
+1 | 1 pole | 1 poles, 4 kHz times 0.46863
+2 | 2 poles | 2 poles, 4 kHz times 0.11096
+3 | 3 poles | 3 poles, 4 kHz times 0.026274
+4 | 4 poles | 4 poles, 4 kHz times 0.0062211
+
+[saturation curves]
+0 | soft | bends -3, -0.5, 0.5, 3 to -0.94868, -0.44721, 0.44721, 0.94868
+1 | warm | bends -3, -0.5, 0.5, 3 to -0.94868, -0.44721, 0.49873, 2.7574
+2 | hard | bends -3, -0.5, 0.5, 3 to -1, -0.5, 0.5, 1
+3 | fold | bends -3, -0.5, 0.5, 3 to -0.14112, -0.47943, 0.47943, 0.14112
+
 [algorithms]
 # number | which operator modulates which | which are heard
 1 | B>A C>B D>C | A
@@ -453,6 +469,7 @@ cents by rules 1 | 0 = 0, 20 = 20, 100 = 100
 21 | B ratio
 22 | C ratio
 23 | D ratio
+24 | saturation
 
 [how far targets go]
 # target | from | where sources lead it that add up to -200, -100, -30, 30, 100 and 200 %
@@ -502,6 +519,8 @@ C ratio by rules 0 | 3 | 1, 1, 1, 8, 16, 16
 C ratio by rules 1 | 3 | 1, 1, 1, 8, 19, 35
 D ratio by rules 0 | 3 | 1, 1, 1, 8, 16, 16
 D ratio by rules 1 | 3 | 1, 1, 1, 8, 19, 35
+saturation by rules 0 | 0.4 | 0, 0, 0.1, 0.7, 1, 1
+saturation by rules 1 | 0.4 | 0, 0, 0.1, 0.7, 1, 1
 
 [sources]
 velocity | sets the targets 200, 202, each by the amount after it | 0 to 1

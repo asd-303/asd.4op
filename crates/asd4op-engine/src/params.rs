@@ -9,8 +9,8 @@ use crate::env::EnvParams;
 use crate::filter::{FILTER_HZ_MAX, FILTER_HZ_MIN};
 use crate::wave::{DRAWN_COUNTS, PARTIAL_COUNTS};
 use crate::{
-    FilterType, FmKind, LfoShape, Looping, MatrixSource, OpPatch, Patch, Random, Rules, Series,
-    Shape, ShaperCurve, Target, VoiceMode,
+    FilterType, FmKind, LfoShape, Looping, MatrixSource, OpPatch, Patch, Random, Rules,
+    SaturationCurve, Series, Shape, ShaperCurve, Target, VoiceMode,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,6 +98,12 @@ pub enum Kind {
     /// The number of a [`FmKind`](crate::FmKind), stepped, 0..=[`LAST_FM_KIND`]. Not all of them have a
     /// kind, see [`choices`].
     Fm,
+    /// Off (0) or the poles of the ladder, stepped, 0..=[`LAST_LADDER`]. Not all of them have a meaning, see
+    /// [`choices`].
+    Ladder,
+    /// The number of a [`SaturationCurve`](crate::SaturationCurve), stepped,
+    /// 0..=[`LAST_SATURATION_CURVE`]. Not all of them have a curve, see [`choices`].
+    SaturationCurve,
 }
 
 impl Kind {
@@ -126,6 +132,8 @@ impl Kind {
                 | Kind::Series
                 | Kind::Sync
                 | Kind::Fm
+                | Kind::Ladder
+                | Kind::SaturationCurve
         )
     }
 }
@@ -357,9 +365,11 @@ pub use envelope::{
     time_factor,
 };
 pub use filter::{
-    FILTER_ATTACK, FILTER_DECAY, FILTER_DRIVE, FILTER_ENVELOPE, FILTER_FREQUENCY, FILTER_ON,
-    FILTER_RELEASE, FILTER_RESONANCE, FILTER_STEEP, FILTER_SUSTAIN, FILTER_TYPE,
+    FILTER_ATTACK, FILTER_DECAY, FILTER_DRIVE, FILTER_ENVELOPE, FILTER_FREQUENCY, FILTER_LADDER,
+    FILTER_ON, FILTER_RELEASE, FILTER_RESONANCE, FILTER_SATURATION, FILTER_SATURATION_CURVE,
+    FILTER_STEEP, FILTER_SUSTAIN, FILTER_TYPE, LAST_LADDER, LAST_SATURATION_CURVE,
 };
+use filter::{ladder_name, poles, saturation_curve};
 pub use global::{
     KEY_PAN, PAN, RANDOM_PAN, SHAPER_CURVE, SHAPER_DRIVE, SHAPER_MIX, SHAPER_ON, SOFT_TOP, SPREAD,
     TONE, TRANSPOSE, UNISON_DETUNE, UNISON_VOICES, UNISON_WIDTH, VOICES, VOLUME_BY_VELOCITY,
@@ -598,6 +608,14 @@ fn format_by(rules: Rules, kind: Kind, v: f64) -> String {
             Some(kind) => kind.name().to_string(),
             None => format!("{} ({:.0})", FmKind::default().name(), v.round()),
         },
+        Kind::Ladder => match poles(v) {
+            Some(poles) => ladder_name(poles).to_string(),
+            None => format!("{} ({:.0})", ladder_name(0), v.round()),
+        },
+        Kind::SaturationCurve => match saturation_curve(v) {
+            Some(curve) => curve.name().to_string(),
+            None => format!("{} ({:.0})", SaturationCurve::default().name(), v.round()),
+        },
     }
 }
 
@@ -744,6 +762,14 @@ fn parse_by(rules: Rules, kind: Kind, text: &str) -> Option<f64> {
         Kind::Fm => (0..=LAST_FM_KIND as u8)
             .map(f64::from)
             .find(|number| format_value(Kind::Fm, *number) == text),
+        // The number of poles alone is enough.
+        Kind::Ladder => (0..=LAST_LADDER as u8).map(f64::from).find(|number| {
+            let name = format_value(kind, *number);
+            name == text || poles(*number).is_some() && number.to_string() == text
+        }),
+        Kind::SaturationCurve => (0..=LAST_SATURATION_CURVE as u8)
+            .map(f64::from)
+            .find(|number| format_value(kind, *number) == text),
     }
 }
 

@@ -1,7 +1,9 @@
 //! Sounds, what they play, and whether they use all that a sound can be saved with.
 
 use super::table::{Meaning, kinds, meaning};
-use asd4op_clap::params::{Kind, OP_FM, OP_SYNC, PARAMS, Params, choices, position};
+use asd4op_clap::params::{
+    FILTER_LADDER, FILTER_SATURATION_CURVE, Kind, OP_FM, OP_SYNC, PARAMS, Params, choices, position,
+};
 use asd4op_engine::wave::{MAX_PARTIALS, sine_levels};
 use asd4op_engine::{
     DrawnWaves, Engine, Levels, NUM_ALGORITHMS, NUM_OPS, Phases, Rules, Target, Transport,
@@ -263,7 +265,7 @@ pub fn needs() -> Vec<Need> {
             }
             Kind::Algorithm => (1..=NUM_ALGORITHMS).map(|number| number as f64).collect(),
             // Which numbers mean something is another for each of them.
-            Kind::Sync | Kind::Fm => Vec::new(),
+            Kind::Sync | Kind::Fm | Kind::Ladder | Kind::SaturationCurve => Vec::new(),
             // The table has how long each of them is.
             Kind::NoteLength => Vec::new(),
             Kind::Multiplier | Kind::Partials => numbers_of(first.min, first.max),
@@ -276,8 +278,13 @@ pub fn needs() -> Vec<Need> {
                 .map(|number| Need::Value(ids.clone(), number)),
         );
     }
-    for id in OP_SYNC.into_iter().chain(OP_FM) {
-        let others = choices(id).unwrap().iter().filter(|number| **number != 0.0);
+    let of_filter = [FILTER_LADDER, FILTER_SATURATION_CURVE];
+    for id in OP_SYNC.into_iter().chain(OP_FM).chain(of_filter) {
+        // 0 is off, but for a curve.
+        let others = choices(id)
+            .unwrap()
+            .iter()
+            .filter(|number| **number != 0.0 || id == FILTER_SATURATION_CURVE);
         needs.extend(others.map(|number| Need::Value(vec![id], *number)));
     }
     needs.extend((0..NUM_OPS).map(Need::DrawnWave));

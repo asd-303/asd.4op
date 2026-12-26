@@ -1,6 +1,6 @@
 //! The gain, the operators and the algorithm.
 
-use super::{Kind, ParamDef};
+use super::{FILTER_LADDER, FILTER_SATURATION_CURVE, Kind, ParamDef};
 use crate::{FmKind, NUM_OPS};
 
 // Ids.
@@ -176,11 +176,17 @@ pub(super) fn fm_kind(value: f64) -> Option<FmKind> {
 pub(super) const SYNCS: [&str; NUM_OPS + 1] = ["off", "A", "B", "C", "D"];
 
 /// The values that a parameter can be set to if its range has others too, which do nothing: for an
-/// operator's Sync off and the operators after it, for its FM the kinds there are, if it modulates any.
+/// operator's Sync off and the operators after it, for its FM the kinds there are, if it modulates any,
+/// and for the ladder and the curve of the saturation those there are.
 pub fn choices(id: usize) -> Option<&'static [f64]> {
     const SYNC: [&[f64]; NUM_OPS] = [&[0.0, 2.0, 3.0, 4.0], &[0.0, 3.0, 4.0], &[0.0, 4.0], &[0.0]];
     const FM: [&[f64]; NUM_OPS] = [&[0.0], &[0.0, 1.0], &[0.0, 1.0], &[0.0, 1.0]];
-    let mut all = OP_SYNC.iter().zip(SYNC).chain(OP_FM.iter().zip(FM));
+    const FILTER: [(&usize, &[f64]); 2] = [
+        (&FILTER_LADDER, &[0.0, 1.0, 2.0, 3.0, 4.0]),
+        (&FILTER_SATURATION_CURVE, &[0.0, 1.0, 2.0, 3.0]),
+    ];
+    let operators = OP_SYNC.iter().zip(SYNC).chain(OP_FM.iter().zip(FM));
+    let mut all = operators.chain(FILTER);
     let (_, choices) = all.find(|(own, _)| **own == id)?;
     Some(choices)
 }

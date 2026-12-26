@@ -208,7 +208,8 @@ impl<'a> Heard<'a> {
                     Obstacle::Unheard,
                 )
             }
-            Target::Volume => silent,
+            // The filter need not be on for it.
+            Target::Volume | Target::Saturation => silent,
             Target::FilterFrequency | Target::Resonance => {
                 when(!patch.filter.on, Obstacle::Off).or(silent)
             }
@@ -342,6 +343,7 @@ impl<'a> Heard<'a> {
             Target::Volume => vec![patch.gain],
             Target::FilterFrequency => [0.0, 1.0].map(|level| patch.filter.hz_at(level)).to_vec(),
             Target::Resonance => vec![patch.filter.resonance],
+            Target::Saturation => vec![patch.filter.saturation],
             Target::LfoRate => match patch.lfo.rate {
                 LfoRate::Free { hz } => vec![hz],
                 LfoRate::Synced { .. } => Vec::new(),

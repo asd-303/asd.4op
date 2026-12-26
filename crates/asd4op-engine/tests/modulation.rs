@@ -35,20 +35,21 @@ fn numbers_and_names_of_targets_never_change() {
         "B ratio",
         "C ratio",
         "D ratio",
+        "saturation",
     ];
     assert_eq!(names.len(), Target::COUNT);
     for (number, name) in (0..).zip(names) {
         let target = Target::from_number(number);
         assert_eq!((target.number(), target.name()), (number, name));
     }
-    assert_eq!(Target::from_number(24), Target::None);
+    assert_eq!(Target::from_number(25), Target::None);
     assert_eq!(Target::from_number(255), Target::None);
 }
 
 #[test]
 fn only_targets_that_exist_in_the_sound_work() {
     let working: Vec<u8> = Target::working().map(Target::number).collect();
-    let expected: Vec<u8> = (0..=23).collect();
+    let expected: Vec<u8> = (0..=24).collect();
     assert_eq!(working, expected);
 }
 

@@ -5,7 +5,7 @@ use asd4op_engine::env::{EnvParams, EnvShape};
 use asd4op_engine::params::*;
 use asd4op_engine::{
     FilterPatch, FilterType, Global, Lfo, LfoRate, LfoShape, Looping, PitchEnvelope, Playing,
-    Random, Route, Shaper, ShaperCurve, Steps, Target, Unison, VoiceMode,
+    Random, Route, SaturationCurve, Shaper, ShaperCurve, Steps, Target, Unison, VoiceMode,
 };
 
 fn milliseconds(text: &str) -> Option<f64> {
@@ -546,6 +546,9 @@ fn a_patch_reads_the_filter() {
         FILTER_FREQUENCY => 0.0,
         FILTER_RESONANCE => 0.1,
         FILTER_DRIVE => 0.2,
+        FILTER_LADDER => 3.0,
+        FILTER_SATURATION => 0.4,
+        FILTER_SATURATION_CURVE => 2.0,
         FILTER_ENVELOPE => -0.5,
         FILTER_ATTACK => ms_to_time(10.0),
         FILTER_DECAY => ms_to_time(20.0),
@@ -572,6 +575,9 @@ fn a_patch_reads_the_filter() {
         },
         // What projects from before hold.
         env_shape: EnvShape::default(),
+        ladder: 3,
+        saturation: 0.4,
+        saturation_curve: SaturationCurve::Hard,
     };
     assert_eq!(filter, expected);
 }

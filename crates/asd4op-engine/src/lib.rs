@@ -7,6 +7,8 @@
 
 pub mod algorithm;
 mod band_edge;
+mod bending;
+mod detour;
 mod drawn;
 mod drive;
 pub mod env;
@@ -15,9 +17,12 @@ mod fm;
 mod global;
 mod half_band;
 pub mod heard;
+mod ladder;
+mod laws;
 mod lfo;
 mod matrix;
 mod modulation;
+mod note_volume;
 pub mod operator;
 pub mod params;
 mod phase_rate;
@@ -26,6 +31,7 @@ mod playing;
 mod random;
 pub mod reach;
 mod rules;
+mod saturation;
 mod shaper;
 mod sine;
 mod soft_top;
@@ -56,6 +62,7 @@ use playing::HeldKeys;
 pub use playing::{Playing, VoiceMode};
 pub use random::Random;
 pub use rules::Rules;
+pub use saturation::SaturationCurve;
 use shaper::Shaping;
 pub use shaper::{SHAPER_DELAY, Shaper, ShaperCurve};
 use soft_top::Curve;
@@ -239,7 +246,7 @@ impl Engine {
             voices: vec![Voice::default(); SLOTS].into_boxed_slice(),
             next_age: 0,
             serial: 0,
-            filter: filter::Shared::new(&patch.filter, patch.rules),
+            filter: filter::Shared::new(&patch),
             unison: unison::Settings::new(&patch.global.unison),
             patch,
             routing,
@@ -283,7 +290,7 @@ impl Engine {
         if *patch != self.patch {
             self.patch = *patch;
             self.serial += 1;
-            self.filter = filter::Shared::new(&patch.filter, patch.rules);
+            self.filter = filter::Shared::new(patch);
             self.target = Routing::of(patch);
             self.controllers.set_matrix(&patch.matrix, self.sample_rate);
             self.by_share.send(share_of(patch.rules), self.sample_rate);
@@ -358,7 +365,7 @@ impl Engine {
         // Re-pressing a sounding key keeps the running phase: a reset would click. So does the
         // one voice of a solo mode, which goes on from note to note. A voice that fades out
         // has been given up, and starts again.
-        let sounding = !v.is_idle(audible) && !v.is_fading();
+        let sounding = !v.is_over(audible) && !v.is_fading();
         let same_voice = sounding && (playing.mode != VoiceMode::Poly || v.key == key);
         let legato = playing.mode == VoiceMode::Legato && overlapping && v.is_gated(audible);
         // A voice that goes on glides from where it is, a new one from the note played last.
@@ -446,7 +453,7 @@ impl Engine {
             .voices
             .iter()
             .enumerate()
-            .filter(|(_, v)| !v.is_idle(audible) && !v.is_fading());
+            .filter(|(_, v)| !v.is_over(audible) && !v.is_fading());
         let idx = sounding
             .max_by_key(|(_, v)| v.age)
             .map(|(i, _)| i)
@@ -463,7 +470,7 @@ impl Engine {
         let notes = |voices: &[Voice]| {
             let sounding = voices
                 .iter()
-                .filter(|v| !v.is_idle(audible) && !v.is_fading());
+                .filter(|v| !v.is_over(audible) && !v.is_fading());
             sounding.count()
         };
         while notes(&self.voices) >= limit {
@@ -481,7 +488,7 @@ impl Engine {
             self.voices
                 .iter()
                 .enumerate()
-                .filter(|(_, v)| !v.is_idle(audible) && !v.is_fading())
+                .filter(|(_, v)| !v.is_over(audible) && !v.is_fading())
                 .filter(|(_, v)| !only_releasing || !v.is_gated(audible))
                 .min_by_key(|(_, v)| v.age)
                 .map(|(i, _)| i)

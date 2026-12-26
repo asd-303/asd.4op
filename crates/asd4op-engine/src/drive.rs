@@ -4,6 +4,7 @@
 //! back as tones that belong to no note. So it happens at twice the sample rate, with each sample
 //! the average of the curve between the input before and the input now, as in the shaper.
 
+use crate::detour::Detour;
 use crate::half_band::{DELAY_DOWN, DELAY_UP, Rest, Rows};
 use crate::unison::MAX_UNISON;
 
@@ -67,25 +68,13 @@ impl Bending {
     }
 }
 
-/// The drive of one voice.
+/// The drive of one voice. It makes the sound a little late, so it is a [`Detour`].
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Drive {
     copies: [Bending; MAX_UNISON],
     /// How many copies the last sample had.
     used: usize,
-    /// How much of the sound comes through the drive, 0..=1, and the step per sample. The drive
-    /// makes the sound a little late. So it blends in while it is turned up from nothing and out
-    /// again after it is turned down, and a sound without drive is not changed.
-    share: f32,
-    step: f32,
-    /// The share at the end of the next few samples.
-    end: f32,
-    /// Whether the note runs ahead of when it is heard by [`Self::DELAY`], because it started with
-    /// drive. Then the sound has to wait for as long where it does not come through the drive.
-    runs_ahead: bool,
-    /// What waits, and the place of the oldest of it.
-    waiting: [[f32; MAX_UNISON]; Self::DELAY],
-    oldest: usize,
+    detour: Detour<{ Self::DELAY }>,
 }
 
 impl Drive {
@@ -94,40 +83,33 @@ impl Drive {
 
     /// Of a note that starts, with drive or without, so there is nothing to blend from.
     pub(crate) fn new(is_on: bool) -> Self {
-        let share = if is_on { 1.0 } else { 0.0 };
         Self {
-            share,
-            end: share,
-            runs_ahead: is_on,
+            detour: Detour::new(is_on),
             ..Self::default()
         }
     }
 
     /// Whether the sound is the same without it.
     pub(crate) fn is_out(&self) -> bool {
-        self.end == 0.0 && !self.runs_ahead
+        self.detour.is_out()
     }
 
     /// By how many samples the note has to run ahead to be heard when it is played.
     pub(crate) fn ahead(&self) -> usize {
-        if self.runs_ahead { Self::DELAY } else { 0 }
+        self.detour.ahead()
     }
 
     /// Gets ready for the next `samples`, in which it is on or not and goes at most `most` of the
     /// way in or out. Returns whether [`Self::next`] has to be called for them.
     pub(crate) fn sweep(&mut self, is_on: bool, most: f32, samples: usize) -> bool {
-        if !is_on && self.end == 0.0 {
-            // It has just gone out. Later there is nothing left to forget.
-            if self.step != 0.0 {
+        if !self.detour.sweep(is_on, most, samples) {
+            // Once it has gone out there is nothing left to forget.
+            if self.used > 0 {
                 self.copies = Default::default();
-                (self.share, self.step) = (0.0, 0.0);
+                self.used = 0;
             }
-            return self.runs_ahead;
+            return self.detour.runs_ahead();
         }
-        self.share = self.end;
-        let goal = if is_on { 1.0 } else { 0.0 };
-        self.end += (goal - self.end).clamp(-most, most);
-        self.step = (self.end - self.share) / samples as f32;
         for copy in &mut self.copies[..self.used] {
             copy.rows.settle();
             copy.rest.settle();
@@ -139,21 +121,16 @@ impl Drive {
     // Not inlined: it is large, and the many voices without drive would have to step around it.
     #[inline(never)]
     pub(crate) fn next<const N: usize>(&mut self, input: [f32; N], drive: f32) -> [f32; N] {
-        self.used = N;
-        let mut plain = input;
-        if self.runs_ahead {
-            let waiting = &mut self.waiting[self.oldest];
-            plain.swap_with_slice(&mut waiting[..N]);
-            self.oldest = (self.oldest + 1) % Self::DELAY;
-        }
-        let share = self.share;
+        let mut plain = self.detour.wait(input);
+        let share = self.detour.share();
         if share != 1.0 {
             plain = bend_at_once(plain, drive);
         }
-        if share == 0.0 && self.step == 0.0 {
+        if self.detour.is_empty() {
             return plain;
         }
-        self.share += self.step;
+        self.used = N;
+        self.detour.advance();
         let gain = (1.0 + drive).sqrt();
         std::array::from_fn(|copy| {
             let bent = self.copies[copy].next(input[copy], drive, gain);
@@ -164,9 +141,7 @@ impl Drive {
     /// Lets the second copy of the note go on from where the first one is.
     pub(crate) fn split(&mut self) {
         self.copies[1] = self.copies[0];
-        for waiting in &mut self.waiting {
-            waiting[1] = waiting[0];
-        }
+        self.detour.split();
     }
 }
 

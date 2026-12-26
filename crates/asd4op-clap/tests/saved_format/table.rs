@@ -4,12 +4,13 @@
 //! The matches here have no `_`, so that whoever adds a kind of value has to say what it means.
 
 use asd4op_clap::params::{
-    ENV_BASE, GAIN, Kind, LFO_FADE_IN, LFO_PHASE, LFO_RATE, OP_BASE, OP_EXTRA_BASE, OP_FM, OP_SYNC,
-    OP_WAVE_BASE, PARAMS, ParamDef, TONE, choices, matrix_target,
+    ENV_BASE, FILTER_LADDER, FILTER_SATURATION_CURVE, GAIN, Kind, LFO_FADE_IN, LFO_PHASE, LFO_RATE,
+    OP_BASE, OP_EXTRA_BASE, OP_FM, OP_SYNC, OP_WAVE_BASE, PARAMS, ParamDef, TONE, choices,
+    matrix_target,
 };
 use asd4op_engine::{
     ALGORITHMS, FmKind, LfoRate, LfoShape, Looping, MatrixSource, NUM_OPS, Patch, ROUTES, Random,
-    Rules, Series, ShaperCurve, Target,
+    Rules, SaturationCurve, Series, ShaperCurve, Target,
 };
 use asd4op_ui::Page;
 use std::collections::BTreeMap;
@@ -90,6 +91,8 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Series => "series",
         Kind::Sync => "sync",
         Kind::Fm => "fm kind",
+        Kind::Ladder => "ladder",
+        Kind::SaturationCurve => "saturation curve",
     }
 }
 
@@ -213,6 +216,8 @@ pub fn meaning(kind: Kind) -> Meaning {
         }),
         Kind::Sync => Own,
         Kind::Fm => Own,
+        Kind::Ladder => Own,
+        Kind::SaturationCurve => Own,
     }
 }
 
@@ -258,7 +263,7 @@ fn moved_from(target: Target) -> f32 {
     use Target::*;
     match target {
         Pitch | PitchA | PitchB | PitchC | PitchD => 440.0,
-        LevelA | LevelB | LevelC | LevelD | Feedback | Resonance | UnisonWidth => 0.4,
+        LevelA | LevelB | LevelC | LevelD | Feedback | Resonance | UnisonWidth | Saturation => 0.4,
         FmDepth => 1.0,
         Volume => 0.25,
         FilterFrequency => 700.0,
@@ -431,6 +436,32 @@ pub fn of_this_build(ports: &[String], project: &[u8]) -> String {
         format!("{number} | {name} | {acts}")
     });
     section("fm kinds", "", kinds_of_fm.collect());
+    // The same: only those that there are.
+    let of_choices = |id: usize, more: &dyn Fn(f64) -> String| {
+        let kind = PARAMS.iter().find(|def| def.id == id).unwrap().kind;
+        let numbers = choices(id).unwrap().iter();
+        let line = |number: &f64| {
+            let name = Rules::NEWEST.format_value(kind, *number);
+            format!("{number} | {name} | {}", more(*number))
+        };
+        numbers.map(line).collect::<Vec<String>>()
+    };
+    let ladders = of_choices(FILTER_LADDER, &|number| {
+        let made = |read| digits(made_of(Rules::NEWEST, FILTER_LADDER, number, read));
+        // Two octaves above the default frequency, where the slopes are apart.
+        format!(
+            "{} poles, 4 kHz times {}",
+            made(|p| p.filter.ladder.into()),
+            made(|p| p.filter.response(4000.0).into())
+        )
+    });
+    section("ladders", "", ladders);
+    let curves = of_choices(FILTER_SATURATION_CURVE, &|number| {
+        let curve = SaturationCurve::from_number(number as u8).unwrap();
+        let bent = [-3.0, -0.5, 0.5, 3.0].map(|x| digits(curve.shape(x)));
+        format!("bends -3, -0.5, 0.5, 3 to {}", joined(bent))
+    });
+    section("saturation curves", "", curves);
 
     let algorithms = (1..).zip(&ALGORITHMS).map(|(number, algorithm)| {
         let ways = ('A'..).zip(algorithm.mods).flat_map(|(to, mods)| {
