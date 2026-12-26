@@ -13,6 +13,7 @@ use crate::phase_rate::{PhaseRate, Pull};
 use crate::pitch_envelope::PitchLevel;
 use crate::rules::Rules;
 use crate::sine::sine_of_copy;
+use crate::soft_top::{Curve, SoftTop};
 use crate::song::Song;
 use crate::sync::{Cycles, HardSync};
 use crate::unison::{self, MAX_UNISON, Places};
@@ -33,6 +34,8 @@ pub(crate) struct Block<'a> {
     /// [`PitchEnvelope::is_staged`](crate::PitchEnvelope).
     pub(crate) staged: bool,
     pub(crate) filter: &'a filter::Shared,
+    /// The curves of the soft top for voices at the sample rate, and for those at twice that.
+    pub(crate) soft_top: &'a [Curve; 2],
     /// As they are at the start of the block.
     pub(crate) unison: &'a unison::Settings,
     pub(crate) sample_rate: f32,
@@ -117,6 +120,22 @@ impl Block<'_> {
             (TableWay::At(place), None) => Sound::Table(bank.table(place)),
             _ => Sound::Moving(Moving { bank, way, fade }),
         }
+    }
+
+    /// [`tapped`], with the top of the waves rounded off if the voice does so.
+    #[inline]
+    fn heard<const N: usize>(
+        &self,
+        g: &Routing,
+        sounds: &[Sound; NUM_OPS],
+        ops: OpsOut<N>,
+        soft_top: &mut SoftTop,
+        curve: &Curve,
+    ) -> [f32; N] {
+        if self.tap != Tap::Mix || !soft_top.is_in_use() {
+            return tapped(self.tap, g, ops);
+        }
+        softened(g, sounds, &ops.0, soft_top, curve)
     }
 
     /// How strongly operator `from` can move the phase of `to` in the block, 0..=1.
@@ -384,6 +403,7 @@ pub(crate) struct Voice {
     lfo: RunningLfo,
     /// Last two raw outputs of each operator, for feedback.
     fb: [[EachCopy<f32>; 2]; NUM_OPS],
+    soft_top: SoftTop,
     filter: Filter,
     /// Where modulation has moved the voice to, or `None` before its first sample.
     offsets: Option<Offsets>,
@@ -521,6 +541,7 @@ impl Voice {
         self.twice.back[1] = self.twice.back[0];
         self.sync.split();
         self.upward.split();
+        self.soft_top.split();
         self.filter.split();
         for [_, second] in self.gains.iter_mut().flatten() {
             *second = 0.0;
@@ -939,6 +960,7 @@ impl Voice {
         let limited = b.turns_tables(modulated);
         let turning = limited || self.tables.iter().any(Option::is_some);
         let is_new = self.offsets.is_none();
+        self.soft_top.begin(global.soft_top, is_new);
         if is_new {
             // A copy of unison is as if the note had started a little earlier.
             let starts = |x: usize| b.patch.ops[x].retrigger && !self.in_unison;
@@ -959,11 +981,17 @@ impl Voice {
             self.twice.is_on = self.sync.is_on
                 || b.raises(may_move)
                 || limited && (may_move || self.needs_twice(b, &first, placing.highest(copies, 0)));
-            // The filter of a note that has begun is ahead already.
+            // A note that has begun is ahead already for the filter and the soft top.
             let filter = if is_new { self.filter.delay() } else { 0 };
+            let top = if is_new && self.soft_top.is_in_use() {
+                b.soft_top[usize::from(self.twice.is_on)].delay
+            } else {
+                0
+            };
             // Between the samples its feedback goes on from what it was on them.
             self.twice.fb = self.fb;
-            let ahead = filter + if self.twice.is_on { Twice::DELAY } else { 0 };
+            let twice = if self.twice.is_on { Twice::DELAY } else { 0 };
+            let ahead = filter + top + twice;
             if ahead > 0 {
                 // All that moves it runs ahead with it.
                 offsets = self.next_offsets(b, clock, ahead);
@@ -1137,7 +1165,7 @@ impl Voice {
     #[inline]
     fn signal<const N: usize>(
         &mut self,
-        tap: Tap,
+        b: &Block,
         env: &[f32; NUM_OPS],
         g: &Routing,
         now: &Settings,
@@ -1145,9 +1173,9 @@ impl Voice {
         sounds: (&[Sound; NUM_OPS], usize),
     ) -> [f32; N] {
         if self.upward.is_on {
-            return self.signal_with_upward_fm(tap, env, g, now, detune, sounds);
+            return self.signal_with_upward_fm(b, env, g, now, detune, sounds);
         }
-        self.signal_at_its_rate::<N, false>(tap, env, g, now, detune, sounds)
+        self.signal_at_its_rate::<N, false>(b, env, g, now, detune, sounds)
     }
 
     /// [`Self::signal`] of a voice in which operators raise the frequency of others.
@@ -1155,21 +1183,21 @@ impl Voice {
     #[inline(never)]
     fn signal_with_upward_fm<const N: usize>(
         &mut self,
-        tap: Tap,
+        b: &Block,
         env: &[f32; NUM_OPS],
         g: &Routing,
         now: &Settings,
         detune: &EachCopy<f64>,
         sounds: (&[Sound; NUM_OPS], usize),
     ) -> [f32; N] {
-        self.signal_at_its_rate::<N, true>(tap, env, g, now, detune, sounds)
+        self.signal_at_its_rate::<N, true>(b, env, g, now, detune, sounds)
     }
 
     /// [`Self::signal`], with upward FM only if `UP`.
     #[inline(always)]
     fn signal_at_its_rate<const N: usize, const UP: bool>(
         &mut self,
-        tap: Tap,
+        b: &Block,
         env: &[f32; NUM_OPS],
         g: &Routing,
         now: &Settings,
@@ -1177,10 +1205,10 @@ impl Voice {
         (sounds, sample): (&[Sound; NUM_OPS], usize),
     ) -> [f32; N] {
         if self.sync.is_on {
-            return self.signal_of_two::<N, true, UP>(tap, env, g, now, detune, (sounds, sample));
+            return self.signal_of_two::<N, true, UP>(b, env, g, now, detune, (sounds, sample));
         }
         if self.twice.is_on {
-            return self.signal_of_two::<N, false, UP>(tap, env, g, now, detune, (sounds, sample));
+            return self.signal_of_two::<N, false, UP>(b, env, g, now, detune, (sounds, sample));
         }
         let mut play = Play {
             sounds,
@@ -1192,7 +1220,7 @@ impl Voice {
         };
         let (phase, fb) = (&mut self.phase, &mut self.fb);
         let out = operate::<N, false, UP>(phase, fb, env, g, now, &mut play, &mut self.sync);
-        tapped(tap, g, out)
+        b.heard(g, sounds, out, &mut self.soft_top, &b.soft_top[0])
     }
 
     /// [`Self::signal`] at twice the sample rate, and back, where operators restart others if `SYNC` and
@@ -1201,7 +1229,7 @@ impl Voice {
     #[inline(never)]
     fn signal_of_two<const N: usize, const SYNC: bool, const UP: bool>(
         &mut self,
-        tap: Tap,
+        b: &Block,
         env: &[f32; NUM_OPS],
         g: &Routing,
         now: &Settings,
@@ -1222,11 +1250,12 @@ impl Voice {
             upward: &mut self.upward,
         };
         let (phase, sync) = (&mut self.phase, &mut self.sync);
+        let soft_top = &mut self.soft_top;
         // Each of the two has the feedback of its own last samples, which are as far apart as those
         // of a voice at the sample rate. So feedback bends a wave as it does there.
         let [early, late] = [&mut self.fb, &mut self.twice.fb].map(|fb| {
             let out = operate::<N, SYNC, UP>(phase, fb, env, g, &now, &mut play, sync);
-            tapped(tap, g, out)
+            b.heard(g, sounds, out, soft_top, &b.soft_top[1])
         });
         let back = &mut self.twice.back;
         let mut signal: [f32; N] = std::array::from_fn(|copy| {
@@ -1271,7 +1300,7 @@ impl Voice {
             let env = std::array::from_fn(|x| self.env[x].next(&self.rates[x]));
             let playing = now.bent(ratio(n), target);
             let sound = (&sounds, n);
-            let signal = self.signal::<N>(b.tap, &env, &b.routing, &playing, detune, sound);
+            let signal = self.signal::<N>(b, &env, &b.routing, &playing, detune, sound);
             if filter {
                 self.filter.run_ahead(signal);
             }
@@ -1307,7 +1336,7 @@ impl Voice {
                 _ => now,
             };
             let detune = &placing.now.detune;
-            let mut mix = self.signal::<N>(b.tap, &env, g, &playing, detune, (&sounds, i));
+            let mut mix = self.signal::<N>(b, &env, g, &playing, detune, (&sounds, i));
             let [to_left, to_right] = match b.tap {
                 Tap::Mix => {
                     if let Some(sweep) = &mut sweep {
@@ -1414,15 +1443,14 @@ impl Play<'_, '_> {
     }
 }
 
+/// What each operator puts out, and the modulation that arrives at each.
+type OpsOut<const N: usize> = ([[f32; N]; NUM_OPS], [[f32; N]; NUM_OPS]);
+
 /// What is at a tap of the operators, of their output and the modulation that arrives at each.
 #[inline]
-fn tapped<const N: usize>(
-    tap: Tap,
-    g: &Routing,
-    (op_out, modulation): ([[f32; N]; NUM_OPS], [[f32; N]; NUM_OPS]),
-) -> [f32; N] {
+fn tapped<const N: usize>(tap: Tap, g: &Routing, (op_out, modulation): OpsOut<N>) -> [f32; N] {
     match tap {
-        Tap::Mix => carriers(g, &op_out),
+        Tap::Mix => carriers(&g.carrier, &op_out),
         Tap::Op(x) => op_out.get(x).copied().unwrap_or([0.0; N]),
         Tap::Mod(x) => modulation.get(x).copied().unwrap_or([0.0; N]),
     }
@@ -1430,14 +1458,34 @@ fn tapped<const N: usize>(
 
 /// What the carriers of each copy add up to, with no compensation for their number.
 #[inline]
-fn carriers<const N: usize>(g: &Routing, op_out: &[[f32; N]; NUM_OPS]) -> [f32; N] {
+fn carriers<const N: usize>(carrier: &[f32; NUM_OPS], op_out: &[[f32; N]; NUM_OPS]) -> [f32; N] {
     let mut sum = [0.0; N];
-    for (heard, out) in g.carrier.iter().zip(op_out) {
+    for (heard, out) in carrier.iter().zip(op_out) {
         for copy in 0..N {
             sum[copy] += heard * out[copy];
         }
     }
     sum
+}
+
+/// What the carriers of each copy add up to, with the top of the waves rounded off. Noise goes past
+/// that.
+// Not inlined, or the voices that do not need it would be slower.
+#[inline(never)]
+fn softened<const N: usize>(
+    g: &Routing,
+    sounds: &[Sound; NUM_OPS],
+    op_out: &[[f32; N]; NUM_OPS],
+    soft_top: &mut SoftTop,
+    curve: &Curve,
+) -> [f32; N] {
+    let of = |noise: bool| {
+        let heard = |x: usize| matches!(sounds[x], Sound::Noise) == noise;
+        let carrier = std::array::from_fn(|x| if heard(x) { g.carrier[x] } else { 0.0 });
+        carriers(&carrier, op_out)
+    };
+    let (waves, noise) = (soft_top.next(curve, of(false)), of(true));
+    std::array::from_fn(|copy| waves[copy] + noise[copy])
 }
 
 /// What an operator plays at some phases that are moved by modulation and by feedback, in a note of
@@ -1482,7 +1530,7 @@ fn operate<const N: usize, const SYNC: bool, const UP: bool>(
     now: &Settings,
     play: &mut Play,
     sync: &mut HardSync,
-) -> ([[f32; N]; NUM_OPS], [[f32; N]; NUM_OPS]) {
+) -> OpsOut<N> {
     let mut op_out = [[0.0f32; N]; NUM_OPS];
     let mut modulation = [[0.0f32; N]; NUM_OPS];
     let mut cycles = [Cycles::<N>::default(); NUM_OPS];

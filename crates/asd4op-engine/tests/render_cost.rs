@@ -392,3 +392,26 @@ fn looping() -> Patch {
     };
     patch
 }
+
+/// Eight notes with and without the soft top, at the sample rate and at twice that.
+#[test]
+#[ignore = "measures, checks nothing"]
+fn cost_of_the_soft_top() {
+    let still = |_: &mut Engine, _: usize| {};
+    for (at, sync) in [("the sample rate", None), ("twice the rate", Some(1))] {
+        for copies in [1, 8] {
+            let mut patch = stack();
+            patch.algorithm = 11;
+            patch.ops[0].sync = sync;
+            patch.global.unison.voices = copies;
+            for op in &mut patch.ops {
+                op.wave.shape = Shape::Saw;
+            }
+            for (with, on) in [("without", false), ("with", true)] {
+                patch.global.soft_top = on;
+                let name = format!("saws at {at}, {copies} copies, {with} the soft top");
+                measure_engine(&name, playing(&patch, 8), still);
+            }
+        }
+    }
+}
