@@ -243,7 +243,8 @@ fn draw(canvas: &mut Canvas, view: &View) {
     let (names, on) = kinds(view);
     draw_switches(canvas, names.each_ref().map(String::as_str), on, accent);
     if view.filter_envelope {
-        envelope::draw_envelope(canvas, view, Owner::Filter, filter.on);
+        let sounds = view.filter_envelope_is_heard();
+        envelope::draw_envelope(canvas, view, Owner::Filter, sounds);
         return;
     }
     draw_grid(canvas);

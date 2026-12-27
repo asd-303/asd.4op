@@ -5,7 +5,7 @@
 #[allow(dead_code)]
 mod views;
 
-use asd4op_engine::{OP_B, Shape};
+use asd4op_engine::{MatrixSource, OP_B, Route, Shape, Target};
 use asd4op_ui::{Accent, Screen, View};
 
 /// The corners of a part of the screen, in logical pixels.
@@ -19,6 +19,7 @@ const LOOP_LENGTH: Region = (640.0, 284.0, 936.0, 306.0);
 const KNOBS: Region = (284.0, 320.0, 936.0, 560.0);
 /// The upper row on the wave page without the switch at its right end, and the lower one.
 const PHASE_AND_SYNC: Region = (284.0, 320.0, 700.0, 430.0);
+const UPPER_KNOBS: Region = (284.0, 320.0, 936.0, 430.0);
 const LOWER_KNOBS: Region = (284.0, 440.0, 936.0, 560.0);
 /// On the global page. Those beside them are of the unison.
 const SHAPER_KNOBS: Region = (284.0, 320.0, 545.0, 430.0);
@@ -87,6 +88,20 @@ fn the_filter_is_grey_when_it_is_off() {
 }
 
 #[test]
+fn the_filters_envelope_is_grey_while_it_moves_nothing() {
+    let none = |view: &mut View| view.patch.filter.envelope = 0.0;
+    let envelope = [PLOT, LOOP_LENGTH, UPPER_KNOBS];
+    assert_grey_when_off("envelope", &views::filter_envelope(), none, &envelope);
+    let mut response = views::filter();
+    assert!(!is_grey(&response, UPPER_KNOBS));
+    none(&mut response);
+    assert!(is_grey(&response, UPPER_KNOBS));
+    // The filter itself is still heard, and so is turning the amount up.
+    assert!(!is_grey(&response, PLOT));
+    assert!(!is_grey(&response, LOWER_KNOBS));
+}
+
+#[test]
 fn the_saturation_sounds_without_the_filter() {
     assert!(!is_grey(&views::saturation(), KNOBS));
 }
@@ -104,6 +119,29 @@ fn the_lfo_is_grey_when_it_is_off() {
     for view in [views::lfo(), views::lfo_steps(), views::lfo_held()] {
         assert_grey_when_off("lfo", &view, off, &[PLOT, KNOBS]);
     }
+}
+
+#[test]
+fn the_lfo_is_grey_while_nothing_is_heard_of_it() {
+    // The switched off filter is its only target.
+    let dead = views::dead_lfo();
+    assert!(is_grey(&dead, PLOT));
+    assert!(is_grey(&dead, LOWER_KNOBS));
+    let mut alive = dead.clone();
+    alive.patch.filter.on = true;
+    assert!(!is_grey(&alive, LOWER_KNOBS));
+    // The first amount is 0, and the second one still counts.
+    let mut second = views::lfo_held();
+    second.patch.lfo.amount = 0.0;
+    assert!(!is_grey(&second, LOWER_KNOBS));
+    second.patch.lfo.second.amount = 0.0;
+    assert!(is_grey(&second, LOWER_KNOBS));
+    // Until a source moves the amounts.
+    second.patch.matrix.0[MatrixSource::ModWheel as usize][0] = Route {
+        target: Target::LfoAmount,
+        amount: 0.5,
+    };
+    assert!(!is_grey(&second, LOWER_KNOBS));
 }
 
 #[test]
