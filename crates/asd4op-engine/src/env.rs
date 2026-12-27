@@ -377,11 +377,15 @@ impl Bend {
         time.max(0.0)
     }
 
-    /// The same for an exact stage that has gone so far of its way. One that leads no further than the
-    /// smallest numbers there are has no digits left to bend, and is over.
+    /// The same for an exact stage that has gone so far of its way. One that leads almost nowhere is over:
+    /// a share of the smallest numbers there are is nothing.
     fn exact_time_left<L: Level>(self, gone: L, way: L) -> f64 {
-        let time = self.time_left(gone, L::default(), way);
-        if time.is_finite() { time } else { 0.0 }
+        const NOWHERE: f32 = 1e-20;
+        if way.distance(L::default()) < NOWHERE {
+            0.0
+        } else {
+            self.time_left(gone, L::default(), way)
+        }
     }
 
     /// The level after a time in samples, no longer than [`Self::time_left`].
