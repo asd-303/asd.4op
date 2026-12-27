@@ -19,7 +19,7 @@ pub struct Unison {
     /// How far apart the copies are between left and right, 0..=1.
     pub width: f32,
     /// Whether each copy of a new note starts at a fixed point of its wave, the same on every note and
-    /// every key, and not at a random one.
+    /// every key, and not at a random one. An operator that runs free goes on doing so.
     pub fixed_start: bool,
 }
 
