@@ -13,8 +13,9 @@ use crate::theme::{ACCENT_LINE, LABEL, LINE, PANEL, TEXT};
 use crate::view::{Knob, View};
 use asd4op_engine::algorithm::algorithm;
 use asd4op_engine::env::EnvParams;
+use asd4op_engine::heard::Heard;
 use asd4op_engine::params::{GLIDE_ALWAYS, VOICE_MODE};
-use asd4op_engine::{Engine, Global, Lfo, Matrix, Patch, Playing, VoiceMode, key_to_hz};
+use asd4op_engine::{Engine, Global, Lfo, Matrix, NUM_OPS, Patch, Playing, VoiceMode, key_to_hz};
 
 pub(super) const CONTENT: Content = Content {
     name: "main",
@@ -44,7 +45,16 @@ pub(super) const CONTENT: Content = Content {
 fn differs(before: &View, after: &View) -> bool {
     let (old, new) = (&before.patch, &after.patch);
     let playing = |patch: &Patch| (patch.playing.mode, patch.playing.glide_always);
-    old.algorithm != new.algorithm || old.ops != new.ops || playing(old) != playing(new)
+    old.algorithm != new.algorithm
+        || old.ops != new.ops
+        || playing(old) != playing(new)
+        || is_heard(before) != is_heard(after)
+}
+
+/// Whether any operator reaches the output, as the line under the graph shows it.
+fn is_heard(view: &View) -> bool {
+    let heard = Heard::of(&view.patch);
+    (0..NUM_OPS).any(|x| heard.carrier(x))
 }
 
 /// The switches in the header: the ways of playing, of which one is always on, and whether
@@ -140,9 +150,14 @@ fn draw(canvas: &mut Canvas, view: &View) {
     area.line_to((PLOT_RIGHT, BASELINE));
     area.line_to((PLOT_LEFT, BASELINE));
     area.close_path();
-    let accent = view.accent.colour();
-    canvas.fill(area, accent.with_alpha(0.13));
-    canvas.glowing_stroke(line, accent, line_width(&points));
+    let (sounds, width) = (is_heard(view), line_width(&points));
+    let ink = view.ink(sounds);
+    canvas.fill(area, ink.with_alpha(0.13));
+    if sounds {
+        canvas.glowing_stroke(line, ink, width);
+    } else {
+        canvas.stroke(line, ink, width);
+    }
 }
 
 /// Where the wave's samples are on the screen.

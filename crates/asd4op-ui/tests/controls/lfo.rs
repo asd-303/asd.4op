@@ -125,7 +125,17 @@ fn only_what_changes_is_drawn_again() {
     }
     for (at, expected) in [
         (SHAPES[2], parts(&[wave])),
-        (PAGE_ON, parts(&[wave])),
+        // Its knobs turn grey.
+        (
+            PAGE_ON,
+            parts(&[
+                wave,
+                Part::Knob(AMOUNT),
+                Part::Knob(RATE),
+                Part::Knob(PHASE),
+                Part::Knob(FADE_IN),
+            ]),
+        ),
         (SYNC, Redraw::All),
     ] {
         let before = user.view();

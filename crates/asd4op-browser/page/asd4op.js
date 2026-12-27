@@ -9,8 +9,11 @@ const STYLE = new URL("./asd4op.css", import.meta.url);
 
 const TOO_OLD = "This browser cannot play asd.4op: it needs a newer one.";
 const PARTS = `
-  <p id="sound" role="status">loading</p>
-  <canvas id="screen" width="0" height="0" role="img" aria-label="The screen of asd.4op"></canvas>
+  <p id="news" role="status">loading</p>
+  <div id="stage">
+    <canvas id="screen" width="0" height="0" role="img" aria-label="The screen of asd.4op"></canvas>
+    <p id="sound" role="status"></p>
+  </div>
   <input id="typed" type="text" tabindex="-1" aria-label="Value or search" autocomplete="off"
     autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
   <div id="more">
@@ -31,7 +34,23 @@ const SIMD = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123
   0, 65, 0, 253, 15, 253, 98, 11]);
 const canPlay = () => typeof AudioWorkletNode === "function" && WebAssembly.validate(SIMD);
 
+// So long may a sound device take before the page asks for a tap that is not needed.
+const PATIENCE_MS = 2000;
+
 const isMac = /mac|iphone|ipad/i.test(navigator.platform);
+
+// The font of the screen, for the text around it. The module has the file, so nothing more is loaded. It
+// is the same for every synth of the page.
+let font;
+function useFont(wasm) {
+  const file = new Uint8Array(wasm.memory.buffer, wasm.page_font(), wasm.page_font_len()).slice();
+  font ??= new FontFace("asd.4op", file).load().then(
+    (loaded) => document.fonts.add(loaded),
+    // Then it is one of the system.
+    () => {},
+  );
+  return font;
+}
 
 // Shows the synth in `element` and resolves once it can be played. `preset` is the name of the one it
 // opens with, and `tempo` is for sounds that follow a song. In a browser that is too old it writes one
@@ -71,6 +90,8 @@ class Synth {
   // forgotten, or all of it would sound at once.
   #allowed = false;
   #sent = "";
+  // A tap or a click came before the synth, so the sound needs none, only the time that a device takes.
+  #isStarting = Boolean(navigator.userActivation?.hasBeenActive);
   // What the caller of `start` gets.
   handle;
 
@@ -88,10 +109,17 @@ class Synth {
     root.tabIndex = 0;
     root.innerHTML = PARTS;
     shadow.append(style, root);
-    const ids = ["sound", "screen", "typed", "more", "octave", "tempo", "midi", "window"];
+    const ids = ["news", "stage", "sound", "screen", "typed", "more", "octave", "tempo", "midi", "window"];
     this.#parts = Object.fromEntries(ids.map((id) => [id, shadow.getElementById(id)]));
     this.#parts.root = root;
     this.#picture = this.#parts.screen.getContext("2d", { alpha: false });
+
+    // On a phone that is set to silent, too, as for any player.
+    if (navigator.audioSession) navigator.audioSession.type = "playback";
+    // Before anything is waited for: some browsers let it sound only in the very tap that asked for the
+    // synth.
+    this.#audio = new AudioContext({ latencyHint: "interactive" });
+    this.#resume();
   }
 
   async load(preset) {
@@ -103,18 +131,21 @@ class Synth {
     if (preset !== undefined) this.openPreset(preset);
     this.#notes = new TypedNotes(wasm);
     this.#parts.octave.textContent = this.#notes.name;
-
-    // On a phone that is set to silent, too, as for any player.
-    if (navigator.audioSession) navigator.audioSession.type = "playback";
-    this.#audio = new AudioContext({ latencyHint: "interactive" });
+    await useFont(wasm);
+    if (this.#end.signal.aborted) return;
     this.#allowed = this.#audio.state === "running";
     this.#listen();
+    this.#say("");
     this.#fit();
     this.#paint();
     this.#showSound();
+    const { signal } = this.#end;
+    setTimeout(() => {
+      this.#isStarting = false;
+      if (!signal.aborted) this.#showSound();
+    }, PATIENCE_MS);
     await this.#startEngine();
-    if (this.#end.signal.aborted) return;
-    this.#showSound();
+    if (signal.aborted) return;
     this.#everyFrame();
     this.handle = {
       openPreset: (name) => this.openPreset(name),
@@ -138,31 +169,29 @@ class Synth {
     this.#end.abort();
     this.#engine?.port.postMessage({ stop: true });
     this.#engine?.disconnect();
-    this.#audio?.close();
+    this.#endSound();
     this.host.remove();
   }
 
   // ---- What it says
 
-  #say(text, kind = "on") {
-    this.#parts.sound.textContent = text;
-    this.#parts.sound.className = kind;
+  // Over the synth. Without a text it takes no room.
+  #say(text) {
+    this.#parts.news.textContent = text;
   }
 
   fail(error) {
-    this.#say(`This did not work: ${error?.message ?? error}`, "failed");
+    this.#endSound();
+    this.#parts.sound.textContent = "";
+    this.#parts.news.className = "failed";
+    this.#say(`This did not work: ${error?.message ?? error}`);
   }
 
+  // Only something to do is worth a word. It stands over the keys, so nothing moves when it goes.
   #showSound() {
-    const audio = this.#audio;
-    if (audio.state === "running") {
-      const delay = 1000 * (audio.baseLatency + (audio.outputLatency || 0));
-      this.#say(`sound on, ${audio.sampleRate / 1000} kHz, delay about ${delay.toFixed(0)} ms`);
-    } else if (matchMedia("(hover: none)").matches) {
-      this.#say("Tap once to turn the sound on.", "off");
-    } else {
-      this.#say("No sound yet: browsers wait for a click. Click here or on the synth, or press a key.", "off");
-    }
+    const isWell = this.#isStarting || ["running", "closed"].includes(this.#audio.state);
+    const how = matchMedia("(hover: none)").matches ? "Tap once" : "Click or press a key";
+    this.#parts.sound.textContent = isWell ? "" : `${how} to turn the sound on.`;
   }
 
   // ---- The engine
@@ -228,7 +257,16 @@ class Synth {
 
   #allowSound() {
     this.#allowed = true;
-    if (this.#audio.state !== "running") this.#audio.resume();
+    if (this.#audio.state !== "running") this.#resume();
+  }
+
+  #endSound() {
+    if (this.#audio.state !== "closed") this.#audio.close();
+  }
+
+  #resume() {
+    // It waits until it may, and fails if the synth goes before that.
+    this.#audio.resume().catch(() => {});
   }
 
   // Nobody sees the page any more, or it is there again.
@@ -240,7 +278,7 @@ class Synth {
       this.#tell();
       this.#audio.suspend();
     } else {
-      this.#audio.resume();
+      this.#resume();
     }
   }
 
@@ -249,15 +287,14 @@ class Synth {
   // The largest that fits, in the plugin's own steps, so that a pixel of the picture is one of the
   // display.
   #fit() {
-    const { root, screen, sound, more, window: whole } = this.#parts;
+    const { root, screen, news, more, window: whole } = this.#parts;
     const density = devicePixelRatio;
     this.#density = density;
     const width = root.clientWidth;
     if (!width) return;
     // On a phone that lies there is no room to spare: the page can be moved to what stands below.
-    const others = whole.offsetHeight < LOW ? [] : [sound, more];
-    const isInFlow = (part) => getComputedStyle(part).position !== "absolute";
-    const beside = others.filter(isInFlow).reduce((sum, part) => sum + part.offsetHeight, 0);
+    const others = whole.offsetHeight < LOW ? [] : [news, more];
+    const beside = others.reduce((sum, part) => sum + part.offsetHeight, 0);
     const room = Math.max(whole.offsetHeight - beside, 240);
     const isUpright = width < NARROW && whole.offsetHeight > width;
     const size = [0, 0];
@@ -322,15 +359,14 @@ class Synth {
     const on = (target, names, act, options) => {
       for (const name of names.split(" ")) target.addEventListener(name, act, { ...options, signal });
     };
-    // A press counts for browsers with its end only on a touch screen.
-    on(root, "pointerdown pointerup keydown", () => this.#allowSound(), { capture: true });
+    // On a touch screen a press counts for browsers with its end only, and for some not before the last
+    // event about it.
+    on(root, "pointerdown pointerup touchend keydown", () => this.#allowSound(), { capture: true });
     on(this.#audio, "statechange", () => {
       if (this.#audio.state === "closed" || document.hidden) return;
       // A phone may take the sound away, for a call.
       this.#allowed = this.#audio.state === "running";
       this.#showSound();
-      // The delay to the speakers is known a little later.
-      if (this.#allowed) setTimeout(() => signal.aborted || this.#showSound(), 1000);
     });
 
     on(screen, "pointerdown", (event) => this.#press(event));

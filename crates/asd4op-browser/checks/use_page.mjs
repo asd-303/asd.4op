@@ -93,7 +93,20 @@ async function audioIs(state) {
 // ---- Sound only after a click, and nothing played before it
 
 check("silent before a click", (await page.evaluate("asd4op.inside.audio.state")) === "suspended");
-check("and says so", (await page.evaluate("asd4op.inside.sound.className")) === "off");
+const said = () => page.evaluate("[asd4op.inside.news, asd4op.inside.sound].map((part) => part.innerText).join('')");
+check("and says so", /^Click .* to turn the sound on\.$/.test(await said()), await said());
+const isOverKeys = await page.evaluate(`(() => {
+  const [screen, sound] = [asd4op.inside.screen, asd4op.inside.sound].map((part) => part.getBoundingClientRect());
+  // The keys are the lowest eighth.
+  return sound.top >= screen.bottom - screen.height / 8 && sound.bottom <= screen.bottom;
+})()`);
+check("over the keys and nothing else", isOverKeys);
+const fonts = await page.evaluate(`(() => {
+  const { root, tempo, midi, sound } = asd4op.inside;
+  const isLoaded = [...document.fonts].some((font) => /asd\\.4op/.test(font.family) && font.status === "loaded");
+  return [isLoaded, ...[root, tempo, midi, sound].map((part) => /^"?asd\\.4op/.test(getComputedStyle(part).fontFamily))];
+})()`);
+check("in the font of the screen, as all of its text", fonts.every(Boolean), fonts.join());
 
 // ---- The picture
 
@@ -172,6 +185,8 @@ check("typing plays no notes", (await loudest()) === 0);
 
 // ---- Notes
 
+const room = await page.evaluate("asd4op.inside.news.offsetHeight + asd4op.inside.sound.offsetHeight");
+check("nothing is said while all is well", (await said()) === "" && room === 0, await said());
 await page.key("keyDown", "KeyQ", "q");
 await wait(500);
 check("a key of the computer sounds", (await loudest()) > 0.01, await loudest());

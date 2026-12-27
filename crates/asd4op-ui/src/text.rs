@@ -49,11 +49,15 @@ pub(crate) struct Fonts {
     maker: Font,
 }
 
+/// The font of nearly all text on the screen, as a file. It has all its letters, so a page may write its
+/// own text with it.
+pub const FONT: &[u8] = include_bytes!("../fonts/DMSans-Regular.ttf");
+
 impl Fonts {
     pub(crate) fn new() -> Self {
         let font = |file| Font::new(file).expect("the embedded font files are valid");
         Self {
-            regular: font(include_bytes!("../fonts/DMSans-Regular.ttf")),
+            regular: font(FONT),
             medium: font(include_bytes!("../fonts/DMSans-Medium.ttf")),
             bold: font(include_bytes!("../fonts/DMSans-Bold.ttf")),
             maker: font(include_bytes!("../fonts/MakerName-Bold.ttf")),

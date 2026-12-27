@@ -145,6 +145,23 @@ fn unknown_curve(view: &View) -> Option<&str> {
     (!text.is_empty() && !CURVES.contains(&text)).then_some(text)
 }
 
+/// Where the header's switches begin, with some room before them.
+pub(crate) fn switches_left(view: &View) -> f64 {
+    let is_named_by_number = ladder_name(view) != SWITCHES[LADDER];
+    if is_named_by_number { 452.0 } else { 480.0 }
+}
+
+/// Where the name before the curves begins, with some room, unless the envelope is there. It is the same
+/// while they are not shown, so that nothing moves under a finger that turns up the saturation.
+pub(crate) fn curves_left(view: &View) -> Option<f64> {
+    let is_named_by_number = unknown_curve(view).is_some();
+    let left = if is_named_by_number { 528.0 } else { 600.0 };
+    (!view.filter_envelope).then_some(left)
+}
+
+/// Where the switches of the slope or the poles have ended.
+pub(crate) const SLOPES_RIGHT: f64 = 500.0;
+
 fn press(at: Point, view: &View, fonts: &Fonts) -> Option<Press> {
     let (names, _) = kinds(view);
     match switch_at(at, fonts, names.each_ref().map(String::as_str)) {
@@ -235,12 +252,13 @@ fn draw(canvas: &mut Canvas, view: &View) {
     // What is too quiet for the plot leaves it through the bottom, and what is too loud through the top.
     let top = BASELINE - HEIGHT - OVER_PLOT;
     canvas.begin_clip(Rect::new(PLOT_LEFT, top, PLOT_RIGHT, BASELINE));
+    let ink = view.ink(filter.on);
     let line = curve(filter);
     let mut below = line.clone();
     below.line_to((PLOT_RIGHT, BASELINE + HEIGHT));
     below.line_to((PLOT_LEFT, BASELINE + HEIGHT));
     below.close_path();
-    canvas.fill(below, accent.with_alpha(0.13));
+    canvas.fill(below, ink.with_alpha(0.13));
     if filter.envelope != 0.0 {
         // Where the envelope takes it, fainter the further away.
         for (level, opacity) in [(1.0, 0.25), (2.0 / 3.0, 0.4), (1.0 / 3.0, 0.6)] {
@@ -253,9 +271,9 @@ fn draw(canvas: &mut Canvas, view: &View) {
     }
     let width = canvas.accent_width();
     if filter.on {
-        canvas.glowing_stroke(line, accent, width);
+        canvas.glowing_stroke(line, ink, width);
     } else {
-        canvas.stroke(line, accent, width);
+        canvas.stroke(line, ink, width);
     }
     canvas.end_clip();
 }
@@ -353,6 +371,33 @@ mod tests {
         let left = lefts(&fonts, CURVES)[0] - texts.iter().sum::<f64>();
         assert!(end_of(POLES) + 40.0 < left);
         assert_eq!(CURVES, SaturationCurve::ALL.map(SaturationCurve::name));
+    }
+
+    /// The upright screen shows the header and the row in pieces.
+    #[test]
+    fn the_pieces_of_the_switches_cut_nothing_off() {
+        let fonts = Fonts::new();
+        let new = |id| asd4op_engine::params::param(id).in_new_sound();
+        let mut view = crate::Controls::new(crate::Accent::default()).view(&new);
+        view.patch.filter.saturation = 0.5;
+        let header_left = |view: &View| {
+            let (names, _) = kinds(view);
+            lefts(&fonts, names.each_ref().map(String::as_str))[0]
+        };
+        let name = fonts.width("saturation", HEADER) + CURVES_GAP;
+        let curves = lefts(&fonts, CURVES)[0] - name;
+        assert!(switches_left(&view) + 4.0 < header_left(&view));
+        assert!(curves_left(&view).unwrap() + 4.0 < curves);
+
+        view.readouts[Knob::FILTER_LADDER].text = format!("off ({LAST_LADDER})");
+        let unknown = format!("warm ({LAST_SATURATION_CURVE})");
+        let number = fonts.width(&unknown, HEADER) + CURVES_GAP;
+        view.readouts[Knob::FILTER_SATURATION_CURVE].text = unknown;
+        assert!(switches_left(&view) + 4.0 < header_left(&view));
+        assert!(curves_left(&view).unwrap() + 4.0 < curves - number);
+
+        let poles = lefts_from(&fonts, POLES, HEADER_LEFT);
+        assert!(row_end(&fonts, POLES, poles) + 4.0 < SLOPES_RIGHT);
     }
 
     #[test]
