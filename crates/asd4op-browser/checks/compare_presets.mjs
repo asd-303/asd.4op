@@ -4,16 +4,13 @@
 //   cargo run --release -p asd4op-browser --example play_presets -- FOLDER
 //   node checks/compare_presets.mjs asd4op.wasm FOLDER
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PRESET_NAMES } from "./preset_names.mjs";
 import { SCORE, newSynth } from "./synth.mjs";
 
 const [wasm, folder] = process.argv.slice(2);
 const module = new WebAssembly.Module(readFileSync(wasm));
-const names = readdirSync(new URL("../../../presets", import.meta.url))
-  .filter((name) => name.endsWith(".4op"))
-  .map((name) => name.slice(0, -4))
-  .sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1));
 
 const play = newSynth(module, SCORE.sampleRate);
 
@@ -69,7 +66,7 @@ for (let number = 0; existsSync(join(folder, `${number}.f32`)); number += 1) {
   const below = level.toFixed(0);
   console.log(
     `${String(below).padStart(9)} dB  largest ${most.toExponential(1)} of peak ${peak.toFixed(2)}  ` +
-      `${names[number]}  (${picture})`,
+      `${PRESET_NAMES[number]}  (${picture})`,
   );
   play.silence();
 }
