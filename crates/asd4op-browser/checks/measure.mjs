@@ -6,6 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 import { serve } from "../serve.mjs";
+import { PRESET_NAMES } from "./preset_names.mjs";
 import { inBrowser } from "./synth.mjs";
 
 const { openPage } = await import(`./${process.env.BROWSER_TO_CHECK ?? "chromium"}.mjs`);
@@ -64,18 +65,19 @@ await page.evaluate("asd4op.inside.audio.suspend()");
 
 // The place of the number of voices in unison in the table of parameters.
 const UNISON_VOICES = 241;
+const [PIANO, PAD] = ["keys electric piano", "pad dark evolving"].map((name) => PRESET_NAMES.indexOf(name));
 const sounds = [
   { name: "new sound", preset: -1 },
   { name: "new sound, unison 8", preset: -1, values: { [UNISON_VOICES]: 8 } },
-  { name: "keys electric piano", preset: 28 },
-  { name: "pad dark evolving", preset: 46 },
-  { name: "pad dark evolving, unison 8", preset: 46, values: { [UNISON_VOICES]: 8 } },
+  { name: "keys electric piano", preset: PIANO },
+  { name: "pad dark evolving", preset: PAD },
+  { name: "pad dark evolving, unison 8", preset: PAD, values: { [UNISON_VOICES]: 8 } },
 ];
 const speeds = await page.evaluate(`(async () => {
   ${inBrowser}
   const module = await WebAssembly.compileStreaming(fetch("${WASM}"));
   // Until the browser has made its fast code.
-  measureSpeed(module, [{ preset: 0 }, { preset: 28 }, { preset: 46 }], [4]);
+  measureSpeed(module, [{ preset: 0 }, { preset: ${PIANO} }, { preset: ${PAD} }], [4]);
   return measureSpeed(module, ${JSON.stringify(sounds)}, [1, 4, 8], { rounds: 5 });
 })()`);
 console.log("notes held: percent of real time (longest block in ms, of 2.67)");
@@ -90,7 +92,7 @@ const worklet = await page.evaluate(`(async () => {
   ${inBrowser}
   const module = await WebAssembly.compileStreaming(fetch("${WASM}"));
   const play = newSynth(module, 48000);
-  for (let n = 0; n <= 46; n += 1) play.nextPreset();
+  for (let n = 0; n <= ${PAD}; n += 1) play.nextPreset();
   const { synth, floats } = play;
   const offline = new OfflineAudioContext(2, 48000 * 4, 48000);
   await offline.audioWorklet.addModule("${AUDIO}");
