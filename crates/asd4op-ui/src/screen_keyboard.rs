@@ -383,13 +383,7 @@ pub(crate) fn draw(canvas: &mut Canvas, view: &View) {
         return;
     };
     let accent = view.accent.colour();
-    let ink = |source| {
-        if is_heard(view, source) {
-            accent
-        } else {
-            LABEL
-        }
-    };
+    let ink = |source| view.ink(is_heard(view, source));
     let bend = (BEND, played.bend.into(), -1.0, "bend");
     draw_wheel(canvas, bend, ink(MatrixSource::Bend));
     let mod_wheel = (MOD_WHEEL, played.mod_wheel.into(), 0.0, "mod");

@@ -169,13 +169,14 @@ pub(crate) fn draw_range(canvas: &mut Canvas, view: &View, knob: Knob, centre: P
     };
 
     let ends = ends(view, knob);
-    let accent = view.accent.colour();
+    let is_heard = view.is_heard(knob);
+    let ink = view.ink(is_heard);
     let is_pointed = |end: &End| pointed.mover == Some(end.mover);
     let from = position(id, value);
     for end in ends.iter().filter(|end| is_pointed(end)) {
         if end.position != from {
             let width = canvas.accent_width();
-            canvas.stroke(arc(from, end.position), accent, width);
+            canvas.stroke(arc(from, end.position), ink, width);
         }
     }
     let handles = if pointed.dragged {
@@ -187,7 +188,7 @@ pub(crate) fn draw_range(canvas: &mut Canvas, view: &View, knob: Knob, centre: P
     };
     for (end, place) in handles {
         let (radius, colour) = if is_pointed(&end) {
-            (POINTED_HANDLE, accent)
+            (POINTED_HANDLE, if is_heard { ink } else { TEXT })
         } else {
             (HANDLE, TEXT)
         };

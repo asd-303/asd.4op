@@ -135,9 +135,8 @@ fn draw(canvas: &mut Canvas, view: &View) {
     draw_header(canvas, lfo, accent);
     // Below 0 the wave is upside down.
     let (moves, amount) = drawn_amount(view);
-    // Lime is for what sounds.
     let line = Line {
-        colour: if moves { accent } else { LABEL },
+        colour: view.ink(moves),
         glows: moves,
     };
     if let Some(bars) = step_bars(view) {

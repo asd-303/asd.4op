@@ -117,6 +117,13 @@ pub fn envelope() -> View {
     }
 }
 
+/// A sound that was copied from one operator to all others.
+pub fn equal_envelopes() -> View {
+    let mut view = envelope();
+    view.patch.ops = [view.patch.ops[OP_B]; NUM_OPS];
+    view
+}
+
 /// An operator whose ratio is not a whole one: between its knobs stands what they make together.
 pub fn fine() -> View {
     let mut view = envelope();
@@ -1140,9 +1147,10 @@ pub fn copying() -> View {
     view
 }
 
-pub fn all() -> [(&'static str, View); 67] {
+pub fn all() -> [(&'static str, View); 68] {
     [
         ("envelope", envelope()),
+        ("equal-envelopes", equal_envelopes()),
         ("wave", wave()),
         ("synced", synced()),
         ("fm-up", fm_up()),

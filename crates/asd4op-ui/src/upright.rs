@@ -13,7 +13,7 @@ use crate::geometry::{Point, Rect, Size};
 use crate::graph;
 use crate::input::Input;
 use crate::layout::{GRAPH_PANEL, Part, area, display_panel};
-use crate::page::{Page, step_bars};
+use crate::page::{Page, filter, step_bars};
 use crate::preset_sheet;
 use crate::ratio;
 use crate::screen_keyboard::{OCTAVE, UPRIGHT_KEYS};
@@ -22,6 +22,7 @@ use crate::target_sheet;
 use crate::theme::{ACCENT_LINE, LABEL, TEXT};
 use crate::view::{Display, Knob, View};
 use crate::wave;
+use asd4op_engine::LfoWave;
 
 /// The size of the whole, in the pixels of a page on a common phone.
 pub const UPRIGHT_WIDTH: f64 = 390.0;
@@ -109,6 +110,11 @@ pub(crate) struct Arrangement {
 /// Whether the screen shows an operator, and neither a page nor a sheet.
 fn is_about_operators(view: &View) -> bool {
     view.targets.is_none() && matches!(view.display, Display::Envelope | Display::Wave)
+}
+
+fn shows_random_levels(view: &View) -> bool {
+    let is_random = matches!(view.patch.lfo.wave(), LfoWave::Random(_));
+    view.display == Display::Page(Page::Lfo) && is_random
 }
 
 /// The state of the upright screen that the whole one does not have.
@@ -309,7 +315,7 @@ impl<'a> Body<'a> {
         let header: &[(f64, f64)] = match view.display {
             Display::Envelope => &[(294.0, 480.0), (738.0, 924.0)],
             Display::Wave => &[(294.0, 464.0), (722.0, 922.0)],
-            Display::Page(Page::Filter) => &[(480.0, 924.0)],
+            Display::Page(Page::Filter) => &[(filter::switches_left(view), 924.0)],
             Display::Page(Page::Lfo) => &[(573.0, 924.0)],
             Display::Page(Page::Main) => &[(618.0, 926.0)],
             Display::Page(Page::Global) => &[(362.0, 446.0), (678.0, 926.0)],
@@ -324,7 +330,7 @@ impl<'a> Body<'a> {
         let lowest: Vec<Rect> = if owner_shown(view).is_some() {
             vec![at((294.0, 618.0), LOWEST_Y)]
         } else if view.display == Display::Page(Page::Filter) {
-            vec![at((294.0, 610.0), LOWEST_Y)]
+            vec![at((294.0, filter::SLOPES_RIGHT), LOWEST_Y)]
         } else if wave::bars(view).is_some() {
             // Beside it the level of a bar, for which the header has no room.
             vec![
@@ -332,7 +338,9 @@ impl<'a> Body<'a> {
                 at((462.0, 634.0), HEADER_Y),
             ]
         } else if step_bars(view).is_some() {
-            vec![at((294.0, 440.0), LOWEST_Y), at((800.0, 926.0), LOWEST_Y)]
+            vec![at((294.0, 480.0), LOWEST_Y), at((800.0, 926.0), LOWEST_Y)]
+        } else if shows_random_levels(view) {
+            vec![at((294.0, 480.0), LOWEST_Y), at((760.0, 926.0), LOWEST_Y)]
         } else {
             Vec::new()
         };
@@ -346,6 +354,12 @@ impl<'a> Body<'a> {
         // The slider of a loop's length, which only some ways to loop have.
         if owner_shown(view).is_some() && !view.sliders().is_empty() {
             self.row(&[at((632.0, 926.0), LOWEST_Y)], LARGEST);
+        }
+        // The curves of the saturation, for which the row of the slopes has no room.
+        if view.display == Display::Page(Page::Filter)
+            && let Some(left) = filter::curves_left(view)
+        {
+            self.row(&[at((left, 926.0), LOWEST_Y)], LARGEST);
         }
         let panel_bottom = self.top + 4.0;
         self.top += 8.0;
@@ -475,6 +489,16 @@ mod tests {
             .collect();
         controls.choose_target(params::LFO_TARGET);
         views.push(controls.view(&new));
+        // With a second row of switches, and with the text about random levels.
+        for page in [Page::Filter, Page::Lfo] {
+            let mut view = View {
+                display: Display::Page(page),
+                ..operator.clone()
+            };
+            view.patch.filter.saturation = 0.5;
+            view.patch.lfo.random = Some(asd4op_engine::Random::Held);
+            views.push(view);
+        }
         views.push(operator);
         views
     }
@@ -522,6 +546,16 @@ mod tests {
                 assert!(back.distance(piece.from.center()) < 1e-9);
             }
         }
+    }
+
+    #[test]
+    fn nothing_moves_while_the_saturation_is_turned_up() {
+        let mut views = views().into_iter();
+        let filter = |view: &View| view.display == Display::Page(Page::Filter);
+        let off = views.find(filter).unwrap();
+        let mut on = off.clone();
+        on.patch.filter.saturation = 0.5;
+        assert!(Upright::default().has_same_places(&off, &on));
     }
 
     #[test]

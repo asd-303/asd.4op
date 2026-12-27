@@ -282,15 +282,16 @@ fn draw_operator(
         }
     }
 
+    // The selected one stays lighter than the others when it is off, but lime is for what sounds.
     let (disc, ink) = if selected {
-        (accent, ON_ACCENT)
+        (if op.on { accent } else { LABEL }, ON_ACCENT)
     } else {
         (KNOB, TEXT)
     };
     // The colours are mixed here, not drawn see-through, so the disc does not shine through
     // its own letter.
     let shown = |colour: Colour| {
-        if op.on {
+        if op.on || selected {
             colour
         } else {
             PANEL.lerp(colour, OFF_OPACITY)

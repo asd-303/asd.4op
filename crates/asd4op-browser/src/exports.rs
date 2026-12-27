@@ -8,7 +8,7 @@
 use crate::messages::LENGTH;
 use crate::page::Page;
 use crate::player::Player;
-use asd4op_ui::{Button, DOWNLOADS, Key, Modifiers, UPRIGHT_HEIGHT, UPRIGHT_WIDTH};
+use asd4op_ui::{Button, DOWNLOADS, FONT, Key, Modifiers, UPRIGHT_HEIGHT, UPRIGHT_WIDTH};
 use std::cell::RefCell;
 
 /// Room for the text of one key.
@@ -60,6 +60,17 @@ pub extern "C" fn page_new() {
 #[unsafe(no_mangle)]
 pub extern "C" fn page_resize(width: u16, height: u16, upright: bool, density: f64) {
     page(|page| page.resize(width, height, upright, density));
+}
+
+/// The file of the screen's font, for the text beside the canvas.
+#[unsafe(no_mangle)]
+pub extern "C" fn page_font() -> *const u8 {
+    FONT.as_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn page_font_len() -> usize {
+    FONT.len()
 }
 
 /// The height of the upright screen for a width of 1.

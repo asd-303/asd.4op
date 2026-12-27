@@ -123,7 +123,21 @@ fn drags_redraw_only_what_they_change() {
     ] {
         assert_eq!(window.drag(window.user.dial(knob)), Redraw::Parts(expected));
     }
-    assert_eq!(window.click(PAGE_ON), parts(&[Part::Display]));
+    // The knobs turn grey with the envelope.
+    let all = [
+        Part::Display,
+        Part::Knob(Knob::PITCH_ATTACK),
+        Part::Knob(Knob::PITCH_DECAY),
+        Part::Knob(Knob::PITCH_SUSTAIN),
+        Part::Knob(Knob::PITCH_RELEASE),
+        Part::Knob(Knob::PITCH_BY_VELOCITY),
+        Part::Knob(Knob::PITCH_BY_KEY),
+        Part::Knob(Knob::PITCH_INITIAL),
+        Part::Knob(Knob::PITCH_AMOUNT),
+        Part::Knob(Knob::PITCH_END),
+        Part::Knob(Knob::PITCH_TARGET),
+    ];
+    assert_eq!(window.click(PAGE_ON), parts(&all));
     window.click(FILTER);
     for knob in [
         Knob::FILTER_FREQUENCY,
@@ -202,7 +216,13 @@ fn only_new_arrangements_redraw_everything() {
     window.click(OPERATORS[0]);
     window.click(EMPTY);
     assert_eq!(window.click(EMPTY), parts(&[]));
-    assert_eq!(window.click(ON), parts(&[Part::Graph, Part::Display]));
+    let on = window.click(ON);
+    let Redraw::Parts(on) = on else {
+        panic!("{on:?}");
+    };
+    // With all twelve knobs, which turn grey.
+    assert_eq!(on[..2], [Part::Graph, Part::Display]);
+    assert_eq!(on.len(), 14, "{on:?}");
     assert_eq!(window.click(RETRIGGER), parts(&[Part::Display]));
 }
 
@@ -236,6 +256,30 @@ fn a_change_from_elsewhere_can_be_compared_too() {
     window.draw(&redraw);
     let view = window.user.view();
     assert_eq!(Redraw::between(&view, &view), parts(&[]), "an idle screen");
+}
+
+/// The matrix raises the level of the only operator that is heard, whose own is 0.
+#[test]
+fn the_summed_wave_turns_grey_with_the_last_operator() {
+    let mut window = Window::new();
+    window.user.automate("A Level", 0.0);
+    window.click(MAIN);
+    let target = Target::LevelA.number().into();
+    for (name, value) in [("Mod Wheel Target 1", target), ("Mod Wheel Amount 1", 0.5)] {
+        window.user.automate(name, value);
+    }
+    window.screen.draw(&window.user.view());
+    for (name, value) in [
+        ("Mod Wheel Amount 1", 0.0),
+        ("Mod Wheel Amount 1", 0.5),
+        ("A On", 0.0),
+    ] {
+        let before = window.user.view();
+        window.user.automate(name, value);
+        let redraw = Redraw::between(&before, &window.user.view());
+        assert_eq!(redraw, parts(&[Part::Graph, Part::Display]));
+        window.draw(&redraw);
+    }
 }
 
 #[test]

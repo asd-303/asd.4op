@@ -1,6 +1,6 @@
 //! The pages for the parts of the sound that are not an operator's, each in a file of its own.
 
-mod filter;
+pub(crate) mod filter;
 mod global;
 mod lfo;
 mod lfo_random;

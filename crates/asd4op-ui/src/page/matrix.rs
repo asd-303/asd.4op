@@ -166,7 +166,7 @@ fn draw_slot(
     if let Some(number) = number {
         let (from, to) = (middle.min(handle), middle.max(handle));
         let width = canvas.accent_width();
-        let colour = if obstacle.is_some() { LABEL } else { accent };
+        let colour = view.ink(obstacle.is_none());
         canvas.horizontal(from, to, y, width, colour);
         if let Some(typing) = view.readouts.typing_at(knob) {
             draw_typing(canvas, number, Align::Right, typing, accent);
