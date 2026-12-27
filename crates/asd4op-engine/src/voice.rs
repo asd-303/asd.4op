@@ -1955,3 +1955,17 @@ impl Settings {
         self.gain += step.gain;
     }
 }
+
+#[cfg(test)]
+impl Voice {
+    /// As if a sample of its feedback were this.
+    pub(crate) fn spoil_feedback(&mut self, sample: f32) {
+        self.fb[0][0][0] = sample;
+        self.twice.fb[0][0][0] = sample;
+    }
+
+    /// As if a sample like this had gone into the filter.
+    pub(crate) fn spoil_filter(&mut self, sample: f32) {
+        self.filter.spoil(sample);
+    }
+}

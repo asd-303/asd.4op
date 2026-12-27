@@ -51,6 +51,24 @@ fn a_click_on_a_random_wave_picks_it_and_one_on_any_other_leaves_it() {
     assert!(matches!(wave(&user), LfoWave::Shape(_)));
 }
 
+/// Of a later asd.4op. It plays as off, so the shape is what is picked. The number is kept until another
+/// wave is.
+#[test]
+fn an_unknown_kind_of_random_levels_shows_the_shape_until_a_wave_is_picked() {
+    for (at, random) in [(HELD, 1.0), (SMOOTH, 2.0)] {
+        let mut user = on_its_page();
+        user.automate("LFO Shape", 2.0);
+        user.automate("LFO Random", 9.0);
+        assert!(matches!(wave(&user), LfoWave::Shape(_)));
+        user.click(SHAPES[2]);
+        assert_eq!(user.edits, [], "it is picked already");
+        assert_eq!(user.value("LFO Random"), 9.0);
+        user.click(at);
+        assert_eq!(changed(&user.edits), ["LFO Random"]);
+        assert_eq!(user.value("LFO Random"), random);
+    }
+}
+
 #[test]
 fn random_levels_hide_the_steps_that_a_host_turns_on_with_them() {
     let mut user = on_its_page();

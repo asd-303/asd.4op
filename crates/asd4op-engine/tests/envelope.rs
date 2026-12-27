@@ -249,7 +249,9 @@ fn levels_and_straight_curves_give_the_shape_drawn() {
         );
     }
     // A note whose end level is not silent ends without a click, and does end.
-    assert!((levels[400] - 0.3).abs() < 3e-3);
+    // The release took exactly its time, so this is the first sample of the way from there to silence.
+    let first_step = 1.0 / (0.005 * SR);
+    assert!((levels[400] - (0.3 - first_step)).abs() < 1e-3);
     // The end fades out in 5 ms once every carrier is there.
     assert_eq!(levels[406], 0.0);
     assert_eq!(levels[499], 0.0);

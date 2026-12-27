@@ -13,10 +13,9 @@ pub enum Random {
 impl Random {
     pub const ALL: [Random; 2] = [Random::Held, Random::Smooth];
 
-    /// The one with a number, or the last one for a number that is too large.
+    /// The one with a number, or `None` for 0 and for one that this asd.4op does not know.
     pub fn from_number(number: u8) -> Option<Self> {
-        let place = usize::from(number).checked_sub(1)?;
-        Some(Self::ALL[place.min(Self::ALL.len() - 1)])
+        Self::ALL.into_iter().find(|own| own.number() == number)
     }
 
     pub fn number(self) -> u8 {

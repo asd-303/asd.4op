@@ -643,6 +643,14 @@ impl Filter {
         }
     }
 
+    /// As if a sample like this had gone into it, whatever is on.
+    #[cfg(test)]
+    pub(crate) fn spoil(&mut self, sample: f32) {
+        let ones = [1.0; crate::NUM_OPS];
+        self.run_ahead([sample], (&ones, &ones), 48_000.0);
+        self.row[0].0[0][0] = sample;
+    }
+
     /// Lets the second copy of the note go on from where the first one is.
     pub(crate) fn split(&mut self) {
         for held in self.row.iter_mut().flat_map(|two_poles| &mut two_poles.0) {

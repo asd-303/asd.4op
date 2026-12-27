@@ -466,3 +466,33 @@ fn what_is_left_of_a_note_is_no_note() {
     // Once the rest of the first has faded too.
     assert!(off(4320) < 1e-3, "{}", off(4320));
 }
+
+/// What is left of notes that are over takes up places too. A flood of them filled all, and then a note that
+/// was still held gave up its own, without a fade.
+#[test]
+fn a_flood_of_short_notes_leaves_a_held_one_alone() {
+    let patch = ringing(SaturationCurve::Soft, env(0.0, 0.0, 1.0, 0.0));
+    for rate in [48_000.0, 192_000.0] {
+        let mut engine = Engine::new(rate);
+        engine.set_patch(&patch);
+        engine.note_on(40, 1.0);
+        let mut second = vec![0.0; rate as usize / 5];
+        engine.render(&mut second);
+        let loud = |sound: &[f32]| sound.iter().fold(0.0f32, |most, s| most.max(s.abs()));
+        let before = loud(&second[second.len() / 2..]);
+        assert!(before > 0.05, "{before}");
+        let mut most = 0;
+        for n in 0..200 {
+            let key = 60 + (n % 40) as u8;
+            engine.note_on(key, 0.3);
+            engine.render(&mut vec![0.0; rate as usize / 2000]);
+            engine.note_off(key);
+            most = most.max(engine.active_voices());
+        }
+        assert_eq!(most, 48, "every place was taken");
+        engine.render(&mut vec![0.0; rate as usize / 2]);
+        engine.render(&mut second);
+        let after = loud(&second);
+        assert!((after / before - 1.0).abs() < 0.05, "{after}, not {before}");
+    }
+}

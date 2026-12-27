@@ -170,7 +170,7 @@ impl PitchLevel {
         semitones: 0.0,
     };
 
-    fn beside_the_note(semitones: f32) -> Self {
+    pub(crate) fn beside_the_note(semitones: f32) -> Self {
         let semitones = if semitones.is_nan() { 0.0 } else { semitones };
         Self {
             share: 0.0,

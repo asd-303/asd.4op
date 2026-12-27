@@ -3,8 +3,8 @@
 use asd4op_engine::env::{EnvParams, EnvShape};
 use asd4op_engine::params::*;
 use asd4op_engine::{
-    Engine, Looping, NUM_OPS, OP_A, Patch, PitchEnvelope, Playing, Shape, Tap, Target, Transport,
-    VoiceMode, key_to_hz,
+    Engine, Looping, NUM_OPS, OP_A, Patch, PitchEnvelope, Playing, Rules, Shape, Tap, Target,
+    Transport, VoiceMode, key_to_hz,
 };
 use std::f64::consts::TAU;
 
@@ -759,6 +759,45 @@ fn stays_finite_at_the_ends_of_every_setting() {
                     engine.release_all();
                     engine.render(&mut sound);
                     assert!(sound.iter().all(|s| s.is_finite() && s.abs() <= 12.0));
+                }
+            }
+        }
+    }
+}
+
+/// A late curve that is over within a sample, from where the pitch is almost at the amount: how much is
+/// left to go was no number there, and neither was any pitch of the note, nor any later note.
+#[test]
+fn a_key_pressed_again_next_to_the_amount_has_a_pitch() {
+    for rules in [Rules::FIRST, Rules::NEWEST] {
+        for (mode, again) in [(VoiceMode::Mono, 50), (VoiceMode::Poly, 48)] {
+            for attack_s in [1e-9, 2e-7, 1e-5] {
+                for gap in [1, 2, 5, 10, 20, 48, 96, 144, 240] {
+                    let what = format!("{rules:?}, {mode:?}, {attack_s} s, {gap} samples");
+                    let mut patch = sine(PitchEnvelope {
+                        amount: 24.0,
+                        attack_s,
+                        decay_s: 0.8,
+                        attack_curve: -1.0,
+                        decay_curve: -1.0,
+                        ..PitchEnvelope::default()
+                    });
+                    patch.rules = rules;
+                    patch.playing.mode = mode;
+                    patch.global.tone = 0.3;
+                    let mut engine = Engine::new(SR);
+                    engine.set_patch(&patch);
+                    engine.note_on(48, 1.0);
+                    engine.render(&mut vec![0.0; gap]);
+                    engine.note_on(again, 1.0);
+                    let mut sound = vec![0.0; 20 * MS];
+                    engine.render(&mut sound);
+                    assert!(sound.iter().all(|s| s.is_finite()), "{what}");
+                    // Silence would be no number either, only made harmless.
+                    let peak =
+                        |sound: &[f32]| sound.iter().fold(0.0f32, |most, s| most.max(s.abs()));
+                    let quietest = sound[MS..].chunks(10 * MS).map(peak).fold(1.0, f32::min);
+                    assert!(quietest > 0.5, "{what}: {quietest}");
                 }
             }
         }

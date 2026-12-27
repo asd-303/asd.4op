@@ -41,7 +41,8 @@ pub enum Kind {
     Multiplier,
     /// The number of a shape of the LFO, stepped.
     LfoShape,
-    /// Off (0) or the number of a [`Random`], stepped.
+    /// Off (0) or the number of a [`Random`], stepped, 0..=[`LAST_RANDOM`]. Not all of them have random
+    /// levels, see [`choices`].
     Random,
     /// 0..=1 mapped to 0.02 Hz..=20 Hz on a log curve.
     LfoRate,
@@ -376,8 +377,8 @@ pub use global::{
     VOLUME_BY_VELOCITY,
 };
 pub use lfo::{
-    LFO_AMOUNT, LFO_AMOUNT_2, LFO_FADE_IN, LFO_ON, LFO_PHASE, LFO_RANDOM, LFO_RATE, LFO_SHAPE,
-    LFO_STEP_BASE, LFO_STEP_COUNT, LFO_STEPS_ON, LFO_SYNC, LFO_SYNCED_RATE, LFO_TARGET,
+    LAST_RANDOM, LFO_AMOUNT, LFO_AMOUNT_2, LFO_FADE_IN, LFO_ON, LFO_PHASE, LFO_RANDOM, LFO_RATE,
+    LFO_SHAPE, LFO_STEP_BASE, LFO_STEP_COUNT, LFO_STEPS_ON, LFO_SYNC, LFO_SYNCED_RATE, LFO_TARGET,
     LFO_TARGET_2,
 };
 pub use matrix::{matrix_amount, matrix_target};
@@ -550,8 +551,12 @@ fn format_by(rules: Rules, kind: Kind, v: f64) -> String {
         Kind::Multiplier => format!("x{}", multiplier(v)),
         Kind::LfoShape => LfoShape::from_number(v.round() as u8).name().to_string(),
         Kind::Random => {
-            let random = Random::from_number(v.round() as u8);
-            random.map_or(NO_RANDOM, Random::name).to_string()
+            // Every number needs a text of its own, to be found again by it.
+            match (Random::from_number(v.round() as u8), v.round()) {
+                (Some(random), _) => random.name().to_string(),
+                (None, 0.0) => NO_RANDOM.to_string(),
+                (None, number) => format!("{NO_RANDOM} ({number:.0})"),
+            }
         }
         Kind::LfoRate => format!("{} Hz", three_digits(lfo_hz(v))),
         Kind::NoteLength => note_length::note_name(v).to_string(),
@@ -692,12 +697,9 @@ fn parse_by(rules: Rules, kind: Kind, text: &str) -> Option<f64> {
             let shape = shapes.find(|shape| shape.name() == text)?;
             Some(shape.number().into())
         }
-        Kind::Random if text == NO_RANDOM => Some(0.0),
-        Kind::Random => {
-            let mut all = Random::ALL.into_iter();
-            let random = all.find(|random| random.name() == text)?;
-            Some(random.number().into())
-        }
+        Kind::Random => (0..=LAST_RANDOM as u8)
+            .map(f64::from)
+            .find(|number| format_value(kind, *number) == text),
         Kind::LfoRate => hertz().map(hz_to_lfo),
         Kind::NoteLength => note_length::note_named(&text),
         Kind::Degrees => with_unit("°").or_else(|| with_unit("deg")),

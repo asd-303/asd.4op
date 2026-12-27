@@ -162,7 +162,7 @@ fn the_parameters_of_the_lfo_are_frozen() {
         (LFO_TARGET, 128, "LFO Target", 31.0, 1.0, true),
         (LFO_STEPS_ON, 129, "LFO Steps On", 1.0, 0.0, true),
         (LFO_STEP_COUNT, 130, "LFO Step Count", 16.0, 16.0, true),
-        (LFO_RANDOM, 147, "LFO Random", 2.0, 0.0, true),
+        (LFO_RANDOM, 147, "LFO Random", 15.0, 0.0, true),
         (LFO_TARGET_2, 148, "LFO Target 2", 31.0, 0.0, true),
         (LFO_AMOUNT_2, 149, "LFO Amount 2", 1.0, 0.0, false),
     ];

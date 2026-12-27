@@ -299,14 +299,15 @@ fn the_envelope_and_the_wheel_move_depth_and_pitch_together() {
     let mut patch = raised(Shape::Triangle, 6.0);
     patch.ops[OP_B].env.attack_s = 0.15;
     let (hz, level) = still(&patch, 44);
-    // An envelope has the level of the end of each sample, which on the mean is half of one earlier.
+    // An envelope has the level of the end of each sample, which is played in two halves: a whole sample
+    // early at the first and half of one at the second.
     let attack = |x: usize, time: f64| match x {
-        OP_B => level(x, time) * ((time + 0.5 / f64::from(SR)) / 0.15).min(1.0),
+        OP_B => level(x, time) * ((time + 0.75 / f64::from(SR)) / 0.15).min(1.0),
         _ => level(x, time),
     };
     let expected = formula(&patch, SR, 14_400, &hz, &attack);
     let left = left_of(&note(&patch, SR, 44, 14_400), &expected);
-    assert!(left < -45.0, "envelope: {left}");
+    assert!(left < -55.0, "envelope: {left}");
 
     // The wheel, moved before the note, adds to the level.
     let mut patch = raised(Shape::Triangle, 1.0);
