@@ -72,17 +72,17 @@ fn every_kind_on_the_preset_page_has_its_sounds() {
         (kind, kinds.filter(|other| *other == Some(kind)).count())
     });
     let expected = [
-        ("bass", 11),
+        ("bass", 13),
         ("brass", 2),
-        ("chord", 4),
+        ("chord", 5),
         ("clap", 2),
         ("crash", 1),
-        ("fm", 8),
+        ("fm", 9),
         ("fx", 6),
         ("hat", 4),
         ("keys", 5),
         ("kick", 5),
-        ("lead", 10),
+        ("lead", 11),
         ("pad", 5),
         ("perc", 6),
         ("pluck", 5),

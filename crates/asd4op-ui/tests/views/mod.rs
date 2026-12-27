@@ -804,6 +804,7 @@ pub fn presets_first_page() -> View {
 /// All presets of one kind, for a user without any of their own.
 pub fn presets_kind() -> View {
     let names = [
+        "lead bright swarm",
         "lead hard stab",
         "lead harmonic stepper",
         "lead hopping fm riff",
