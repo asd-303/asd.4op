@@ -17,9 +17,9 @@ const PLOT: Region = (284.0, 97.0, 936.0, 284.0);
 const HIGH_PLOT: Region = (284.0, 97.0, 936.0, 398.0);
 const LOOP_LENGTH: Region = (640.0, 284.0, 936.0, 306.0);
 const KNOBS: Region = (284.0, 320.0, 936.0, 560.0);
+const UPPER_KNOBS: Region = (284.0, 320.0, 936.0, 430.0);
 /// The upper row on the wave page without the switch at its right end, and the lower one.
 const PHASE_AND_SYNC: Region = (284.0, 320.0, 700.0, 430.0);
-const UPPER_KNOBS: Region = (284.0, 320.0, 936.0, 430.0);
 const LOWER_KNOBS: Region = (284.0, 440.0, 936.0, 560.0);
 /// On the global page. Those beside them are of the unison.
 const SHAPER_KNOBS: Region = (284.0, 320.0, 545.0, 430.0);
