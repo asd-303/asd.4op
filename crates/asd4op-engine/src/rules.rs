@@ -116,6 +116,13 @@ impl Rules {
         self.0 >= 1
     }
 
+    /// Whether a filter without ladder and saturation rings out when the operators of a note are through.
+    ///
+    /// Before 1 what it still holds is thrown away within a sample, which clicks.
+    pub(crate) fn filters_ring_out(self) -> bool {
+        self.0 >= 1
+    }
+
     /// Where an offset moves a target's value `base`, as [`Target::moved`], which knows the first
     /// rules only.
     pub fn moved(self, target: Target, base: f32, offset: f32) -> f32 {

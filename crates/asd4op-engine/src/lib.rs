@@ -504,7 +504,8 @@ impl Engine {
     }
 
     /// The one voice of a solo mode: the newest that sounds, or else a free one. Any other
-    /// voice that still sounds, from before the mode changed, is let go.
+    /// voice that still sounds, from before the mode changed, is let go, and a filter that rings out
+    /// makes room.
     fn solo_index(&mut self, audible: u8) -> usize {
         let sounding = self
             .voices
@@ -517,6 +518,10 @@ impl Engine {
             .or_else(|| self.voices.iter().position(|v| v.is_idle(audible)))
             .unwrap_or(0);
         self.let_go_of_all_but(idx);
+        let sample_rate = self.sample_rate;
+        for v in self.voices.iter_mut().filter(|v| v.is_ringing(audible)) {
+            v.fade_out(sample_rate);
+        }
         idx
     }
 
@@ -533,13 +538,11 @@ impl Engine {
     }
 
     fn fade_down_to(&mut self, most: usize, audible: u8) {
-        let notes = |voices: &[Voice]| {
-            let sounding = voices
-                .iter()
-                .filter(|v| !v.is_over(audible) && !v.is_fading());
-            sounding.count()
+        let taken = |voices: &[Voice]| {
+            let taken = voices.iter().filter(|v| v.takes_a_place(audible));
+            taken.count()
         };
-        while notes(&self.voices) > most {
+        while taken(&self.voices) > most {
             let Some(idx) = self.steal_index(audible) else {
                 break;
             };
@@ -547,23 +550,18 @@ impl Engine {
         }
     }
 
-    /// Prefer the oldest releasing voice, then the oldest voice; never one that fades out
-    /// already.
+    /// Prefer the oldest voice in which only the filter rings out, then the oldest releasing one, then
+    /// the oldest; never one that fades out already.
     fn steal_index(&self, audible: u8) -> Option<usize> {
-        let oldest = |only_releasing: bool| {
-            self.voices
-                .iter()
-                .enumerate()
-                .filter(|(_, v)| !v.is_over(audible) && !v.is_fading())
-                .filter(|(_, v)| !only_releasing || !v.is_gated(audible))
-                .min_by_key(|(_, v)| v.age)
-                .map(|(i, _)| i)
-        };
-        oldest(true).or_else(|| oldest(false))
+        let taken = self.voices.iter().enumerate();
+        taken
+            .filter(|(_, v)| v.takes_a_place(audible))
+            .min_by_key(|(_, v)| (!v.is_ringing(audible), v.is_gated(audible), v.age))
+            .map(|(i, _)| i)
     }
 
     /// A free voice for a new note, or else the one whose note has been over for longest and that only the
-    /// ladder or the saturation still sounds on in, or else the one that has faded out furthest.
+    /// filter still sounds on in, or else the one that has faded out furthest.
     fn free_index(&self, audible: u8) -> usize {
         let fading = self
             .voices

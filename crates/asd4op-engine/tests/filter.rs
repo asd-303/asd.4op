@@ -2,8 +2,8 @@
 
 use asd4op_engine::env::{EnvParams, EnvShape, Looping};
 use asd4op_engine::{
-    Engine, FilterPatch, FilterType, Moment, NUM_ALGORITHMS, NUM_OPS, Patch, SaturationCurve,
-    Shape, Source, Target, key_to_hz,
+    Engine, FilterPatch, FilterType, Moment, NUM_ALGORITHMS, NUM_OPS, Patch, Rules,
+    SaturationCurve, Shape, Source, Target, key_to_hz,
 };
 use std::f64::consts::{PI, TAU};
 
@@ -607,6 +607,8 @@ fn a_filter_that_is_off_changes_no_sample() {
     }
 }
 
+/// However long the filter's envelope takes. By the first rules it ends at once, and by the new ones when the
+/// filter has rung out, which takes longest with this one.
 #[test]
 fn a_voice_ends_when_its_operators_are_silent() {
     let ringing = FilterPatch {
@@ -617,12 +619,18 @@ fn a_voice_ends_when_its_operators_are_silent() {
         },
         ..filter(FilterType::Low, true, 20.0)
     };
-    let mut engine = sounding(SR, &sine(440.0, ringing));
-    render(&mut engine, 4800);
-    engine.note_off(KEY);
-    render(&mut engine, 9600);
-    assert_eq!(engine.active_voices(), 0);
-    assert_eq!(peak(&render(&mut engine, 480)), 0.0);
+    for (rules, samples) in [(Rules::FIRST, 9600), (Rules::NEWEST, 96_000)] {
+        let patch = Patch {
+            rules,
+            ..sine(440.0, ringing)
+        };
+        let mut engine = sounding(SR, &patch);
+        render(&mut engine, 4800);
+        engine.note_off(KEY);
+        render(&mut engine, samples);
+        assert_eq!(engine.active_voices(), 0, "{rules:?}");
+        assert_eq!(peak(&render(&mut engine, 480)), 0.0);
+    }
 }
 
 fn note_with(patch: &Patch, source: Option<Source>) -> Vec<f32> {
