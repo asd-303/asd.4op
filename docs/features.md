@@ -240,7 +240,7 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   has no others
 - ✅ Factory sounds, built into the plugin and listed among the user's own, whose names are brighter.
   They cannot be saved over or deleted; a preset of the user with the same name takes their
-  place. There are 63
+  place. There are 87
 - ✅ Picking a sound on the list of presets loads it, closes the list and goes back to the page it was
   opened from. The name in the top bar opens it again, in the same category at the current preset,
   and closes it, as Esc does. A preset that cannot be loaded leaves it open, with the reason. The
