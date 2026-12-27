@@ -148,7 +148,7 @@ fn unknown_curve(view: &View) -> Option<&str> {
 /// Where the header's switches begin, with some room before them.
 pub(crate) fn switches_left(view: &View) -> f64 {
     let is_named_by_number = ladder_name(view) != SWITCHES[LADDER];
-    if is_named_by_number { 460.0 } else { 480.0 }
+    if is_named_by_number { 452.0 } else { 480.0 }
 }
 
 /// Where the name before the curves begins, with some room, unless the envelope is there. It is the same

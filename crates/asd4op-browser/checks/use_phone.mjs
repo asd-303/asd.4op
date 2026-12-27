@@ -73,6 +73,8 @@ const [width, across, tallest] = await evaluate(
   "[asd4op.inside.screen.clientWidth, document.documentElement.scrollWidth, asd4op.inside.screen.clientHeight]",
 );
 check("it is as wide as the phone and no wider", width === 390 && across === 390, `${width} by ${tallest}`);
+const bar = await evaluate("asd4op.inside.sound.getBoundingClientRect().top");
+check("the line about the sound is over the keys", bar > 600 && bar < tallest, bar);
 await keep("upright-before-a-tap");
 await evaluate("document.body.style.paddingBottom = '1200px'; 1");
 await tap(...KEYS[0]);
@@ -164,6 +166,44 @@ for (const [name, ...size] of [["wide-1440", 1440, 900, 1], ["wide-768", 768, 10
   await page.resize(...size);
   await keep(name);
 }
+
+// ---- Started by a tap, as a site does it
+
+const own = page;
+const tapped = `${await serve(folder, 0, (name, content) => {
+  if (!name.startsWith("index.") || !name.endsWith(".js")) return content;
+  return `${content.toString().split("\n")[0]}
+    const element = document.getElementById("synth");
+    element.innerHTML = "<button>play</button>";
+    Object.assign(element.firstChild.style, { width: "390px", height: "200px" });
+    window.said = [];
+    element.firstChild.onclick = async () => {
+      window.wasActive = navigator.userActivation?.hasBeenActive;
+      window.asd4op = await start(element);
+      const { sound } = asd4op.inside;
+      const note = () => said.push(sound.textContent);
+      note();
+      new MutationObserver(note).observe(sound, { childList: true });
+    };`;
+})}`;
+page = await openPage(tapped, { width: 390, height: 844, scale: 2, phone: true, waits: false });
+await wait(500);
+await tap(200, 100);
+for (let n = 0; n < 100 && !(await page.evaluate("Boolean(window.asd4op)")); n += 1) await wait(50);
+await wait(2500);
+const [state, wasActive] = await page.evaluate("[asd4op.inside.audio.state, String(window.wasActive)]");
+check("a tap that starts the synth counts as one", wasActive !== "false", wasActive);
+if (isFirefox && process.env.FIREFOX_SOUND !== "pulse") {
+  // Its sound often does not start at all with the device that takes sound as fast as it comes.
+  console.log("       left out without FIREFOX_SOUND=pulse: whether that turns the sound on");
+} else {
+  check("it turns the sound on", state === "running", state);
+  const asked = await page.evaluate("said.join('')");
+  check("and no other is asked for", asked === "", asked);
+}
+await keep("started-by-a-tap");
+await page.close();
+page = own;
 
 // ---- The end
 

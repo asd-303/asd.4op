@@ -1,18 +1,34 @@
-:host { display: block; }
+/* Dark, so that the browser draws the arrows of a number so. */
+:host { display: block; color-scheme: dark; }
 #root {
   position: relative;
   background: #191816;
   color: #a5a29b;
-  font: 14px/20px system-ui, sans-serif;
+  /* The first is the synth's own. A name of a MIDI keyboard may have letters that it lacks. */
+  font: 14px/20px "asd.4op", system-ui, sans-serif;
   text-align: center;
   outline: none;
   -webkit-tap-highlight-color: transparent;
 }
-#sound { margin: 0; padding: 8px 16px; }
-#sound.off { background: #bfff00; color: #191816; font-weight: 600; cursor: pointer; }
-#sound.failed { color: #ff8a70; }
+#news { margin: 0; padding: 8px 16px; }
+#news.failed { color: #ff8a70; }
+#news:empty, #sound:empty { display: none; }
+/* As wide as the screen in it. */
+#stage { position: relative; width: fit-content; margin: 0 auto; }
+/* Over the lower end of the keys. */
+#sound {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 8px 16px;
+  background: #bfff00;
+  color: #191816;
+  cursor: pointer;
+}
 /* A double tap is one on the synth and no zoom. Whether a finger moves the page, the script decides. */
-#screen { display: block; margin: 0 auto; touch-action: manipulation; }
+#screen { display: block; touch-action: manipulation; }
 #screen, #sound { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* Has the phone's keyboard come up, at the place of the text that is typed, and is not seen. */
 #typed {
@@ -44,6 +60,4 @@ button { text-decoration: underline; cursor: pointer; }
 @media (hover: none) {
   .keys { display: none; }
   #more { gap: 4px 20px; }
-  #sound { position: absolute; z-index: 1; left: 0; right: 0; }
-  #sound.on { display: none; }
 }

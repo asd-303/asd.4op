@@ -32,6 +32,9 @@ const synth = await start(element, { preset: "bass acid saw", tempo: 120 });
 - `synth.stop()` ends the sound and takes it out of the page. It also stops by itself once its element is no
   longer in the page. In a hidden tab it is silent.
 
+Call `start` in the click or tap that asks for the synth, and the sound is on without another one. Else, and
+when a phone takes the sound away, a line over the keys asks for a tap. While all is well nothing is said.
+
 It is as wide as the element and as high as it then has to be, but not higher than the window. In an element
 narrower than 600 pixels, in a window that is higher than wide, it shows the upright screen.
 
@@ -72,5 +75,6 @@ node checks/compare_presets.mjs "$page"/asd4op.*.wasm FOLDER
 ```
 
 `BROWSER_TO_CHECK=firefox` runs the first two and `measure.mjs` in firefox. The browsers run without a window
-or a sound device, with a profile of their own. `CHROMIUM` and `FIREFOX` name other programs than `chromium`
+or a sound device, with a profile of their own. Firefox's sound does not always start without a device, so
+one check is left out there unless `FIREFOX_SOUND=pulse` says that a PulseAudio with a null sink runs. `CHROMIUM` and `FIREFOX` name other programs than `chromium`
 and `firefox`.
