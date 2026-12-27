@@ -206,7 +206,8 @@ struct Measured {
     peak: f64,
     /// Of both sides together.
     loudness: f64,
-    /// 0 for sides that have nothing to do with each other.
+    /// 0 for sides that have nothing to do with each other, and below 0 for sides that go against each
+    /// other, which gets thin where both are added up.
     alike: f64,
 }
 
@@ -217,7 +218,7 @@ fn measured([left, right]: &Stereo) -> Measured {
     Measured {
         peak: 20.0 * f64::from(highest).log10(),
         loudness: 10.0 * (energy(left) + energy(right)).log10(),
-        alike: (both / (energy(left) * energy(right)).sqrt()).abs(),
+        alike: both / (energy(left) * energy(right)).sqrt(),
     }
 }
 
@@ -289,15 +290,19 @@ fn a_note_starts_no_louder_and_as_wide_as_with_random_starts() {
                     peak.add(own.peak, &of(|m| m.peak));
                     loudness.add(own.loudness, &of(|m| m.loudness));
                     alike.push(own.alike);
-                    random_alike.push(at_share(&of(|m| m.alike), 0.5));
+                    random_alike.push(at_share(&of(|m| m.alike.abs()), 0.5));
                 }
             }
         }
         peak.assert_typical(&format!("{copies} copies, peak"));
         loudness.assert_typical(&format!("{copies} copies, loudness"));
+        let either_way = mean(&alike.iter().map(|alike| alike.abs()).collect::<Vec<f64>>());
         let (alike, random_alike) = (mean(&alike), mean(&random_alike));
-        println!("{copies} copies: sides alike {alike:.3}, random {random_alike:.3}");
-        assert!(alike < random_alike, "{copies}");
+        println!(
+            "{copies} copies: sides alike {either_way:.3}, random {random_alike:.3}; with its sign {alike:+.3}"
+        );
+        assert!(either_way < random_alike, "{copies}");
+        assert!(alike > -0.1, "{copies}");
     }
 }
 

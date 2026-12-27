@@ -86,17 +86,18 @@ const SHARES: [&[f32]; MAX_UNISON - 1] = {
 /// They were searched for. The first 50 ms of a note were measured with many sets, at 0 to 100 cents over
 /// four octaves, for a saw, a square, a sine, three pairs of FM, and two saws an octave apart, beside 300
 /// random starts. These are of the best sets for each number of copies. On average over all of that the
-/// peaks, the loudness and what the sides have in common are below the middle one of the random starts. A
-/// peak or a loudness is above nine of ten of those in at most one of 16 cases. Evenly spaced points would
-/// not do: as the pitches are evenly spaced too, all copies would soon come together in one loud peak.
+/// peaks, the loudness and what the sides have in common are below the middle one of the random starts.
+/// Sides that go against each other counted double, because such a note gets thin where both are added up.
+/// Evenly spaced points would not do: as the pitches are evenly spaced too, all copies would soon come
+/// together in one loud peak.
 const STARTS: [&[u8]; MAX_UNISON - 1] = [
-    &[235, 63],
-    &[0, 199, 215],
-    &[1, 92, 48, 86],
+    &[29, 172],
+    &[246, 41, 23],
+    &[54, 1, 88, 90],
     &[77, 108, 22, 64, 185],
     &[151, 173, 209, 40, 241, 150],
     &[112, 222, 178, 18, 195, 235, 223],
-    &[159, 144, 68, 206, 106, 200, 230, 236],
+    &[158, 168, 193, 253, 156, 21, 73, 220],
 ];
 
 /// The points of [`STARTS`] for so many copies, two or more, in cycles, 0..2.
