@@ -23,6 +23,8 @@ const PHASE_AND_SYNC: Region = (284.0, 320.0, 700.0, 430.0);
 const LOWER_KNOBS: Region = (284.0, 440.0, 936.0, 560.0);
 /// On the global page. Those beside them are of the unison.
 const SHAPER_KNOBS: Region = (284.0, 320.0, 545.0, 430.0);
+/// Under the plot of that page, over the knobs of the unison.
+const FIXED_START: Region = (545.0, 280.0, 936.0, 306.0);
 /// B in the graph of algorithm 3, without the lines under it.
 const OPERATOR_B: Region = (80.0, 200.0, 141.0, 262.0);
 
@@ -148,6 +150,12 @@ fn the_lfo_is_grey_while_nothing_is_heard_of_it() {
 fn the_shaper_is_grey_when_it_is_off() {
     let off = |view: &mut View| view.patch.global.shaper.on = false;
     assert_grey_when_off("shaper", &views::global(), off, &[PLOT, SHAPER_KNOBS]);
+}
+
+#[test]
+fn the_fixed_start_is_grey_without_copies() {
+    let alone = |view: &mut View| view.patch.global.unison.voices = 1;
+    assert_grey_when_off("fixed start", &views::fixed_start(), alone, &[FIXED_START]);
 }
 
 #[test]

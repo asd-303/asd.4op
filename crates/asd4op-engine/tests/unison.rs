@@ -145,6 +145,7 @@ fn unison(voices: usize, detune: f32, width: f32) -> Unison {
         voices: voices as u8,
         detune,
         width,
+        ..Unison::default()
     }
 }
 
@@ -636,6 +637,7 @@ fn broken_settings_play_something_sane() {
                 voices,
                 detune: value,
                 width: value,
+                ..Unison::default()
             };
             let sound = note(&alone(Shape::Sine, broken), 60, 480).concat();
             assert!(sound.iter().all(|s| s.is_finite() && s.abs() < 3.0));
