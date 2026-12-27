@@ -32,8 +32,10 @@ console.log(`new sound: ${comparePicture("new")}`);
 const decibels = (ratio) => (ratio > 0 ? 20 * Math.log10(ratio) : -Infinity);
 let same = 0;
 let failures = 0;
-// By the last bit of the maths functions they differ. More than this is something else.
-const MOST_DECIBELS = -80;
+// By the last bit of the maths functions they differ. Where that bit is one of the pitch of a detuned copy,
+// the copy drifts away, the faster the higher it is and the more FM it has: one bit is -69 dB for the ride
+// with fixed frequencies up to 5 kHz. More than this is something else.
+const MOST_DECIBELS = -65;
 for (let number = 0; existsSync(join(folder, `${number}.f32`)); number += 1) {
   play.nextPreset();
   const picture = comparePicture(number);
