@@ -46,6 +46,43 @@ fn the_screens_minus_and_multiplication_signs_are_understood() {
 }
 
 #[test]
+fn a_decimal_comma_means_the_same_as_a_point() {
+    for (kind, comma, point) in [
+        (Kind::Time, "12,5", "12.5"),
+        (Kind::Time, "1,2 s", "1.2 s"),
+        (Kind::Db, "−7,2 dB", "-7.2 dB"),
+        (Kind::Level, "−7,2 dB", "-7.2 dB"),
+        (Kind::Level, "62,5 %", "62.5 %"),
+        (Kind::SignedPercent, "-12,5 %", "-12.5 %"),
+        (Kind::Coarse, "×0,5", "x0.5"),
+        (Kind::Cutoff, "2,5 kHz", "2.5 kHz"),
+        (Kind::LfoRate, "0,25 Hz", "0.25 Hz"),
+        (Kind::GlideTime, "0,5 s", "0.5 s"),
+        (Kind::Beats, "1,5 beats", "1.5 beats"),
+        (Kind::Cents, "7,5 ct", "7.5 ct"),
+        (Kind::Pan, "12,5 L", "12.5 l"),
+        (Kind::Pan, "-12,5", "-12.5"),
+    ] {
+        let value = parse_value(kind, comma);
+        assert!(value.is_some(), "{comma}");
+        assert_eq!(value, parse_value(kind, point), "{comma}");
+    }
+}
+
+#[test]
+fn a_k_alone_is_a_thousand_hertz() {
+    for kind in [Kind::Hz, Kind::Cutoff] {
+        for text in ["1k", "1 K", "1,0k"] {
+            let value = parse_value(kind, text);
+            assert_eq!(value, parse_value(kind, "1 kHz"), "{text}");
+            assert!(value.is_some(), "{text}");
+        }
+        assert_eq!(parse_value(kind, "k"), None);
+    }
+    assert_eq!(parse_value(Kind::Time, "1k"), None);
+}
+
+#[test]
 fn text_that_is_no_number_has_no_value() {
     let long = "9".repeat(100_000);
     let wrong = [
@@ -58,6 +95,10 @@ fn text_that_is_no_number_has_no_value() {
         "abc",
         "1 2",
         "1..2",
+        ",",
+        "1,,2",
+        "1,000,5",
+        "1,000.5",
         "nan",
         "inf",
         "-infinity",
