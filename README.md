@@ -17,15 +17,14 @@ You build a sound by letting the operators shape each other (FM), by drawing the
 The screen always shows you how they are connected and what is sounding.
 It comes with 87 presets, from basses and leads to drums and keys.
 
-> This is a beta. It makes music already, but you may find bugs. Please
-> [tell us](https://github.com/asd-303/asd.4op/issues) when you do.
+> You may find bugs. Please [tell us](https://github.com/asd-303/asd.4op/issues) when you do.
 
 ## What it does
 
 | | |
 |:---:|:---:|
 | <img src="docs/images/harmonics.png" alt="The harmonics of the preset bass rolling saw"><br>**Draw the harmonics**<br>Sine, saw, square, triangle, noise, or up to 64 harmonics of your own | <img src="docs/images/algorithms.png" alt="The twelve ways to connect the operators"><br>**Connect the operators**<br>Twelve algorithms, and feedback on every operator |
-| <img src="docs/images/loop.png" alt="An envelope of the preset fm vowel growl"><br>**Shape every note**<br>An envelope for each operator, with curves you drag and loops in time with the song | <img src="docs/images/filter.png" alt="The filter of the preset bass squelch line"><br>**Filter each voice**<br>Low-pass, high-pass, band-pass and notch, 12 or 24 dB, with drive |
+| <img src="docs/images/loop.png" alt="An envelope of the preset fm vowel growl"><br>**Shape every note**<br>An envelope for each operator, with curves you drag and loops in time with the song | <img src="docs/images/filter.png" alt="The filter of the preset bass squelch line"><br>**Filter each voice**<br>Low-pass, high-pass, band-pass and notch with 12 or 24 dB, or a ladder with 6, 12, 18 or 24 dB, all with drive |
 | <img src="docs/images/lfo.png" alt="The drawn steps of the preset lead hopping fm riff"><br>**Make it move**<br>An LFO in time with the song, as a wave or as 16 steps you draw | <img src="docs/images/pitch.png" alt="The pitch envelope of the preset kick"><br>**Bend the pitch**<br>A pitch envelope for kicks, zaps and plucks |
 | <img src="docs/images/matrix.png" alt="The matrix of the preset pad warm analog"><br>**Play with expression**<br>Velocity, key, aftertouch, bend and mod wheel, two targets each | <img src="docs/images/global.png" alt="The global page of the preset lead wild saws"><br>**Make it wide or rough**<br>Unison with up to eight copies, a shaper with three curves, spread and pan |
 | <img src="docs/images/main.png" alt="The wave of the preset fm drifting hollow pair"><br>**See the whole sound**<br>The wave of all operators together, played by the real engine | <img src="docs/images/presets.png" alt="The sheet of presets"><br>**Start from a sound**<br>87 presets come with it. Your own are small files that you can share |
@@ -35,6 +34,8 @@ Every picture shows a preset that comes with asd.4op. And there is more:
 - **See the modulation.** A knob shows how far its sources move it, and you can change the amount right there.
 - **Type any value.** Double-click a value and type it. Double-click a knob to put it back.
 - **Your colour.** Click the logo on the screen and pick one of ten.
+- **It also runs in a web page.** The [browser version](crates/asd4op-browser/README.md) has the same
+  engine, screen and presets. It cannot save sounds.
 - **Band-limited waves.** Saw, square and drawn waves stay clean at every note, also while the pitch moves.
 
 [docs/features.md](docs/features.md) lists everything, and what is still missing.
@@ -123,7 +124,14 @@ The story behind asd.4op is on the blog: [And now for something completely diffe
 
 ## Build it yourself
 
-You need [Rust](https://rustup.rs), and a C++ compiler for VST3 and AU.
+You need [Rust](https://rustup.rs), and a C++ compiler for VST3 and AU. On Linux the window also needs the
+development files of X11. On Ubuntu and Debian:
+
+```sh
+sudo apt-get install libx11-dev libx11-xcb-dev
+```
+
+Then:
 
 ```sh
 cargo test --workspace

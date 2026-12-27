@@ -1,6 +1,6 @@
 # asd.4op features
 
-Everything asd.4op v0.1 is meant to do, with where each part stands.
+Everything asd.4op is meant to do, with where each part stands.
 
 Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 
@@ -224,7 +224,8 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 
 ## Interface and formats
 - ✅ asd.4op's own screen, as large as you like from 75 to 300 %: every parameter by
-  dragging, with the mouse wheel, or typed as a number with its unit
+  dragging, with the mouse wheel, or typed as a number with its unit, with a point or a comma before the
+  decimals; "1k" is 1 kHz
 - ✅ A double-click on a knob's dial, or on a slider, puts it back where it stands in a new asd.4op,
   as one change for the host; on its number it types. On a point of an envelope it puts back what the
   point moves. An operator in the graph only gets selected, since going back would silence some
@@ -291,6 +292,8 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 - ✅ A source that does nothing where it is set to is grey, on the matrix and the LFO page, with the
   reason after the target: off, not heard, at its limit, too little for the next whole ratio, one
   voice, fixed, in sync, or noise. The engine's own rules say so. Choosing a target switches nothing on
+- ✅ The LFO's rate, phase, fade-in and steps are grey while nothing is heard of it, and so is the filter's
+  envelope while its amount is 0 %
 - ✅ A small glow on what sounds: the selected operator, the line of its envelope, of the filter
   or of the wave, and the output
 - 🟡 The computer's keyboard stays with the host, for playing notes, except while something is typed:
@@ -307,6 +310,10 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   later (CLAP, VST3, AU; Apple and Intel) and Linux with glibc 2.35 or later (CLAP, VST3; 64-bit Intel
   and AMD). A version's tag makes a draft of its GitHub release. Nothing is signed with a paid
   account, so Windows and macOS warn about it
+- 🟡 A browser version: the same engine, screen and factory sounds in a web page, played with the mouse, the
+  computer's keys, a MIDI keyboard where the browser allows it, or fingers on a phone, which has an upright
+  screen of its own. Checked by a program in Chromium and Firefox; not yet tried in Safari. It cannot save
+  sounds
 - ✅ On Windows, settings and presets are in `%APPDATA%\asd.4op`
 
 ## Developer tools (not shipped)
