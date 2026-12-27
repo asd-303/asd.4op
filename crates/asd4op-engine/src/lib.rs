@@ -219,6 +219,35 @@ fn share_of(rules: Rules) -> f32 {
 /// Where the random numbers start.
 const RANDOM_SEED: u32 = 0x9e37_79b9;
 
+/// Whether every sample is a number, and not infinite.
+fn are_numbers(sound: &[f32]) -> bool {
+    // Without a way out in the middle, so that many go at once.
+    sound.iter().fold(true, |all, s| all & s.is_finite())
+}
+
+/// For the host, and for all that comes after.
+#[cold]
+fn silence_no_numbers(sound: &mut [f32]) {
+    for sample in sound.iter_mut().filter(|sample| !sample.is_finite()) {
+        *sample = 0.0;
+    }
+}
+
+/// Ends the voices that would go on with what is no number. None should ever come up, but one that does
+/// stays in what filters and feedback hold, and with it every note of a voice that goes on from note to
+/// note is lost.
+#[cold]
+fn end_broken_voices(voices: &mut [Voice], block: &Block) {
+    for v in voices.iter_mut().filter(|v| !v.is_idle(block.audible)) {
+        let mut next = [0.0; modulation::SPAN];
+        let mut going_on = *v;
+        going_on.render(&mut next, None, block);
+        if !are_numbers(&next) {
+            *v = Voice::default();
+        }
+    }
+}
+
 pub fn key_to_hz(key: u8) -> f32 {
     pitch_hz(f32::from(key))
 }
@@ -506,7 +535,8 @@ impl Engine {
         oldest(true).or_else(|| oldest(false))
     }
 
-    /// A free voice for a new note, or else the one that has faded out furthest.
+    /// A free voice for a new note, or else the one whose note has been over for longest and that only the
+    /// ladder or the saturation still sounds on in, or else the one that has faded out furthest.
     fn free_index(&self, audible: u8) -> usize {
         let fading = self
             .voices
@@ -514,9 +544,13 @@ impl Engine {
             .enumerate()
             .filter(|(_, v)| v.is_fading());
         let furthest = fading.min_by(|(_, a), (_, b)| a.fade_left().total_cmp(&b.fade_left()));
+        let notes = self.voices.iter().enumerate();
+        let over = notes.filter(|(_, v)| v.is_over(audible));
+        let oldest = over.min_by_key(|(_, v)| v.age);
         self.voices
             .iter()
             .position(|v| v.is_idle(audible))
+            .or(oldest.map(|(i, _)| i))
             .or(furthest.map(|(i, _)| i))
             .unwrap_or(0)
     }
@@ -737,6 +771,11 @@ impl Engine {
         for v in self.voices.iter_mut().filter(|v| !v.is_idle(block.audible)) {
             v.render(out, right.as_deref_mut(), &block);
         }
+        if !are_numbers(out) || right.as_deref().is_some_and(|right| !are_numbers(right)) {
+            end_broken_voices(&mut self.voices, &block);
+            silence_no_numbers(out);
+            silence_no_numbers(right.as_deref_mut().unwrap_or_default());
+        }
         if self.tap == Tap::Mix {
             let (global, sample_rate) = (&self.patch.global, self.sample_rate);
             let after_silence = !self.sounded;
@@ -744,6 +783,11 @@ impl Engine {
             for ((channel, shaping), tilt) in channels.zip(&mut self.shaping).zip(&mut self.tilt) {
                 shaping.run(channel, &global.shaper, sample_rate, after_silence);
                 tilt.run(channel, global.tone, sample_rate, after_silence);
+                if !are_numbers(channel) {
+                    shaping.clear();
+                    *tilt = Tilt::default();
+                    silence_no_numbers(channel);
+                }
             }
         }
 
@@ -904,6 +948,73 @@ mod tests {
                 .iter()
                 .any(|v| v.key == newest && v.is_gated(audible))
         );
+    }
+
+    /// Whatever it comes from, what is no number is not heard, takes only its own note along, and is gone
+    /// for the next one.
+    #[test]
+    fn what_is_no_number_stays_nowhere() {
+        type Spoil = fn(&mut Engine, f32);
+        let spoils: [(&str, Spoil); 5] = [
+            ("phase", |e, bad| {
+                e.voices[0].phase[OP_A][0] = f64::from(bad)
+            }),
+            ("feedback", |e, bad| e.voices[0].spoil_feedback(bad)),
+            ("filter", |e, bad| e.voices[0].spoil_filter(bad)),
+            ("shaper", |e, bad| {
+                e.shaping[0].run(&mut [bad; 8], &e.patch.global.shaper, SR, false)
+            }),
+            ("tone", |e, bad| e.tilt[1].run(&mut [bad], 0.0, SR, false)),
+        ];
+        let kinds: [fn(&mut Patch); 5] = [
+            |_| {},
+            |p| p.filter.on = true,
+            |p| (p.filter.on, p.filter.ladder) = (true, 4),
+            |p| p.filter.saturation = 0.5,
+            |p| (p.filter.on, p.filter.drive) = (true, 0.5),
+        ];
+        for rules in [Rules::FIRST, Rules::NEWEST] {
+            for (kind, set) in kinds.into_iter().enumerate() {
+                for (what, spoil) in spoils {
+                    for bad in [f32::NAN, f32::INFINITY] {
+                        let what = format!("{what}, {bad}, {rules:?}, {kind}");
+                        let mut p = pure_sine();
+                        p.rules = rules;
+                        p.ops[OP_A].feedback = 0.3;
+                        p.global.shaper.on = true;
+                        p.global.tone = 0.5;
+                        set(&mut p);
+                        let mut e = Engine::new(SR);
+                        e.set_patch(&p);
+                        e.note_on(60, 1.0);
+                        e.note_on(67, 1.0);
+                        let play = |e: &mut Engine, blocks: usize| {
+                            let mut loudest = 0.0f32;
+                            for _ in 0..blocks {
+                                let (mut left, mut right) = ([0.0; 64], [0.0; 64]);
+                                e.render_stereo(&mut left, &mut right);
+                                for sound in [left, right] {
+                                    assert!(sound.iter().all(|s| s.is_finite()), "{what}");
+                                    loudest = loudest.max(peak(&sound));
+                                }
+                            }
+                            loudest
+                        };
+                        play(&mut e, 20);
+                        spoil(&mut e, bad);
+                        play(&mut e, 20);
+                        assert!(play(&mut e, 20) > 0.1, "{what}: the other note");
+                        e.release_all();
+                        play(&mut e, 200);
+                        assert_eq!(e.active_voices(), 0, "{what}");
+                        for key in [60, 67] {
+                            e.note_on(key, 1.0);
+                            assert!(play(&mut e, 20) > 0.1, "{what}: a later note");
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // AC19: every algorithm, all operators on, all levels and feedbacks at 1.
