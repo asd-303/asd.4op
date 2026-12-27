@@ -190,11 +190,6 @@ fn exp_coef(samples: f32) -> f32 {
     }
 }
 
-/// A stage of more samples than this, about 3 s, adds so little to its level with each that rounding
-/// can keep back a part of it that matters, or all of it. A straight one of this length ends at most
-/// 0.4 % early or late without making up for it.
-const LONG_STAGE: f32 = 131_072.0;
-
 /// The way one segment goes from where it started to its goal.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Bend {
@@ -226,6 +221,7 @@ impl Bend {
             curve.clamp(-1.0, 1.0)
         };
         if curve >= 1.0 {
+            let samples = if samples < shortest { 0.0 } else { samples };
             let nepers = 1000f64.ln() / f64::from(samples);
             Bend::Exponential {
                 coef: exp_coef(samples),
@@ -360,14 +356,21 @@ impl Bend {
             } => left / f64::from(Self::line_step(per_sample, set_distance, from, goal)),
             Bend::Exponential { nepers, .. } => (left / f64::from(SILENCE)).ln() / nepers,
             Bend::Curve {
+                change,
                 nepers,
                 overshoot,
                 early,
-                ..
             } => {
                 let point = Self::point(early, overshoot, from, goal);
                 let share = f64::from(goal.distance(point)) / f64::from(level.distance(point));
-                share.ln().abs() / nepers
+                let time = share.ln().abs() / nepers;
+                // The point was rounded onto the level, and would hold it for ever. A stage that is over
+                // within the sample cannot: what it adds to the level would not be a number.
+                if time.is_infinite() && change.is_infinite() {
+                    0.0
+                } else {
+                    time
+                }
             }
         };
         // Not a number, or below 0, when it is there already.
@@ -424,7 +427,7 @@ impl Bend {
         }
     }
 
-    /// What the next sample adds to a level, for [`Env::carry`].
+    /// What the next sample adds to a level, for [`Env::go_exactly`].
     #[inline]
     fn way_of_a_sample<L: Level>(self, level: L, from: L, goal: L) -> L {
         let (step, point, change) = match self {
@@ -434,7 +437,7 @@ impl Bend {
         step + (level - point) * change
     }
 
-    /// What a time in samples adds to a level, for [`Env::carry`].
+    /// What a time in samples adds to a level, for [`Env::go_exactly`].
     fn way<L: Level>(self, level: L, from: L, goal: L, time: f64) -> L {
         match self {
             Bend::Line {
@@ -496,10 +499,8 @@ pub struct EnvRates<L = f32> {
     follow: f32,
     fade: Bend,
     looping: Looping,
-    /// Whether a stage is longer than [`LONG_STAGE`].
-    is_long: bool,
-    /// Whether what rounding keeps back is made up for, see [`Env::carry`].
-    carries: bool,
+    /// Whether stages take exactly their time, see [`Rules::stages_are_exact`].
+    are_exact: bool,
 }
 
 impl Default for EnvRates {
@@ -574,18 +575,15 @@ impl<L: Level> EnvRates<L> {
             follow: exp_coef(FOLLOW_S * sample_rate),
             fade: Bend::new(0.0, FADE_S * sample_rate, 1.0, 1.0),
             looping: shape.looping,
-            is_long: [p.attack_s, p.decay_s, p.release_s]
-                .into_iter()
-                .any(|stage| samples(stage) > LONG_STAGE),
-            carries: false,
+            are_exact: false,
         }
     }
 
-    /// The same for a sound with these rules, by which long stages may take exactly their time.
-    /// Without this they do not.
+    /// The same for a sound with these rules, by which stages may take exactly their time. Without this
+    /// they do not.
     pub fn by(self, rules: Rules) -> Self {
         Self {
-            carries: self.is_long && rules.long_stages_are_exact(),
+            are_exact: rules.stages_are_exact(),
             ..self
         }
     }
@@ -616,11 +614,13 @@ enum Stage {
 pub struct Env<L = f32> {
     stage: Stage,
     level: L,
-    /// What rounding has kept back from the level so far in a long stage, see [`Self::carry`].
-    kept_back: L,
     /// Where the segment started, and the goal it started towards.
     from: L,
     toward: L,
+    /// Where stages are exact: how far the segment has gone, and what rounding has kept back from that,
+    /// see [`Self::go_exactly`].
+    gone: L,
+    kept_back: L,
     /// While the loop follows the song: how many of its lengths have gone by, how far it is
     /// into the next (0..1), and how far it goes with each sample. Kept apart so that a sample
     /// needs no rounding. Not numbers until a synced loop has found its place in the song.
@@ -637,9 +637,10 @@ impl<L: Level> Default for Env<L> {
         Self {
             stage: Stage::Idle,
             level: L::default(),
-            kept_back: L::default(),
             from: L::default(),
             toward: L::default(),
+            gone: L::default(),
+            kept_back: L::default(),
             loops: 0.0,
             loop_phase: 0.0,
             loops_per_sample: 0.0,
@@ -738,18 +739,36 @@ impl<L: Level> Env<L> {
 
     fn enter(&mut self, stage: Stage, r: &EnvRates<L>) {
         self.stage = stage;
-        self.kept_back = L::default();
-        self.from = self.level;
-        self.toward = self.goal(r);
+        self.start_from_here(self.goal(r));
     }
 
-    /// Where a way leads from `level`, and what rounding keeps back of it. That goes along with the
-    /// next way, so that it is not lost: a way may be too short to change the level at all.
     #[inline]
-    fn carry(&self, level: L, way: L) -> (L, L) {
+    fn start_from_here(&mut self, goal: L) {
+        (self.from, self.toward) = (self.level, goal);
+        (self.gone, self.kept_back) = Default::default();
+    }
+
+    /// How far the segment has gone and how far it leads, both from where it started. A level may be so
+    /// close to its goal, or to where it started, that the way between them is lost in its rounding. From
+    /// the start every way has all of its digits, so the segment is worked out as one from 0.
+    #[inline]
+    fn exact_way(&mut self, goal: L) -> (L, L) {
+        // By other rules until now, which do not keep it.
+        if self.from + self.gone != self.level {
+            (self.gone, self.kept_back) = (self.level - self.from, L::default());
+        }
+        (self.gone, goal - self.from)
+    }
+
+    /// Goes on by a way. What rounding keeps back of it goes along with the next one, so that it is not
+    /// lost: a way may be too short to change the level at all.
+    #[inline]
+    fn go_exactly(&mut self, way: L) {
         let way = way + self.kept_back;
-        let to = level + way;
-        (to, way - (to - level))
+        let gone = self.gone + way;
+        self.kept_back = way - (gone - self.gone);
+        self.gone = gone;
+        self.level = self.from + gone;
     }
 
     /// The segment has arrived at its goal.
@@ -776,8 +795,7 @@ impl<L: Level> Env<L> {
     #[inline]
     fn follow_goal(&mut self, goal: L) {
         if goal != self.toward {
-            self.from = self.level;
-            self.toward = goal;
+            self.start_from_here(goal);
         }
     }
 
@@ -853,13 +871,15 @@ impl<L: Level> Env<L> {
                 let goal = self.goal(r);
                 self.follow_goal(goal);
                 let bend = self.bend(r);
-                if r.carries {
-                    let way = bend.way_of_a_sample(self.level, self.from, goal);
-                    (self.level, self.kept_back) = self.carry(self.level, way);
+                let arrived = if r.are_exact {
+                    let (gone, goal) = self.exact_way(goal);
+                    self.go_exactly(bend.way_of_a_sample(gone, L::default(), goal));
+                    bend.arrived(self.gone, L::default(), goal)
                 } else {
                     self.level = bend.next(self.level, self.from, goal);
-                }
-                if bend.arrived(self.level, self.from, goal) {
+                    bend.arrived(self.level, self.from, goal)
+                };
+                if arrived {
                     self.arrive(r);
                 }
             }
@@ -888,11 +908,23 @@ impl<L: Level> Env<L> {
             let goal = self.goal(r);
             let holds = matches!(self.stage, Stage::Idle | Stage::Sustain | Stage::Ended);
             let bend = self.bend(r);
+            if !holds {
+                self.follow_goal(goal);
+            }
+            // Exact stages are worked out from 0 on, see [`Self::exact_way`].
+            let is_exact = r.are_exact && !holds;
+            let origin = self.from;
+            let shown = |level: L| if is_exact { origin + level } else { level };
+            let (start, from, goal) = if is_exact {
+                let (gone, goal) = self.exact_way(goal);
+                (gone, L::default(), goal)
+            } else {
+                (self.level, self.from, goal)
+            };
             let arrival = if holds {
                 f64::INFINITY
             } else {
-                self.follow_goal(goal);
-                at + bend.time_left(self.level, self.from, goal)
+                at + bend.time_left(start, from, goal)
             };
             let again = if self.loops_per_sample > 0.0 && self.loop_phase.is_finite() {
                 at + (1.0 - self.loop_phase) / self.loops_per_sample
@@ -906,10 +938,10 @@ impl<L: Level> Env<L> {
             let (step, point, change, whole_mean) = if holds {
                 (L::default(), goal, r.follow - 1.0, 0.5)
             } else {
-                let (step, point, change) = bend.step(self.from, goal);
+                let (step, point, change) = bend.step(from, goal);
                 (step, point, change, bend.mean_share(1.0))
             };
-            let (start, mut level, mut time) = (self.level, self.level, at);
+            let (mut level, mut time) = (start, at);
             while time < until {
                 let next = (time.floor() + 1.0).min(until);
                 let whole = next - time == 1.0;
@@ -917,26 +949,23 @@ impl<L: Level> Env<L> {
                     goal
                 } else if holds || (whole && next < until) {
                     level + step + (level - point) * change
-                } else if r.carries {
-                    let way = bend.way(start, self.from, goal, next - at);
-                    let (to, kept_back) = self.carry(start, way);
-                    if next == until {
-                        self.kept_back = kept_back;
-                    }
-                    to
+                } else if is_exact && next == until {
+                    self.go_exactly(bend.way(start, from, goal, until - at));
+                    self.gone
                 } else {
                     // From the start, so that the roundings of the samples do not add up.
-                    bend.after_time(start, self.from, goal, next - at)
+                    bend.after_time(start, from, goal, next - at)
                 };
                 let share = if whole || holds {
                     whole_mean
                 } else {
                     bend.mean_share(next - time)
                 };
-                piece(time, next - time, [level, level + (to - level) * share, to]);
+                let levels = [level, level + (to - level) * share, to];
+                piece(time, next - time, levels.map(shown));
                 (level, time) = (to, next);
             }
-            self.level = level;
+            self.level = shown(level);
             if again <= until {
                 self.loops += 1.0;
                 self.loop_phase = 0.0;
@@ -989,14 +1018,21 @@ impl<L: Level> Env<L> {
                 _ => {
                     self.follow_goal(goal);
                     let bend = self.bend(r);
+                    if r.are_exact {
+                        let (gone, goal) = self.exact_way(goal);
+                        let left = bend.time_left(gone, L::default(), goal);
+                        let span = samples.min(left.ceil().max(1.0) as usize);
+                        samples -= span;
+                        if left <= span as f64 {
+                            self.arrive(r);
+                        } else {
+                            self.go_exactly(bend.way(gone, L::default(), goal, span as f64));
+                        }
+                        continue;
+                    }
                     let left = bend.samples_left(self.level, self.from, goal);
                     let span = samples.min(left);
-                    if r.carries {
-                        let way = bend.way(self.level, self.from, goal, span as f64);
-                        (self.level, self.kept_back) = self.carry(self.level, way);
-                    } else {
-                        self.level = bend.after(self.level, self.from, goal, span);
-                    }
+                    self.level = bend.after(self.level, self.from, goal, span);
                     samples -= span;
                     let line = matches!(bend, Bend::Line { .. });
                     if (line && span == left) || bend.arrived(self.level, self.from, goal) {
@@ -1022,6 +1058,9 @@ impl Env {
         }
     }
 }
+
+#[cfg(test)]
+mod stage_ends;
 
 #[cfg(test)]
 mod tests {

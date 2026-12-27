@@ -73,11 +73,12 @@ impl Rules {
         self.0 >= 1
     }
 
-    /// Whether a stage of an envelope that takes many seconds takes exactly as many as it says.
+    /// Whether the stages of envelopes take exactly their time, however long it is and however far they
+    /// go.
     ///
-    /// Before 1 it takes a little more or less, or does not end, by how the steps of its samples are
-    /// rounded.
-    pub(crate) fn long_stages_are_exact(self) -> bool {
+    /// Before 1 one that takes seconds, or goes almost nowhere, takes a little more or less, or does not
+    /// end, by how the steps of its samples are rounded. So a loop may stop, and a note may sound for ever.
+    pub(crate) fn stages_are_exact(self) -> bool {
         self.0 >= 1
     }
 
