@@ -28,7 +28,7 @@ const DELAY: usize = Rest::whole(LATE_BENT);
 const _: () = assert!(Rest::whole(LATE) == DELAY);
 
 /// What is below this, which is -80 dB, may end at once, as an envelope does.
-const SILENT: f32 = 1e-4;
+pub(crate) const SILENT: f32 = 1e-4;
 
 /// How far a glide may still have to go when it ends.
 const ARRIVED: f32 = 1e-4;

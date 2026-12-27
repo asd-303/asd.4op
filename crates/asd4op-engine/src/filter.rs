@@ -490,6 +490,7 @@ impl Filter {
         if tap != Tap::Mix {
             // Nothing goes through it.
             self.bending = Bending::default();
+            self.row = Default::default();
             return self.now.is_some();
         }
         let bending = shared.bending.moved(offsets);
@@ -605,9 +606,20 @@ impl Filter {
         self.drive.ahead() + self.bending.ahead()
     }
 
-    /// Whether it can still be heard after the operators are silent.
+    /// Whether the ladder or the saturation can still be heard after the operators are silent.
     pub(crate) fn sounds(&self) -> bool {
         self.bending.sounds()
+    }
+
+    /// Whether the filter without those still rings. When nothing comes in any more, what the two
+    /// integrators of a filter hold only gets less, wherever its frequency goes, and with full resonance at
+    /// 20 Hz it is silent after some two seconds.
+    pub(crate) fn rings(&self) -> bool {
+        // What is no number does not count, or it would ring for ever.
+        let is_loud = |held: &f32| held.abs() >= bending::SILENT;
+        // With them the volume of the note acts behind the filter, and it fades with that.
+        !self.is_bending()
+            && (self.row.iter()).any(|two_poles| two_poles.0.as_flattened().iter().any(is_loud))
     }
 
     /// Whether the ladder or the saturation does anything, or did in the last block.

@@ -772,9 +772,23 @@ impl Voice {
         (0..NUM_OPS).all(|x| audible & (1 << x) == 0 || self.env[x].is_idle())
     }
 
-    /// Whether the note is over, and what the ladder or the saturation still made of it has faded.
+    /// Whether the note is over, and what its filter still made of it has faded.
     pub(crate) fn is_idle(&self, audible: u8) -> bool {
-        self.is_over(audible) && !self.filter.sounds()
+        self.is_over(audible) && !self.filter.sounds() && !self.filter_rings()
+    }
+
+    /// Whether the note is over and only its filter rings out.
+    pub(crate) fn is_ringing(&self, audible: u8) -> bool {
+        self.is_over(audible) && self.filter_rings()
+    }
+
+    fn filter_rings(&self) -> bool {
+        self.rules.filters_ring_out() && self.filter.rings()
+    }
+
+    /// Whether it counts under the number of voices. One that fades out has been given up already.
+    pub(crate) fn takes_a_place(&self, audible: u8) -> bool {
+        !self.is_fading() && (!self.is_over(audible) || self.filter_rings())
     }
 
     pub(crate) fn is_gated(&self, audible: u8) -> bool {
