@@ -1,6 +1,8 @@
 //! The accent colour is for what sounds. What is off is grey in every colour the user can choose; only
 //! the marks of what is chosen, such as the square of a switch, keep the accent.
 
+// Only some of them are needed here.
+#[allow(dead_code)]
 mod views;
 
 use asd4op_engine::{OP_B, Shape};

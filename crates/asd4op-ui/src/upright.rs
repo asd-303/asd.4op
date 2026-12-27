@@ -549,6 +549,16 @@ mod tests {
     }
 
     #[test]
+    fn nothing_moves_while_the_saturation_is_turned_up() {
+        let mut views = views().into_iter();
+        let filter = |view: &View| view.display == Display::Page(Page::Filter);
+        let off = views.find(filter).unwrap();
+        let mut on = off.clone();
+        on.patch.filter.saturation = 0.5;
+        assert!(Upright::default().has_same_places(&off, &on));
+    }
+
+    #[test]
     fn the_graph_gives_way_to_what_is_chosen_in_it() {
         let view = views().pop().unwrap();
         let at = graph::operator_centres(view.patch.algorithm)[0];

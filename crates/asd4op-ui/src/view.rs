@@ -82,8 +82,9 @@ impl View {
         self.can_change(knob) || self.sliders().iter().any(typed)
     }
 
-    /// Whether turning a knob is heard. Nothing is while the part of the sound that has it is off. Copies take the place of Spread's two voices, a note alone has
-    /// nothing to detune or to place, and an amount needs a target that leads somewhere.
+    /// Whether turning a knob is heard. None is while the part of the sound that has it is off. Copies
+    /// take the place of Spread's two voices, a note alone has nothing to detune or to place, and an
+    /// amount needs a target that leads somewhere.
     pub(crate) fn is_heard(&self, knob: Knob) -> bool {
         let patch = &self.patch;
         let operator_on = patch.ops[self.operator()].on;

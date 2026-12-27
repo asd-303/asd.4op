@@ -137,6 +137,7 @@ fn the_upright_screen_matches_its_reference_images() {
         ("graph", views::envelope(), true),
         ("lfo", views::lfo(), false),
         ("lfo-held", views::lfo_held(), false),
+        ("filter", views::filter(), false),
         ("saturation", views::saturation(), false),
         ("filter-unknown", views::filter_unknown(), false),
         ("drawn", views::drawn_typed(), false),

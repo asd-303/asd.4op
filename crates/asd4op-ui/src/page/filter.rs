@@ -151,11 +151,12 @@ pub(crate) fn switches_left(view: &View) -> f64 {
     if is_named_by_number { 460.0 } else { 480.0 }
 }
 
-/// Where the name before the curves begins, with some room, while they are shown.
+/// Where the name before the curves begins, with some room, unless the envelope is there. It is the same
+/// while they are not shown, so that nothing moves under a finger that turns up the saturation.
 pub(crate) fn curves_left(view: &View) -> Option<f64> {
     let is_named_by_number = unknown_curve(view).is_some();
     let left = if is_named_by_number { 528.0 } else { 600.0 };
-    (!view.filter_envelope && saturates(view)).then_some(left)
+    (!view.filter_envelope).then_some(left)
 }
 
 /// Where the switches of the slope or the poles have ended.
