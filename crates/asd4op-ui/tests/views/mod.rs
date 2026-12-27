@@ -804,18 +804,19 @@ pub fn presets_first_page() -> View {
 /// All presets of one kind, for a user without any of their own.
 pub fn presets_kind() -> View {
     let names = [
-        "lead analog",
-        "lead gliding saws",
+        "lead hard stab",
+        "lead harmonic stepper",
         "lead hopping fm riff",
-        "lead nasal reed",
-        "lead stabs",
+        "lead singing glide",
+        "lead squelch seesaw",
+        "lead sync steps",
         "lead talking growl",
-        "lead talking vowels",
-        "lead wide buzz",
+        "lead two vowels",
+        "lead warm saws",
         "lead wild saws",
     ];
     let mut view = presets();
-    view.presets.current = Some("lead stabs".to_string());
+    view.presets.current = Some("lead hard stab".to_string());
     let sheet = &mut view.presets.sheet;
     sheet.names = names.map(String::from).to_vec();
     sheet.factory = sheet.names.clone();

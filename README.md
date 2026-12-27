@@ -15,7 +15,7 @@ CLAP, VST3 and AU. Written in Rust. Open source.
 
 You build a sound by letting the operators shape each other (FM), by drawing their harmonics, or both.
 The screen always shows you how they are connected and what is sounding.
-It comes with 63 presets, from basses and leads to drums and keys.
+It comes with 82 presets, from basses and leads to drums and keys.
 
 > This is a beta. It makes music already, but you may find bugs. Please
 > [tell us](https://github.com/asd-303/asd.4op/issues) when you do.
@@ -28,7 +28,7 @@ It comes with 63 presets, from basses and leads to drums and keys.
 | <img src="docs/images/loop.png" alt="An envelope of the preset fm vowel growl"><br>**Shape every note**<br>An envelope for each operator, with curves you drag and loops in time with the song | <img src="docs/images/filter.png" alt="The filter of the preset bass squelch line"><br>**Filter each voice**<br>Low-pass, high-pass, band-pass and notch, 12 or 24 dB, with drive |
 | <img src="docs/images/lfo.png" alt="The drawn steps of the preset lead hopping fm riff"><br>**Make it move**<br>An LFO in time with the song, as a wave or as 16 steps you draw | <img src="docs/images/pitch.png" alt="The pitch envelope of the preset kick"><br>**Bend the pitch**<br>A pitch envelope for kicks, zaps and plucks |
 | <img src="docs/images/matrix.png" alt="The matrix of the preset pad warm analog"><br>**Play with expression**<br>Velocity, key, aftertouch, bend and mod wheel, two targets each | <img src="docs/images/global.png" alt="The global page of the preset lead wild saws"><br>**Make it wide or rough**<br>Unison with up to eight copies, a shaper with three curves, spread and pan |
-| <img src="docs/images/main.png" alt="The wave of the preset fm drifting hollow pair"><br>**See the whole sound**<br>The wave of all operators together, played by the real engine | <img src="docs/images/presets.png" alt="The sheet of presets"><br>**Start from a sound**<br>63 presets come with it. Your own are small files that you can share |
+| <img src="docs/images/main.png" alt="The wave of the preset fm drifting hollow pair"><br>**See the whole sound**<br>The wave of all operators together, played by the real engine | <img src="docs/images/presets.png" alt="The sheet of presets"><br>**Start from a sound**<br>82 presets come with it. Your own are small files that you can share |
 
 Every picture shows a preset that comes with asd.4op. And there is more:
 
@@ -64,7 +64,7 @@ No special graphics card is needed, and nothing else has to be installed. asd.4o
 
 ### Presets
 
-63 presets are built in. Each preset of your own is one file that ends in `.4op`. To share a sound,
+82 presets are built in. Each preset of your own is one file that ends in `.4op`. To share a sound,
 send its file. To add one, put it in the presets folder and open the preset page again.
 
 | System | Presets folder |
