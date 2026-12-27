@@ -377,6 +377,13 @@ impl Bend {
         time.max(0.0)
     }
 
+    /// The same for an exact stage that has gone so far of its way. One that leads no further than the
+    /// smallest numbers there are has no digits left to bend, and is over.
+    fn exact_time_left<L: Level>(self, gone: L, way: L) -> f64 {
+        let time = self.time_left(gone, L::default(), way);
+        if time.is_finite() { time } else { 0.0 }
+    }
+
     /// The level after a time in samples, no longer than [`Self::time_left`].
     fn after_time<L: Level>(self, level: L, from: L, goal: L, time: f64) -> L {
         match self {
@@ -923,6 +930,8 @@ impl<L: Level> Env<L> {
             };
             let arrival = if holds {
                 f64::INFINITY
+            } else if is_exact {
+                at + bend.exact_time_left(start, goal)
             } else {
                 at + bend.time_left(start, from, goal)
             };
@@ -1020,7 +1029,7 @@ impl<L: Level> Env<L> {
                     let bend = self.bend(r);
                     if r.are_exact {
                         let (gone, goal) = self.exact_way(goal);
-                        let left = bend.time_left(gone, L::default(), goal);
+                        let left = bend.exact_time_left(gone, goal);
                         let span = samples.min(left.ceil().max(1.0) as usize);
                         samples -= span;
                         if left <= span as f64 {

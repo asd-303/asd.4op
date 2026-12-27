@@ -141,6 +141,23 @@ fn every_stage_takes_its_time_however_far_it_goes() {
     assert!(count == 0, "{count} wrong:\n{}", wrong.join("\n"));
 }
 
+/// A level that follows a sustain of 0 gets that small before a key is pressed again.
+#[test]
+fn a_way_of_the_smallest_numbers_ends() {
+    for way in [1e-45, 1e-42, 1e-38, 1e-30, 1e-20] {
+        for curve in [-1.0, -0.4, 0.0, 0.6, 1.0] {
+            for seconds in [0.0, 1e-6, 0.003] {
+                for how in ALL {
+                    for levels in [[way, 0.0], [0.0, way]] {
+                        let (_, took) = attack(levels, (seconds, curve), 48_000.0, how);
+                        assert!(took.is_some(), "{levels:?}, {curve}, {seconds} s, {how:?}");
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// With times by the key, and all times together, a stage can take far longer than its knob says.
 #[test]
 fn a_stage_of_hours_goes_on() {
