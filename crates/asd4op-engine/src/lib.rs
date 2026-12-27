@@ -410,10 +410,11 @@ impl Engine {
         let rules = self.patch.rules;
         let goes_on = same_voice && (legato || v.unison() == copies && v.rules == rules);
         if same_voice && !goes_on {
-            v.fade_out(self.sample_rate);
+            v.give_way(self.sample_rate);
             idx = self.free_index(audible);
         }
         let v = &mut self.voices[idx];
+        let before = (goes_on && !legato).then_some(*v);
         if !goes_on {
             *v = Voice::default();
             v.rules = rules;
@@ -442,13 +443,35 @@ impl Engine {
         v.key = key;
         v.age = self.next_age;
         self.next_age += 1;
-        if !legato {
-            v.velocity = velocity;
+        if legato {
+            v.follow_note(self.sample_rate);
+        } else {
             // The key was up in between.
             v.pressure.send(0.0, self.sample_rate);
-            v.gate_on(&self.patch, self.sample_rate, self.serial);
+            v.strike(
+                velocity,
+                &self.patch,
+                (self.sample_rate, self.serial),
+                audible,
+            );
         }
-        v.follow_note(self.sample_rate);
+        if let Some(before) = before {
+            self.leave_rest(idx, &before);
+        }
+    }
+
+    /// After a note has started its envelopes again in a voice that was `before`, lets what is left of that
+    /// fade out in another voice, see [`Voice::rest_beside`].
+    fn leave_rest(&mut self, idx: usize, before: &Voice) {
+        if self.tap != Tap::Mix {
+            // The volume is not heard there.
+            return;
+        }
+        let (v, audible) = (&self.voices[idx], self.audible());
+        if let Some(rest) = v.rest_beside(before, &self.patch, self.sample_rate, audible) {
+            let free = self.free_index(audible);
+            self.voices[free] = rest;
+        }
     }
 
     /// Gives a new note whose key is at `hz` its copies, each at a random point of the wave, or at a
@@ -520,7 +543,7 @@ impl Engine {
             let Some(idx) = self.steal_index(audible) else {
                 break;
             };
-            self.voices[idx].fade_out(self.sample_rate);
+            self.voices[idx].give_way(self.sample_rate);
         }
     }
 
@@ -595,14 +618,22 @@ impl Engine {
         };
         // A voice that still plays that key from before the mode changed.
         self.let_go_of_all_but(idx);
+        let audible = self.audible();
         let v = &mut self.voices[idx];
+        let before = *v;
         v.pitch.run(v.pitch.after(0), f32::from(key), glide);
         v.key = key;
         if playing.mode == VoiceMode::Mono {
-            v.velocity = velocity;
-            v.gate_on(&self.patch, self.sample_rate, self.serial);
+            v.strike(
+                velocity,
+                &self.patch,
+                (self.sample_rate, self.serial),
+                audible,
+            );
+            self.leave_rest(idx, &before);
+        } else {
+            v.follow_note(self.sample_rate);
         }
-        v.follow_note(self.sample_rate);
         self.last_key = Some(key);
     }
 
