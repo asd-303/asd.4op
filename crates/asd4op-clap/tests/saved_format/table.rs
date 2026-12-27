@@ -4,9 +4,9 @@
 //! The matches here have no `_`, so that whoever adds a kind of value has to say what it means.
 
 use asd4op_clap::params::{
-    ENV_BASE, FILTER_LADDER, FILTER_SATURATION_CURVE, GAIN, Kind, LFO_FADE_IN, LFO_PHASE, LFO_RATE,
-    OP_BASE, OP_EXTRA_BASE, OP_FM, OP_SYNC, OP_WAVE_BASE, PARAMS, ParamDef, TONE, choices,
-    matrix_target,
+    ENV_BASE, FILTER_LADDER, FILTER_SATURATION_CURVE, GAIN, Kind, LFO_FADE_IN, LFO_PHASE,
+    LFO_RANDOM, LFO_RATE, OP_BASE, OP_EXTRA_BASE, OP_FM, OP_SYNC, OP_WAVE_BASE, PARAMS, ParamDef,
+    TONE, choices, matrix_target,
 };
 use asd4op_engine::{
     ALGORITHMS, FmKind, LfoRate, LfoShape, Looping, MatrixSource, NUM_OPS, Patch, ROUTES, Random,
@@ -144,13 +144,7 @@ pub fn meaning(kind: Kind) -> Meaning {
             let wave = (0..8).map(|n| digits(shape.at((f64::from(n) + 0.5) / 8.0)));
             format!("goes through {}", joined(wave))
         }),
-        Kind::Random => List(|number| match Random::from_number(number as u8) {
-            Some(random) => {
-                let wave = [0.25, 0.75, 1.25, 1.75].map(|cycles| digits(random.at(7, cycles)));
-                format!("goes through {}", joined(wave))
-            }
-            None => String::new(),
-        }),
+        Kind::Random => Own,
         // In Hz.
         Kind::LfoRate => Amount(eighths(), LFO_RATE, |p| match p.lfo.rate {
             LfoRate::Free { hz } => hz.into(),
@@ -442,10 +436,18 @@ pub fn of_this_build(ports: &[String], project: &[u8]) -> String {
         let numbers = choices(id).unwrap().iter();
         let line = |number: &f64| {
             let name = Rules::NEWEST.format_value(kind, *number);
-            format!("{number} | {name} | {}", more(*number))
+            let line = format!("{number} | {name} | {}", more(*number));
+            line.trim_end_matches([' ', '|']).to_string()
         };
         numbers.map(line).collect::<Vec<String>>()
     };
+    let random_levels = of_choices(LFO_RANDOM, &|number| {
+        Random::from_number(number as u8).map_or(String::new(), |random| {
+            let wave = [0.25, 0.75, 1.25, 1.75].map(|cycles| digits(random.at(7, cycles)));
+            format!("goes through {}", joined(wave))
+        })
+    });
+    section("random levels", "", random_levels);
     let ladders = of_choices(FILTER_LADDER, &|number| {
         let made = |read| digits(made_of(Rules::NEWEST, FILTER_LADDER, number, read));
         // Two octaves above the default frequency, where the slopes are apart.

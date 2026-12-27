@@ -486,6 +486,28 @@ fn the_random_levels_of_the_lfo_are_written_by_their_names() {
     }
 }
 
+/// Those that a later asd.4op may have are kept with a text of their own, and play as off.
+#[test]
+fn an_unknown_number_of_random_levels_is_off_and_keeps_its_text() {
+    let lfo_with = |number: f64| {
+        patch(|id| match id {
+            LFO_RANDOM => number,
+            _ => param(id).default,
+        })
+        .lfo
+    };
+    assert_eq!(param(LFO_RANDOM).max, LAST_RANDOM);
+    assert_eq!(choices(LFO_RANDOM), Some(&[0.0, 1.0, 2.0][..]));
+    for number in 3..=LAST_RANDOM as u8 {
+        assert_eq!(Random::from_number(number), None);
+        let value = f64::from(number);
+        assert_eq!(lfo_with(value), lfo_with(0.0));
+        let text = format!("off ({number})");
+        assert_eq!(format_value(Kind::Random, value), text);
+        assert_eq!(parse_value(Kind::Random, &text), Some(value));
+    }
+}
+
 #[test]
 fn a_patch_has_the_lfo_of_the_table() {
     let defaults = patch(|id| param(id).default);

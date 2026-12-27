@@ -99,7 +99,8 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   every step of the song (1/32 to 4 bars) following its tempo, and one shot, which ignores
   note-off. A held level that changes glides there in 20 ms instead of jumping
 - ✅ Times up to 60 s, of which the lower half of a knob has those up to 1.25 s, so short ones are easy
-  to set; a stage of a minute takes a minute at every sample rate
+  to set; every stage takes its time and ends, at every sample rate, also one of a minute or one that
+  leads almost nowhere
 - ✅ Times by velocity and by key, both ways (at 100 % the hardest note's times halve, the
   softest's double; each octave above middle C halves them), and a global Time, 1 % to 1000 %,
   for every envelope, the pitch envelope's too

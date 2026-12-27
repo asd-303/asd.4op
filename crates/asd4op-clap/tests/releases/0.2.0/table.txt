@@ -146,7 +146,7 @@ sound out 1 | main | 2 channels
 144 | LFO Step 14 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
 145 | LFO Step 15 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
 146 | LFO Step 16 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
-147 | LFO Random | LFO | 0 to 2 | 0 | random levels | random levels | stepped
+147 | LFO Random | LFO | 0 to 15 | 0 | random levels | random levels | stepped
 148 | LFO Target 2 | LFO | 0 to 31 | 0 | target | target | stepped
 149 | LFO Amount 2 | LFO | -1 to 1 | 0 | share both ways | share both ways | smooth
 150 | Filter On | Filter | 0 to 1 | 0 | switch | switch | stepped
@@ -371,11 +371,6 @@ cents by rules 1 | 0 = 0, 20 = 20, 100 = 100
 2 | square | goes through 1, 1, 1, 1, -1, -1, -1, -1
 3 | saw | goes through 0.875, 0.625, 0.375, 0.125, -0.125, -0.375, -0.625, -0.875
 
-[random levels]
-0 | off
-1 | sample & hold | goes through -0.088206, -0.088206, -0.95983, -0.95983
-2 | smooth noise | goes through -0.2244, -0.82364, -0.74446, 0.20319
-
 [filter type]
 0 | low
 1 | high
@@ -416,6 +411,11 @@ cents by rules 1 | 0 = 0, 20 = 20, 100 = 100
 [fm kinds]
 0 | phase | moves the phase
 1 | up | raises the frequency
+
+[random levels]
+0 | off | none
+1 | sample & hold | goes through -0.088206, -0.088206, -0.95983, -0.95983
+2 | smooth noise | goes through -0.2244, -0.82364, -0.74446, 0.20319
 
 [ladders]
 0 | off | 0 poles, 4 kHz times 0.062378

@@ -2,7 +2,8 @@
 
 use super::table::{Meaning, kinds, meaning};
 use asd4op_clap::params::{
-    FILTER_LADDER, FILTER_SATURATION_CURVE, Kind, OP_FM, OP_SYNC, PARAMS, Params, choices, position,
+    FILTER_LADDER, FILTER_SATURATION_CURVE, Kind, LFO_RANDOM, OP_FM, OP_SYNC, PARAMS, Params,
+    choices, position,
 };
 use asd4op_engine::wave::{MAX_PARTIALS, sine_levels};
 use asd4op_engine::{
@@ -278,8 +279,8 @@ pub fn needs() -> Vec<Need> {
                 .map(|number| Need::Value(ids.clone(), number)),
         );
     }
-    let of_filter = [FILTER_LADDER, FILTER_SATURATION_CURVE];
-    for id in OP_SYNC.into_iter().chain(OP_FM).chain(of_filter) {
+    let of_others = [LFO_RANDOM, FILTER_LADDER, FILTER_SATURATION_CURVE];
+    for id in OP_SYNC.into_iter().chain(OP_FM).chain(of_others) {
         // 0 is off, but for a curve.
         let others = choices(id)
             .unwrap()

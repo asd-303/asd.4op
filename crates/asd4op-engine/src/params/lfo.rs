@@ -22,7 +22,8 @@ pub const LFO_STEP_COUNT: usize = 130;
 /// The level of the first of [`MAX_STEPS`] steps. The others follow it.
 pub const LFO_STEP_BASE: usize = 131;
 /// While it is not off, random levels take the place of [`LFO_SHAPE`], and of the steps too. A
-/// parameter of its own for the same reason as [`LFO_STEPS_ON`].
+/// parameter of its own for the same reason as [`LFO_STEPS_ON`]. It keeps a number that this asd.4op does
+/// not know, which plays as off.
 pub const LFO_RANDOM: usize = 147;
 /// What the LFO moves beside [`LFO_TARGET`], and how far.
 pub const LFO_TARGET_2: usize = 148;
@@ -31,7 +32,10 @@ pub const LFO_AMOUNT_2: usize = 149;
 /// log(250) / log(1000).
 const RATE_5_HZ: f64 = 0.799_313_336_224_012_5;
 const LAST_SHAPE: f64 = (LfoShape::ALL.len() - 1) as f64;
-const LAST_RANDOM: f64 = Random::ALL.len() as f64;
+/// The end of the range of [`LFO_RANDOM`]. It can never change, so the numbers without random levels yet are
+/// room for that list to grow, as with [`LAST_TARGET`].
+pub const LAST_RANDOM: f64 = 15.0;
+const _: () = assert!(Random::ALL.len() <= LAST_RANDOM as usize);
 const LAST_NOTE_LENGTH: f64 = (super::NOTE_LENGTHS.len() - 1) as f64;
 const QUARTER_NOTE: f64 = 12.0;
 const PITCH: f64 = Target::Pitch as u8 as f64;
