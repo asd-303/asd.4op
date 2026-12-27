@@ -301,15 +301,15 @@ jobs:
           name: release
           path: files
 
-      # Links to the files of the latest release leave out one that is marked as a pre-release, so
-      # the notes say that it is a beta instead.
+      # Not marked as a pre-release: links to the files of the latest release leave those out. The real
+      # notes are pasted in by hand before the draft is published.
       - name: Make the draft
         working-directory: files
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            This is a beta. There is a zip for each system and plugin format, with the
-            steps to install it in INSTALL.txt.
+            There is a zip for each system and plugin format, with the steps to install it in
+            INSTALL.txt.
 
             We don't use Windows in this house, so the Windows version is untested. If something breaks,
             please tell us on GitHub.

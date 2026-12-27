@@ -25,7 +25,9 @@ const synth = await start(element, { preset: "bass acid saw", tempo: 120 });
 
 - `start(element, options)` puts the synth into the element, in place of what is there. Only now it loads the
   rest, so call it when someone asks for the synth. Both options may be left out. In a browser without SIMD
-  or audio worklets it writes one sentence into the element and resolves to `null`.
+  or audio worklets it writes one sentence into the element and resolves to `null`. If anything goes wrong it
+  writes that there, closes its sound and rejects. It also rejects, with an `AbortError`, if the element is
+  emptied or taken out of the page before the synth is ready.
 - `synth.openPreset(name)` goes to a factory preset, by the name on its screen, and returns whether there is
   one.
 - `synth.focus()` gives it the computer's keys. It has them after a click on it, until a click elsewhere.

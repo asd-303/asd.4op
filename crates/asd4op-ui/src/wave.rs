@@ -17,6 +17,7 @@ use crate::text::Fonts;
 use crate::text_field;
 use crate::theme::{BACKGROUND, LABEL, LINE, ON_ACCENT, PANEL, TEXT};
 use crate::view::{Display, PointedBar, View};
+use asd4op_engine::params::parse_number;
 use asd4op_engine::wave::{MAX_PARTIALS, outline};
 use asd4op_engine::{Levels, Shape, Wave};
 
@@ -184,8 +185,7 @@ pub(crate) fn level_text(level: f32) -> String {
 /// The level in a typed text, a percentage with or without its sign, or `None` if it is none.
 pub(crate) fn parse_level(text: &str) -> Option<f32> {
     let number = text.trim().trim_end_matches('%').trim_end();
-    let percent: f64 = number.parse().ok()?;
-    percent.is_finite().then(|| thousandths(percent / 100.0))
+    parse_number(number).map(|percent| thousandths(percent / 100.0))
 }
 
 /// From the end of the tabs to the readout of a bar.
@@ -451,6 +451,15 @@ fn icon(shape: Shape, middle: Point) -> BezPath {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_level_is_typed_with_a_point_or_a_comma() {
+        for text in ["12.5", "12,5", " 12,5 % "] {
+            assert_eq!(parse_level(text), Some(0.125), "{text}");
+        }
+        assert_eq!(parse_level("1,2,5"), None);
+        assert_eq!(parse_level("nan"), None);
+    }
 
     #[test]
     fn the_shapes_leave_room_for_the_tabs() {

@@ -623,6 +623,13 @@ fn loop_place(number: f64) -> usize {
     number.round().clamp(0.0, (Looping::NAMES.len() - 1) as f64) as usize
 }
 
+/// The number that a text is, with a point or a comma before its decimals.
+pub fn parse_number(text: &str) -> Option<f64> {
+    // Rust also reads "nan" and "inf" as numbers, and too large ones as infinite.
+    let number: f64 = text.trim().replace(',', ".").parse().ok()?;
+    number.is_finite().then_some(number)
+}
+
 /// [`Rules::parse_value`] by the rules of a new sound.
 pub fn parse_value(kind: Kind, text: &str) -> Option<f64> {
     parse_by(Rules::NEWEST, kind, text)
@@ -634,8 +641,7 @@ fn parse_by(rules: Rules, kind: Kind, text: &str) -> Option<f64> {
         .to_lowercase()
         .replace('−', "-")
         .replace('×', "x");
-    // Rust also reads "nan" and "inf" as numbers, and too large ones as infinite.
-    let number = |s: &str| s.trim().parse::<f64>().ok().filter(|v| v.is_finite());
+    let number = parse_number;
     let with_unit = |unit: &str| number(text.strip_suffix(unit).unwrap_or(&text));
     let factor = || number(text.strip_prefix('x').unwrap_or(&text));
     let milliseconds = || {
@@ -648,7 +654,7 @@ fn parse_by(rules: Rules, kind: Kind, text: &str) -> Option<f64> {
         }
     };
     let hertz = || {
-        let hz = match text.strip_suffix("khz") {
+        let hz = match text.strip_suffix("khz").or_else(|| text.strip_suffix('k')) {
             Some(khz) => number(khz)? * 1000.0,
             None => with_unit("hz")?, // bare number = Hz
         };

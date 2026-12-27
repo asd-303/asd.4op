@@ -1,8 +1,8 @@
 asd.4op for Windows, @FORMAT@
 =========================
 
-This is a beta. We don't use Windows in this house, so the Windows version is untested. If something
-breaks, please tell us on GitHub: https://github.com/asd-303/asd.4op/issues
+We don't use Windows in this house, so the Windows version is untested. If something breaks, please
+tell us on GitHub: https://github.com/asd-303/asd.4op/issues
 
 Needs Windows 10 or later, 64-bit, on an Intel or AMD processor, and a music program that uses
 @FORMAT@ plugins. There is nothing else to install.

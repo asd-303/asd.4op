@@ -83,8 +83,8 @@ impl View {
     }
 
     /// Whether turning a knob is heard. None is while the part of the sound that has it is off. Copies
-    /// take the place of Spread's two voices, a note alone has nothing to detune or to place, and an
-    /// amount needs a target that leads somewhere.
+    /// take the place of Spread's two voices, a note alone has nothing to detune or to place, an amount
+    /// needs a target that leads somewhere, and what shapes a movement needs one that is heard.
     pub(crate) fn is_heard(&self, knob: Knob) -> bool {
         let patch = &self.patch;
         let operator_on = patch.ops[self.operator()].on;
@@ -98,7 +98,7 @@ impl View {
             | Knob::LFO_SYNCED_RATE
             | Knob::LFO_PHASE
             | Knob::LFO_FADE_IN
-            | Knob::LFO_STEPS => patch.lfo.on,
+            | Knob::LFO_STEPS => self.lfo_is_heard(),
             Knob::PITCH_ATTACK
             | Knob::PITCH_DECAY
             | Knob::PITCH_SUSTAIN
@@ -109,14 +109,14 @@ impl View {
             | Knob::PITCH_AMOUNT
             | Knob::PITCH_END
             | Knob::PITCH_TARGET => patch.pitch_envelope.on,
-            // Not the saturation, which works without the filter.
             Knob::FILTER_ATTACK
             | Knob::FILTER_DECAY
             | Knob::FILTER_SUSTAIN
             | Knob::FILTER_RELEASE
             | Knob::FILTER_BY_VELOCITY
-            | Knob::FILTER_BY_KEY
-            | Knob::FILTER_FREQUENCY
+            | Knob::FILTER_BY_KEY => self.filter_envelope_is_heard(),
+            // Not the saturation, which works without the filter.
+            Knob::FILTER_FREQUENCY
             | Knob::FILTER_RESONANCE
             | Knob::FILTER_DRIVE
             | Knob::FILTER_ENVELOPE => patch.filter.on,
@@ -125,6 +125,20 @@ impl View {
             Knob::Sync => operator_on && self.can_restart(),
             _ => operator_on,
         }
+    }
+
+    /// Whether the LFO moves anything that is heard.
+    fn lfo_is_heard(&self) -> bool {
+        let heard = Heard::of(&self.patch);
+        [Mover::Lfo, Mover::LfoSecond]
+            .into_iter()
+            .any(|mover| heard.moves(mover))
+    }
+
+    /// Whether the filter's envelope moves the filter. No source can move its amount.
+    pub(crate) fn filter_envelope_is_heard(&self) -> bool {
+        let filter = &self.patch.filter;
+        filter.on && filter.envelope != 0.0
     }
 
     /// Whether the selected operator modulates another one in the chosen algorithm.

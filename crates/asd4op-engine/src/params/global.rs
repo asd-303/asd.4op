@@ -130,8 +130,7 @@ pub(super) fn pan_text(v: f64) -> String {
 pub(super) fn pan_value(text: &str) -> Option<f64> {
     let number = |s: &str| {
         let s = s.trim();
-        let s = s.strip_suffix('%').unwrap_or(s).trim();
-        s.parse::<f64>().ok().filter(|v| v.is_finite())
+        super::parse_number(s.strip_suffix('%').unwrap_or(s))
     };
     match text {
         "c" | "centre" | "center" => return Some(0.0),

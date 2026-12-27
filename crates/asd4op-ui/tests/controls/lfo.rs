@@ -115,6 +115,12 @@ fn only_what_changes_is_drawn_again() {
     };
     let parts = |parts: &[Part]| Redraw::Parts(parts.to_vec());
     let wave = Part::Display;
+    // From 0 on it is heard, so the knobs of the wave light up, too.
+    let knobs = [AMOUNT, RATE, PHASE, FADE_IN].map(Part::Knob);
+    assert_eq!(
+        drag(&mut user, AMOUNT),
+        parts(&[&[wave][..], &knobs].concat())
+    );
     for (knob, expected) in [
         (RATE, parts(&[Part::Knob(RATE)])),
         (FADE_IN, parts(&[Part::Knob(FADE_IN)])),
