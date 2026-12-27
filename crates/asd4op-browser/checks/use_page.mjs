@@ -204,6 +204,35 @@ await page.release(...at);
 await wait(1500);
 check("and stops", (await loudest()) < 1e-4, await loudest());
 
+// With the right button down as well, a browser has no event of its own for the left one.
+await page.press(...at);
+await page.press(...at, 2);
+await wait(400);
+check("a key sounds with both buttons down", (await loudest()) > 0.01, await loudest());
+await page.release(...at);
+await wait(1500);
+check("and stops with the left one", (await loudest()) < 1e-4, await loudest());
+await page.release(...at, 2);
+await page.press(...at);
+await page.press(...at, 2);
+await page.release(...at, 2);
+await wait(400);
+check("the right one alone does not stop it", (await loudest()) > 0.01, await loudest());
+await page.release(...at);
+await wait(1500);
+check("but the left one after it does", (await loudest()) < 1e-4, await loudest());
+at = await place(...ATTACK);
+await page.mouse("mouseMoved", ...at);
+await page.press(...at);
+await page.press(...at, 2);
+await page.release(...at);
+await page.release(...at, 2);
+await wait(60);
+before = await values();
+for (let n = 1; n <= 10; n += 1) await page.mouse("mouseMoved", at[0], at[1] - 5 * n);
+await wait(60);
+check("a knob does not follow the pointer after both", changed(before, await values()).length === 0);
+
 await page.evaluate("asd4op.inside.midi.click()");
 await wait(100);
 const midi = (...message) =>
@@ -265,5 +294,55 @@ await page.key("keyUp", "KeyQ", "q");
 const known = ["willReadFrequently", "404 (Not Found)", "AudioContext was not allowed to start"];
 const log = page.log.filter((line) => !known.some((part) => line.includes(part)));
 check("no messages in the console", log.length === 0, log.join(" / "));
+
+// ---- Another synth in the page, that does not start or is stopped
+
+await page.evaluate(`(async () => {
+  const { entry } = await (await fetch("files.json")).json();
+  const { start } = await import(new URL(entry, location.href));
+  const [Context, Node] = [AudioContext, AudioWorkletNode];
+  // What becomes of a start: how it ended, what the page says, and the state of its sound.
+  window.tryStart = async (during, AnyNode = Node) => {
+    const element = document.body.appendChild(document.createElement("div"));
+    let audio;
+    window.AudioContext = function (...options) { return (audio = new Context(...options)); };
+    window.AudioWorkletNode = AnyNode;
+    const started = start(element).then(() => "resolved", (error) => "rejected: " + error.message);
+    const host = element.firstChild;
+    during(element);
+    const late = new Promise((later) => setTimeout(() => later("nothing in 10 s"), 10000));
+    const ended = await Promise.race([started, late]);
+    [window.AudioContext, window.AudioWorkletNode] = [Context, Node];
+    await new Promise((later) => setTimeout(later, 100));
+    const said = host.shadowRoot.getElementById("news").textContent;
+    element.remove();
+    return [ended, said, audio.state];
+  };
+  // As if the worklet could not make the engine.
+  window.BrokenNode = function (context, name, options) {
+    return new Node(context, name, { ...options, processorOptions: { wasm: new Uint8Array([1, 2, 3]) } });
+  };
+  window.startAndStop = async () => {
+    const element = document.body.appendChild(document.createElement("div"));
+    const synth = await start(element);
+    window.stopped = new WeakRef(synth.inside.wasm);
+    synth.stop();
+    element.remove();
+  };
+})()`);
+const broken = await page.evaluate("tryStart(() => {}, BrokenNode)");
+check("a start without an engine fails", broken[0].startsWith("rejected: "), broken[0]);
+check("and says so on the page", broken[1].startsWith("This did not work: "), broken[1]);
+check("and closes its sound", broken[2] === "closed", broken[2]);
+const removed = await page.evaluate("tryStart((element) => element.replaceChildren())");
+check("a start whose element is emptied fails", removed[0].startsWith("rejected: "), removed[0]);
+check("and closes its sound, too", removed[2] === "closed", removed[2]);
+if (page.collectGarbage) {
+  await page.evaluate("startAndStop()");
+  // A timer of the page runs for two seconds after the start.
+  await wait(2500);
+  await page.collectGarbage();
+  check("nothing is left of a stopped synth", await page.evaluate("stopped.deref() === undefined"));
+}
 await page.close();
 process.exit(failures ? 1 : 0);

@@ -107,8 +107,8 @@ export async function openPage(address, { width = 1280, height = 900, scale = 1,
       const at = { x: Math.round(x), y: Math.round(y) };
       return act("wheel", "wheel", [{ type: "scroll", ...at, deltaX, deltaY }]);
     },
-    press: () => act("mouse", "pointer", [{ type: "pointerDown", button: 0 }]),
-    release: () => act("mouse", "pointer", [{ type: "pointerUp", button: 0 }]),
+    press: (_x, _y, button = 0) => act("mouse", "pointer", [{ type: "pointerDown", button }]),
+    release: (_x, _y, button = 0) => act("mouse", "pointer", [{ type: "pointerUp", button }]),
     async finger(what, id, x, y) {
       const at = { x: Math.round(x), y: Math.round(y) };
       const actions = {

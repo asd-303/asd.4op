@@ -69,7 +69,13 @@ export async function openPage(address, { width = 1280, height = 900, scale = 1,
   };
   const mouse = (type, x, y, more = {}) =>
     send("Input.dispatchMouseEvent", { type, x, y, ...more });
-  const left = { button: "left", clickCount: 1 };
+  // Buttons are counted as a page does it: 0 is the left one, 1 the middle one and 2 the right one.
+  let held = 0;
+  const button = (type, x, y, which) => {
+    const [name, bit] = [["left", 1], ["middle", 4], ["right", 2]][which];
+    held = type === "mousePressed" ? held | bit : held & ~bit;
+    return mouse(type, x, y, { button: name, buttons: held, clickCount: 1 });
+  };
   const key = (type, code, key = "") =>
     send("Input.dispatchKeyEvent", { type, code, key, ...(key.length === 1 ? { text: key } : {}) });
 
@@ -108,8 +114,15 @@ export async function openPage(address, { width = 1280, height = 900, scale = 1,
     write: (text) => send("Input.insertText", { text }),
     mouse,
     key,
-    press: (x, y) => mouse("mousePressed", x, y, left),
-    release: (x, y) => mouse("mouseReleased", x, y, left),
+    press: (x, y, which = 0) => button("mousePressed", x, y, which),
+    release: (x, y, which = 0) => button("mouseReleased", x, y, which),
+    // Everything that nothing holds any more is gone after it. Only this browser can be asked for that.
+    async collectGarbage() {
+      for (let n = 0; n < 4; n += 1) {
+        await send("HeapProfiler.collectGarbage");
+        await new Promise((later) => setTimeout(later, 300));
+      }
+    },
     async screenshot() {
       const { data } = await send("Page.captureScreenshot", { format: "png" });
       return Buffer.from(data, "base64");

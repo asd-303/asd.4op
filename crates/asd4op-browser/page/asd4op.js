@@ -34,6 +34,9 @@ const SIMD = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123
   0, 65, 0, 253, 15, 253, 98, 11]);
 const canPlay = () => typeof AudioWorkletNode === "function" && WebAssembly.validate(SIMD);
 
+// While it loads, the synth looks this often whether its element is still in the page.
+const LOOK_MS = 250;
+
 // So long may a sound device take before the page asks for a tap that is not needed.
 const PATIENCE_MS = 2000;
 
@@ -54,7 +57,8 @@ function useFont(wasm) {
 
 // Shows the synth in `element` and resolves once it can be played. `preset` is the name of the one it
 // opens with, and `tempo` is for sounds that follow a song. In a browser that is too old it writes one
-// sentence into the element and resolves to null.
+// sentence into the element and resolves to null. It rejects if anything goes wrong, which is written there
+// too, or if the element is no longer in the page before the synth is ready.
 export async function start(element, { preset, tempo = 120 } = {}) {
   if (!canPlay()) {
     element.textContent = TOO_OLD;
@@ -123,6 +127,22 @@ class Synth {
   }
 
   async load(preset) {
+    const isGone = () => !this.host.isConnected;
+    const error = new DOMException("its element is not in the page", "AbortError");
+    let looks;
+    // No event tells of it, and what waits for the style sheet or the engine would wait forever.
+    const gone = new Promise((_, failed) => {
+      looks = setInterval(() => isGone() && failed(error), LOOK_MS);
+    });
+    try {
+      await Promise.race([this.#load(preset), gone]);
+    } finally {
+      clearInterval(looks);
+    }
+    if (isGone()) throw error;
+  }
+
+  async #load(preset) {
     [this.#module] = await Promise.all([WebAssembly.compileStreaming(fetch(WASM)), this.styled]);
     if (this.#end.signal.aborted) return;
     const wasm = new WebAssembly.Instance(this.#module).exports;
@@ -165,12 +185,14 @@ class Synth {
 
   // Ends the sound and takes the synth out of the page.
   stop() {
+    this.#close();
+    this.host.remove();
+  }
+
+  #close() {
     if (this.#end.signal.aborted) return;
     this.#end.abort();
-    this.#engine?.port.postMessage({ stop: true });
-    this.#engine?.disconnect();
-    this.#endSound();
-    this.host.remove();
+    this.#audio.close();
   }
 
   // ---- What it says
@@ -181,7 +203,7 @@ class Synth {
   }
 
   fail(error) {
-    this.#endSound();
+    this.#close();
     this.#parts.sound.textContent = "";
     this.#parts.news.className = "failed";
     this.#say(`This did not work: ${error?.message ?? error}`);
@@ -238,17 +260,31 @@ class Synth {
   }
 
   async #startEngine() {
+    const { signal } = this.#end;
     await this.#audio.audioWorklet.addModule(WORKLET);
+    if (signal.aborted) return;
     let node;
     try {
       node = this.#newEngine(this.#module);
     } catch {
       // A browser that cannot pass on what it has compiled.
-      node = this.#newEngine(await (await fetch(WASM)).arrayBuffer());
+      const bytes = await (await fetch(WASM)).arrayBuffer();
+      if (signal.aborted) return;
+      node = this.#newEngine(bytes);
     }
-    node.onprocessorerror = () => this.fail("the engine has stopped");
-    await new Promise((ready) => (node.port.onmessage = ready));
+    signal.addEventListener("abort", () => {
+      // As long as it is set, browsers keep the node, and the whole synth with it.
+      node.onprocessorerror = null;
+      node.port.postMessage({ stop: true });
+      node.disconnect();
+    });
+    await new Promise((ready, failed) => {
+      node.port.onmessage = ready;
+      node.onprocessorerror = () => failed(new Error("the engine cannot start"));
+    });
     node.port.onmessage = null;
+    if (signal.aborted) return;
+    node.onprocessorerror = () => this.fail("the engine has stopped");
     node.connect(this.#audio.destination);
     this.#engine = node;
     node.port.postMessage({ tempo: this.#tempo });
@@ -258,10 +294,6 @@ class Synth {
   #allowSound() {
     this.#allowed = true;
     if (this.#audio.state !== "running") this.#resume();
-  }
-
-  #endSound() {
-    if (this.#audio.state !== "closed") this.#audio.close();
   }
 
   #resume() {
@@ -454,6 +486,8 @@ class Synth {
       this.#wasm.page_finger_moved(event.pointerId, ...this.#place(event));
     } else if (event.isPrimary) {
       this.#movePointer(event);
+      // The left button goes up while another one is still down: that comes as a move.
+      if (event.button === 0 && !(event.buttons & 1)) this.#wasm.page_button_released(true);
     }
     this.#tell();
   }
@@ -468,7 +502,8 @@ class Synth {
         this.#bringKeyboard(event);
       }
     } else if (event.isPrimary) {
-      this.#wasm.page_button_released(event.button <= 0);
+      // It comes once, when no button is down any more, and names only the last of them.
+      this.#wasm.page_button_released(true);
     }
     this.#tell();
   }
