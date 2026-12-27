@@ -12,6 +12,9 @@ const SWITCHES: [Point; 4] = [at(710.0), at(765.0), at(822.0), at(880.0)];
 /// Beside the title.
 const SOFT_TOP: Point = at(400.0);
 
+/// Under the plot, at its right end.
+const FIXED_START: Point = Point::new(870.0, 291.0);
+
 const fn at(x: f64) -> Point {
     Point::new(x, 80.0)
 }
@@ -62,6 +65,28 @@ fn a_click_turns_the_soft_top_on_and_off() {
     // Between its name and the shaper's switches there is nothing.
     user.edits.clear();
     user.click(at(560.0));
+    assert_eq!(user.edits, []);
+}
+
+#[test]
+fn a_click_turns_the_fixed_start_on_and_off() {
+    let mut user = on_the_page();
+    // Also before there are copies, as their knobs can be turned.
+    for copies in [1.0, 4.0] {
+        user.automate("Unison Voices", copies);
+        for on in [true, false] {
+            user.edits.clear();
+            user.click(FIXED_START);
+            assert_one_change(&user.edits, "Unison Fixed Start");
+            assert_eq!(changed(&user.edits), ["Unison Fixed Start"]);
+            assert_eq!(user.view().patch.global.unison.fixed_start, on);
+        }
+    }
+    // Beside it there is nothing.
+    user.edits.clear();
+    for x in [610.0, 790.0] {
+        user.click(Point::new(x, 291.0));
+    }
     assert_eq!(user.edits, []);
 }
 
@@ -178,6 +203,24 @@ fn the_detune_and_the_width_can_be_picked_as_targets() {
         let picked = user.view().patch.matrix.0[MatrixSource::ModWheel as usize][0];
         assert_eq!(picked.target, target);
     }
+}
+
+#[test]
+fn the_fixed_start_shows_whether_it_is_heard() {
+    let mut user = on_the_page();
+    let display = Part::Display;
+    let before = user.view();
+    user.automate("Unison Fixed Start", 1.0);
+    let on = user.view();
+    assert_eq!(
+        Redraw::between(&before, &on),
+        Redraw::Parts(vec![display.clone()])
+    );
+    user.automate("Unison Voices", 2.0);
+    let Redraw::Parts(parts) = Redraw::between(&on, &user.view()) else {
+        panic!("only some parts change");
+    };
+    assert!(parts.contains(&display));
 }
 
 #[test]

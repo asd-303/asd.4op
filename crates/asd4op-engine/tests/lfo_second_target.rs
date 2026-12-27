@@ -46,6 +46,7 @@ fn everything() -> Patch {
         voices: 2,
         detune: 20.0,
         width: 0.5,
+        ..Unison::default()
     };
     patch.pitch_envelope.amount = 5.0;
     patch

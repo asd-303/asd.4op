@@ -31,6 +31,8 @@ pub const UNISON_WIDTH: usize = 413;
 pub const VOLUME_BY_VELOCITY: usize = 414;
 /// Whether the highest partials of the waves are rounded off.
 pub const SOFT_TOP: usize = 415;
+/// Whether the copies start at the same points of their waves on every note.
+pub const UNISON_FIXED_START: usize = 416;
 
 /// The most semitones Transpose moves by, either way.
 const FARTHEST_TRANSPOSE: f64 = 48.0;
@@ -86,6 +88,7 @@ pub(super) const PARAMS: &[ParamDef] = &[
     p!(413, "Unison Width", "Global", 0.0, 1.0, 1.0, Percent),
     p!(414, "Volume by Velocity", "Global", 0.0, 1.0, 1.0, Percent),
     p!(415, "Soft Top", "Global", 0.0, 1.0, 0.0, Switch),
+    p!(416, "Unison Fixed Start", "Global", 0.0, 1.0, 0.0, Switch),
 ];
 
 pub(super) fn global(value: impl Fn(usize) -> f64) -> Global {
@@ -108,6 +111,7 @@ pub(super) fn global(value: impl Fn(usize) -> f64) -> Global {
             voices: value(UNISON_VOICES).round().clamp(1.0, MAX_UNISON as f64) as u8,
             detune: value(UNISON_DETUNE) as f32,
             width: value(UNISON_WIDTH) as f32,
+            fixed_start: switch(value(UNISON_FIXED_START)),
         },
         volume_by_velocity: value(VOLUME_BY_VELOCITY) as f32,
         soft_top: switch(value(SOFT_TOP)),

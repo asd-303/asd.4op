@@ -1145,7 +1145,7 @@ pub fn copying() -> View {
     view
 }
 
-pub fn all() -> [(&'static str, View); 68] {
+pub fn all() -> [(&'static str, View); 70] {
     [
         ("envelope", envelope()),
         ("equal-envelopes", equal_envelopes()),
@@ -1183,6 +1183,8 @@ pub fn all() -> [(&'static str, View); 68] {
         ("filter-unknown", filter_unknown()),
         ("global", global()),
         ("soft-top", soft_top()),
+        ("fixed-start", fixed_start()),
+        ("fixed-start-alone", fixed_start_alone()),
         ("spread-in-unison", spread_in_unison()),
         ("filter-envelope", filter_envelope()),
         ("range", range()),
@@ -1241,6 +1243,7 @@ pub fn global() -> View {
             voices: 7,
             detune: 35.0,
             width: 0.8,
+            fixed_start: false,
         },
         ..Global::default()
     };
@@ -1269,6 +1272,24 @@ pub fn soft_top() -> View {
     let mut view = global();
     view.patch.global.soft_top = true;
     view.patch.global.shaper.on = false;
+    view
+}
+
+/// The copies start at the same points on every note.
+pub fn fixed_start() -> View {
+    let mut view = global();
+    view.patch.global.unison.fixed_start = true;
+    view
+}
+
+/// The same is on, but the note has no copies.
+pub fn fixed_start_alone() -> View {
+    let mut view = fixed_start();
+    view.patch.global.unison.voices = 1;
+    view.readouts[Knob::UNISON_VOICES] = Readout {
+        position: 0.0,
+        text: "1".to_string(),
+    };
     view
 }
 

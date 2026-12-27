@@ -735,6 +735,7 @@ fn a_patch_reads_what_shapes_the_whole_sound() {
         UNISON_WIDTH => 0.6,
         VOLUME_BY_VELOCITY => 0.2,
         SOFT_TOP => 1.0,
+        UNISON_FIXED_START => 1.0,
         id => param(id).default,
     })
     .global;
@@ -756,6 +757,7 @@ fn a_patch_reads_what_shapes_the_whole_sound() {
             voices: 7,
             detune: 35.0,
             width: 0.6,
+            fixed_start: true,
         },
         volume_by_velocity: 0.2,
         soft_top: true,
