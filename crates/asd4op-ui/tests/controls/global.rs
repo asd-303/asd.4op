@@ -212,10 +212,7 @@ fn the_fixed_start_shows_whether_it_is_heard() {
     let before = user.view();
     user.automate("Unison Fixed Start", 1.0);
     let on = user.view();
-    assert_eq!(
-        Redraw::between(&before, &on),
-        Redraw::Parts(vec![display.clone()])
-    );
+    assert_eq!(Redraw::between(&before, &on), Redraw::Parts(vec![display]));
     user.automate("Unison Voices", 2.0);
     let Redraw::Parts(parts) = Redraw::between(&on, &user.view()) else {
         panic!("only some parts change");
