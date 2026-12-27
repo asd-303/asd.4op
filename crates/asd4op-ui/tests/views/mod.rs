@@ -806,7 +806,7 @@ pub fn presets_kind() -> View {
     let names = [
         "lead bright swarm",
         "lead hard stab",
-        "lead harmonic stepper",
+        "lead harmonic steps",
         "lead hopping fm riff",
         "lead singing glide",
         "lead squelch seesaw",
