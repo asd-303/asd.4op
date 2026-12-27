@@ -17,8 +17,10 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   the hardest has 40 dB less than the softest. At +100 % by key each octave above middle C is 12 dB
   more and each below 12 dB less, at −100 % the other way round, so −50 % on a modulator halves the FM
   with each octave up. No note goes above full level, and an operator at level 0 stays silent. When a
-  mono or legato voice goes on to another note, the levels glide there in 5 ms. What is drawn is the
-  level as it is set
+  voice starts its envelopes again for another note, that has its own levels and volume from its first
+  sample on, and only what still sounds of the one before goes there in 1 to 5 ms, by the new attack, so
+  that nothing clicks. In legato the levels by key glide in 5 ms. Sounds made with 0.1.0 keep the glide
+  or the jump that they had. What is drawn is the level as it is set
 - ⬜ Pitch by velocity, optionally in whole ratio steps
 - ✅ Start phase, beside the wave, and restart-on-note or free-running phase
 - ✅ Feedback on every operator, in every algorithm
@@ -185,7 +187,8 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
 
 ## Global
 - ✅ Voices, 1 to 32 notes at once (16 in a new sound); a note that gives way to a newer one fades
-  out in 5 ms instead of clicking; ✅ poly, mono and legato, where letting go of the newest
+  out in 5 ms instead of clicking, or is dropped if it has not made a sample yet, but for sounds made
+  with 0.1.0; ✅ poly, mono and legato, where letting go of the newest
   key goes back to the one still held; ⬜ retrigger the same note
 - ✅ Stereo out; with pan, pan by key and random pan in the middle and spread at 0, both sides
   have the samples of the mono asd.4op before

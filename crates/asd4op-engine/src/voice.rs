@@ -497,6 +497,11 @@ pub(crate) struct Voice {
     /// glide when a voice goes on to another note, or its levels would jump and click.
     level_velocity: Glide,
     level_octaves: Glide,
+    /// What is left in them of the note before.
+    rest: LevelRest,
+    /// The gain by velocity of what is left of a note while a newer one goes on in its voice, see
+    /// [`Self::rest_beside`]. It may be below 0.
+    rest_gain: Option<f32>,
     /// Those of the sound when the note began, which decide how it is played to its end.
     pub(crate) rules: Rules,
     /// Aftertouch of this key alone.
@@ -602,10 +607,38 @@ const _: () = assert!(Rest::whole(DELAY_DOWN + band_edge::DELAY) == Twice::DELAY
 /// note it gives way to is not late, and long enough not to click.
 const FADE_S: f32 = 0.005;
 
+/// The least that is left of a note takes to go when the next one starts its envelopes again in the same
+/// voice. As much as a volume behind the filter takes to rise: longer, and a hit would lose its front.
+const SHORTEST_REST_S: f32 = 0.001;
+
 #[derive(Clone, Copy, Debug)]
 struct Fade {
     gain: f32,
     step: f32,
+}
+
+/// How far the operators still are from the levels of a note that started its envelopes again. As high as
+/// each of them was then, it goes on from there, and only what its envelope adds is at the new level at
+/// once: neither does it click, nor does the new note start too loud or too soft.
+#[derive(Clone, Copy, Debug, Default)]
+struct LevelRest {
+    /// The levels before less the new ones.
+    levels: [f32; NUM_OPS],
+    /// Where the envelopes were.
+    envelopes: [f32; NUM_OPS],
+    /// How much of it is left, 1 to 0.
+    left: Glide,
+}
+
+impl LevelRest {
+    /// What it adds to the level of operator `x` while the envelope is at `envelope`.
+    fn of(&self, x: usize, envelope: f32, into_block: u32) -> f32 {
+        if self.levels[x] == 0.0 || self.envelopes[x] <= 0.0 {
+            return 0.0;
+        }
+        let share = (self.envelopes[x] / envelope).min(1.0);
+        self.levels[x] * share * self.left.after(into_block)
+    }
 }
 
 /// The places of a note's copies through some samples: now, and their step per sample.
@@ -675,10 +708,23 @@ impl Voice {
     }
 
     pub(crate) fn fade_out(&mut self, sample_rate: f32) {
+        self.fade_out_in(FADE_S, sample_rate);
+    }
+
+    fn fade_out_in(&mut self, seconds: f32, sample_rate: f32) {
         self.gate = false;
         if self.fade.is_none() {
-            let step = 1.0 / (FADE_S * sample_rate).max(1.0);
+            let step = 1.0 / (seconds * sample_rate).max(1.0);
             self.fade = Some(Fade { gain: 1.0, step });
+        }
+    }
+
+    /// Makes room for a newer note.
+    pub(crate) fn give_way(&mut self, sample_rate: f32) {
+        if self.offsets.is_none() && self.rules.unheard_notes_are_dropped() {
+            *self = Self::default();
+        } else {
+            self.fade_out(sample_rate);
         }
     }
 
@@ -748,8 +794,97 @@ impl Voice {
         }
     }
 
-    /// What the note makes of the levels and the volume, so many samples into the block.
-    fn heights(&self, patch: &Patch, into_block: u32) -> Heights {
+    /// What has to fade out beside this voice, in which a note has just started its envelopes again, and
+    /// which was `before`, if the volume by velocity is another one now.
+    ///
+    /// The volume acts behind the filter, which may still ring with the note before. Together the two are
+    /// at first exactly what the voice was, so nothing clicks, and what the new note adds has its own
+    /// volume from its first sample on.
+    pub(crate) fn rest_beside(
+        &self,
+        before: &Self,
+        patch: &Patch,
+        sample_rate: f32,
+        audible: u8,
+    ) -> Option<Self> {
+        if before.offsets.is_none() || !self.rules.notes_start_as_they_are_played() {
+            return None;
+        }
+        let [was, is] = [before, self].map(|voice| voice.heights(patch, 0, 1).gain);
+        let mut rest = if was > is {
+            // What was louder sounds on as it is.
+            *before
+        } else if was < is {
+            // What was softer gets louder in the new note, which holds so much of it back. So it has to go
+            // along with the pitch and the filter of that, or it would add up with it instead.
+            Self {
+                env: before.env,
+                rates: before.rates,
+                ..*self
+            }
+        } else {
+            return None;
+        };
+        rest.rest_gain = Some(was - is);
+        rest.fade_out_in(self.rest_seconds(patch, audible), sample_rate);
+        Some(rest)
+    }
+
+    /// How long what is left of the note before takes to go: as long as this one takes to come, by the
+    /// fastest attack of the operators in `audible` (a bitmask). A swell has no front that could cover
+    /// a fast change, and a hit has one to lose.
+    fn rest_seconds(&self, patch: &Patch, audible: u8) -> f32 {
+        let attack = |op: &OpPatch| {
+            let factor = op.env_shape.time_factor(self.velocity, self.key);
+            op.env.attack_s * patch.envelope_time * factor
+        };
+        let heard = |(x, op): &(usize, &OpPatch)| audible & (1 << x) != 0 && op.level > 0.0;
+        let attacks = patch.ops.iter().enumerate().filter(heard);
+        attacks
+            .map(|(_, op)| attack(op))
+            .fold(FADE_S, f32::min)
+            .max(SHORTEST_REST_S)
+    }
+
+    /// Starts a note of this velocity, whose key is set before, in a new voice or in one that still
+    /// sounds.
+    pub(crate) fn strike(
+        &mut self,
+        velocity: f32,
+        patch: &Patch,
+        (sample_rate, serial): (f32, u64),
+        audible: u8,
+    ) {
+        if self.offsets.is_none() || !self.rules.notes_start_as_they_are_played() {
+            self.velocity = velocity;
+            self.gate_on(patch, sample_rate, serial);
+            self.follow_note(sample_rate);
+            return;
+        }
+        let before = self.heights(patch, 0, 1).level;
+        let envelopes = self.env.map(|env| env.level());
+        self.velocity = velocity;
+        self.gate_on(patch, sample_rate, serial);
+        self.level_velocity = Glide::at(velocity);
+        self.level_octaves = Glide::at(octaves_from_middle_c(self.key));
+        self.rest = LevelRest::default();
+        let now = self.heights(patch, 0, 1).level;
+        let levels: [f32; NUM_OPS] = std::array::from_fn(|x| before[x] - now[x]);
+        if levels != [0.0; NUM_OPS] {
+            let mut left = Glide::default();
+            let seconds = self.rest_seconds(patch, audible);
+            left.run(1.0, 0.0, (seconds * sample_rate) as u32);
+            self.rest = LevelRest {
+                levels,
+                envelopes,
+                left,
+            };
+        }
+    }
+
+    /// What the note makes of the levels and the volume, so many samples into the block, at the sample
+    /// that is `ahead` by so many from the last one that the envelopes went through.
+    fn heights(&self, patch: &Patch, into_block: u32, ahead: usize) -> Heights {
         let velocity = self.level_velocity.after(into_block);
         let octaves = self.level_octaves.after(into_block);
         // A filter that sounds on by itself would click if the volume jumped to that of another note.
@@ -758,20 +893,30 @@ impl Voice {
         } else {
             self.velocity
         };
+        let mut level = patch.ops.map(|op| op.level_of_note(velocity, octaves));
+        if self.rest.left.is_moving() {
+            for (x, level) in level.iter_mut().enumerate() {
+                let mut env = self.env[x];
+                env.advance(&self.rates[x], ahead);
+                *level += self.rest.of(x, env.level(), into_block);
+            }
+        }
+        let gain = self.rest_gain;
         Heights {
-            level: patch.ops.map(|op| op.level_of_note(velocity, octaves)),
-            gain: patch.global.velocity_gain(of_volume),
+            level,
+            gain: gain.unwrap_or_else(|| patch.global.velocity_gain(of_volume)),
         }
     }
 
     /// Whether the note's own levels, or its volume, are on their way to those of another note.
     fn levels_are_moving(&self, patch: &Patch) -> bool {
-        (self.level_velocity.is_moving() || self.level_octaves.is_moving())
+        let glides = [self.level_velocity, self.level_octaves, self.rest.left];
+        glides.iter().any(Glide::is_moving)
             && (patch.ops.iter().any(OpPatch::level_follows_notes) || self.filter.is_bending())
     }
 
     /// Starts the envelopes for the voice's key and velocity, which are set before.
-    pub(crate) fn gate_on(&mut self, patch: &Patch, sample_rate: f32, serial: u64) {
+    fn gate_on(&mut self, patch: &Patch, sample_rate: f32, serial: u64) {
         self.gate = true;
         self.shape_envelopes(patch, sample_rate, serial);
         for (e, r) in self.env.iter_mut().zip(&self.rates) {
@@ -1075,7 +1220,7 @@ impl Voice {
             self.bent = Some(b.bend_at(self.pitch_env.level(), &offsets));
         }
         let leveling = self.levels_are_moving(b.patch);
-        let mut note = self.heights(b.patch, 0);
+        let mut note = self.heights(b.patch, 0, 1);
         let mut now = Settings::of(&note, b, &offsets, hz, 0);
         let mut routing = b.routing;
 
@@ -1249,7 +1394,7 @@ impl Voice {
                 now = Settings::of(&note, b, &offsets, hz, into_block);
             }
             if leveling {
-                note = self.heights(b.patch, (clock - b.clock) as u32);
+                note = self.heights(b.patch, (clock - b.clock) as u32, samples + 1);
             }
             let next = if steady {
                 now
@@ -1308,6 +1453,7 @@ impl Voice {
         self.pitch.advance(samples);
         self.level_velocity.advance(samples);
         self.level_octaves.advance(samples);
+        self.rest.left.advance(samples);
     }
 
     /// The frequency of the key it sounds at, moved by `transpose` semitones, so many samples

@@ -99,6 +99,23 @@ impl Rules {
         self.0 >= 1
     }
 
+    /// Whether a note that starts its envelopes again on a voice that still sounds has its own velocity
+    /// and levels from its first sample on, while what still sounds of the note before fades out.
+    ///
+    /// Before 1 the levels glide to those of the new note in 5 ms, and with the ladder or the saturation
+    /// so does the volume. So a soft note after a hard one starts too loud, and a hard one after a soft one
+    /// too soft. Without those two the volume jumps, also in the middle of what still sounds.
+    pub(crate) fn notes_start_as_they_are_played(self) -> bool {
+        self.0 >= 1
+    }
+
+    /// Whether a note that gives way to a newer one before its first sample is dropped.
+    ///
+    /// Before 1 it fades out like one that has been heard, and adds up with the newer one.
+    pub(crate) fn unheard_notes_are_dropped(self) -> bool {
+        self.0 >= 1
+    }
+
     /// Where an offset moves a target's value `base`, as [`Target::moved`], which knows the first
     /// rules only.
     pub fn moved(self, target: Target, base: f32, offset: f32) -> f32 {
