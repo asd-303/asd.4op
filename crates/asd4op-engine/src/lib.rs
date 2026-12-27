@@ -73,6 +73,7 @@ use std::sync::Arc;
 pub use steps::{MAX_STEPS, Steps};
 pub use target::Target;
 use tone::Tilt;
+use unison::starts;
 pub use unison::{MAX_UNISON, Unison};
 use voice::{Block, Voice};
 pub use wave::{Levels, Phases, Series, Shape, Wave};
@@ -450,8 +451,8 @@ impl Engine {
         v.follow_note(self.sample_rate);
     }
 
-    /// Gives a new note whose key is at `hz` its copies, each at a random point of the wave. In
-    /// step, they would start as one loud voice in the middle, and only then drift apart.
+    /// Gives a new note whose key is at `hz` its copies, each at a random point of the wave, or at a
+    /// fixed one. In step, they would start as one loud voice in the middle, and only then drift apart.
     fn start_unison(&mut self, idx: usize, copies: usize, hz: f32) {
         // Two cycles of the slowest operator that is heard, so that a copy may be anywhere in
         // its wave, and with operators at half a ratio anywhere in theirs.
@@ -460,11 +461,14 @@ impl Engine {
             .filter(|(_, carrier)| *carrier > 0.0)
             .map(|(op, _)| op.hz(hz))
             .fold(f64::from(hz), f64::min);
-        // From -1..=1 to seconds. The same for all operators of a copy, so that how they stand to
-        // each other, and with it the colour, is that of a note that started a little earlier.
+        let fixed = self.patch.global.unison.fixed_start.then(|| starts(copies));
+        // In seconds. The same for all operators of a copy, so that how they stand to each other, and
+        // with it the colour, is that of a note that started a little earlier.
         let mut seconds = [0.0; MAX_UNISON];
-        for seconds in &mut seconds[..copies] {
-            *seconds = (f64::from(self.next_random()) + 1.0) / slowest;
+        for (copy, seconds) in seconds[..copies].iter_mut().enumerate() {
+            // Drawn in any case, so that the random pan of the notes after it stays as it is.
+            let random = f64::from(self.next_random()) + 1.0;
+            *seconds = fixed.map_or(random, |cycles| cycles[copy]) / slowest;
         }
         let v = &mut self.voices[idx];
         v.start_unison(copies);

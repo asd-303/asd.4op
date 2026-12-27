@@ -18,6 +18,9 @@ pub struct Unison {
     pub detune: f32,
     /// How far apart the copies are between left and right, 0..=1.
     pub width: f32,
+    /// Whether each copy of a new note starts at a fixed point of its wave, the same on every note and
+    /// every key, and not at a random one. An operator that runs free goes on doing so.
+    pub fixed_start: bool,
 }
 
 impl Default for Unison {
@@ -26,6 +29,7 @@ impl Default for Unison {
             voices: 1,
             detune: 20.0,
             width: 1.0,
+            fixed_start: false,
         }
     }
 }
@@ -75,6 +79,36 @@ const SHARES: [&[f32]; MAX_UNISON - 1] = {
         ],
     ]
 };
+
+/// Where the copies of a note start whose start is fixed, from the lowest copy to the highest: in 256ths
+/// of two cycles of the slowest operator that is heard. Saved sounds depend on them, so they never change.
+///
+/// They were searched for. The first 50 ms of a note were measured with many sets, at 0 to 100 cents over
+/// four octaves, for a saw, a square, a sine, three pairs of FM, and two saws an octave apart, beside 300
+/// random starts. These are of the best sets for each number of copies. On average over all of that the
+/// peaks, the loudness and what the sides have in common are below the middle one of the random starts.
+/// Sides that go against each other counted double, because such a note gets thin where both are added up.
+/// Evenly spaced points would not do: as the pitches are evenly spaced too, all copies would soon come
+/// together in one loud peak.
+const STARTS: [&[u8]; MAX_UNISON - 1] = [
+    &[29, 172],
+    &[246, 41, 23],
+    &[54, 1, 88, 90],
+    &[77, 108, 22, 64, 185],
+    &[151, 173, 209, 40, 241, 150],
+    &[112, 222, 178, 18, 195, 235, 223],
+    &[158, 168, 193, 253, 156, 21, 73, 220],
+];
+
+/// The points of [`STARTS`] for so many copies, two or more, in cycles, 0..2.
+pub(crate) fn starts(copies: usize) -> [f64; MAX_UNISON] {
+    let mut cycles = [0.0; MAX_UNISON];
+    let starts = STARTS[copies.clamp(2, MAX_UNISON) - 2];
+    for (cycles, start) in cycles.iter_mut().zip(starts) {
+        *cycles = f64::from(*start) / 128.0;
+    }
+    cycles
+}
 
 /// How loud on the left and on the right each copy of a note is, and what its frequencies are
 /// multiplied by.
@@ -211,8 +245,8 @@ mod tests {
                 assert!(only_one || (mean - middle).abs() < 1e-6, "{shares:?}");
             }
         }
-        for (more, shares) in SHARES.iter().enumerate() {
-            assert_eq!(shares.len(), more + 2);
+        for (more, (shares, starts)) in SHARES.iter().zip(STARTS).enumerate() {
+            assert_eq!([shares.len(), starts.len()], [more + 2; 2]);
         }
     }
 }

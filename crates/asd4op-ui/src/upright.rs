@@ -331,6 +331,9 @@ impl<'a> Body<'a> {
             vec![at((294.0, 618.0), LOWEST_Y)]
         } else if view.display == Display::Page(Page::Filter) {
             vec![at((294.0, filter::SLOPES_RIGHT), LOWEST_Y)]
+        } else if view.display == Display::Page(Page::Global) {
+            // The fixed start, on the side of the knobs that it belongs to.
+            vec![at((588.0, 926.0), LOWEST_Y)]
         } else if wave::bars(view).is_some() {
             // Beside it the level of a bar, for which the header has no room.
             vec![

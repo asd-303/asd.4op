@@ -195,6 +195,11 @@ Legend: ✅ done · 🟡 partly · ⬜ not yet · ➖ not planned
   sharp, flat or louder, and a note is about as loud with any number of copies. The copies share the
   note's envelopes, LFO and voice, and have their own phases, feedback and filter. A new number is for
   the notes after it; detune and width move while a note sounds, by any source
+- ✅ Unison with a fixed start, off in a new sound: each copy starts at a point of its own that is the same
+  on every note, so the same key is as loud and has the same colour each time. The points are apart, so a
+  note is still wide from its first moment. An operator that runs free goes on running free, and random
+  pan, noise and an LFO that runs free still differ from note to note. For the notes after it is turned on.
+  Its switch is on the global page, over the knobs of the unison, and is grey while there is one copy
 - ✅ Tone: tilts the whole sound around 1 kHz, up to 6 dB less lows and more highs or the other way
 - ✅ Soft Top, off in a new sound: rounds off the highest partials of the waves before the filter, by 2 dB
   at 14.6 kHz and 6 at 18.6, the same at every sample rate. Noise passes as it is. Its switch is

@@ -91,15 +91,27 @@ pub(crate) fn draw_row<const N: usize>(
     baseline: f64,
 ) {
     for ((left, name), on) in lefts.into_iter().zip(names).zip(on) {
-        if on {
-            let square = Rect::new(left, baseline - 10.0, left + 10.0, baseline);
-            canvas.fill_rect(square, accent);
-        } else {
-            let square = Rect::new(left + 1.0, baseline - 9.0, left + 9.0, baseline - 1.0);
-            canvas.stroke_with(square, LABEL, Stroke::new(1.5));
-        }
-        let colour = if on { TEXT } else { LABEL };
-        let at = (left + TEXT_INDENT, baseline);
-        canvas.text(name, at, Align::Left, HEADER, colour);
+        let inks = on.then_some((accent, TEXT));
+        draw_switch(canvas, (left, baseline), name, inks);
     }
+}
+
+/// One switch, from its left end on a line of text. One that is on has the colours of its square and of
+/// its name.
+pub(crate) fn draw_switch(
+    canvas: &mut Canvas,
+    (left, baseline): (f64, f64),
+    name: &str,
+    on: Option<(Colour, Colour)>,
+) {
+    if let Some((ink, _)) = on {
+        let square = Rect::new(left, baseline - 10.0, left + 10.0, baseline);
+        canvas.fill_rect(square, ink);
+    } else {
+        let square = Rect::new(left + 1.0, baseline - 9.0, left + 9.0, baseline - 1.0);
+        canvas.stroke_with(square, LABEL, Stroke::new(1.5));
+    }
+    let colour = on.map_or(LABEL, |(_, text)| text);
+    let at = (left + TEXT_INDENT, baseline);
+    canvas.text(name, at, Align::Left, HEADER, colour);
 }

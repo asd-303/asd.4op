@@ -142,6 +142,7 @@ fn the_upright_screen_matches_its_reference_images() {
         ("filter-unknown", views::filter_unknown(), false),
         ("drawn", views::drawn_typed(), false),
         ("matrix", views::matrix(), false),
+        ("global", views::fixed_start(), false),
         ("presets", views::presets_kind(), false),
     ];
     compare(states.into_iter().map(|(name, view, shows_graph)| {
