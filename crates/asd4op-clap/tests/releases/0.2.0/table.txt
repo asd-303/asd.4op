@@ -414,7 +414,7 @@ cents by rules 1 | 0 = 0, 20 = 20, 100 = 100
 1 | up | raises the frequency
 
 [random levels]
-0 | off | none
+0 | off
 1 | sample & hold | goes through -0.088206, -0.088206, -0.95983, -0.95983
 2 | smooth noise | goes through -0.2244, -0.82364, -0.74446, 0.20319
 
