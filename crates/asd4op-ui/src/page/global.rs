@@ -116,12 +116,13 @@ fn draw(canvas: &mut Canvas, view: &View) {
     let centre = 0.5 * (PLOT_LEFT + PLOT_RIGHT);
     canvas.vertical(centre, MIDDLE - SWING, MIDDLE + SWING, 1.0, LINE);
 
+    let ink = view.ink(shaper.on);
     let line = curve(&shaper);
     let width = canvas.accent_width();
     if shaper.on {
-        canvas.glowing_stroke(line, accent, width);
+        canvas.glowing_stroke(line, ink, width);
     } else {
-        canvas.stroke(line, accent, width);
+        canvas.stroke(line, ink, width);
     }
 }
 

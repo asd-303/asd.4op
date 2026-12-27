@@ -225,6 +225,7 @@ pub(crate) fn draw(canvas: &mut Canvas, view: &View) {
     let x = view.operator();
     let op = &view.patch.ops[x];
     let accent = view.accent.colour();
+    let own = view.ink(op.on);
     for (shape, tile) in shape_tiles() {
         let ink = if shape == op.wave.shape {
             canvas.fill_rect(tile, accent);
@@ -309,11 +310,11 @@ pub(crate) fn draw(canvas: &mut Canvas, view: &View) {
     below.line_to((PLOT_RIGHT, bottom));
     below.line_to((PLOT_LEFT, bottom));
     below.close_path();
-    canvas.fill(below, accent.with_alpha(0.13));
+    canvas.fill(below, own.with_alpha(0.13));
     if op.on {
-        canvas.glowing_stroke(line, accent, width);
+        canvas.glowing_stroke(line, own, width);
     } else {
-        canvas.stroke(line, accent, width);
+        canvas.stroke(line, own, width);
     }
 }
 
@@ -336,7 +337,7 @@ fn draw_bars(
     levels: &Levels,
 ) -> BezPath {
     let pointed = view.bar.as_ref().map(|bar| bar.place);
-    let accent = view.accent.colour();
+    let own = view.ink(view.patch.ops[view.operator()].on);
     let mut covered = BezPath::new();
     for (place, level) in levels.iter().enumerate().take(bars.count) {
         if !wave.series.contains(place + 1) {
@@ -348,7 +349,7 @@ fn draw_bars(
         if bar.height() <= 0.0 {
             continue;
         }
-        let colour = if pointed == Some(place) { TEXT } else { accent };
+        let colour = if pointed == Some(place) { TEXT } else { own };
         canvas.fill_rect(bar, colour);
         covered.extend(bar.path_elements(0.0));
     }

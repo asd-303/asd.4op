@@ -6,7 +6,7 @@ use crate::page::{Page, Slider};
 use crate::presets::PresetView;
 use crate::range::PointedKnob;
 use crate::screen_keyboard::KeyboardView;
-use crate::theme::Accent;
+use crate::theme::{Accent, Colour, LABEL};
 use asd4op_engine::algorithm::algorithm;
 use asd4op_engine::heard::{Heard, Obstacle};
 use asd4op_engine::params::{
@@ -66,6 +66,11 @@ impl View {
         algorithm(self.patch.algorithm)
     }
 
+    /// The colour of a line, an arc or a bar: the accent is only for what sounds.
+    pub(crate) fn ink(&self, sounds: bool) -> Colour {
+        if sounds { self.accent.colour() } else { LABEL }
+    }
+
     /// Whether the user can change a knob now.
     pub(crate) fn can_change(&self, knob: Knob) -> bool {
         self.knobs().any(|shown| shown == knob)
@@ -77,17 +82,47 @@ impl View {
         self.can_change(knob) || self.sliders().iter().any(typed)
     }
 
-    /// Whether turning a knob is heard. Copies take the place of Spread's two voices, a note alone has
+    /// Whether turning a knob is heard. Nothing is while the part of the sound that has it is off. Copies take the place of Spread's two voices, a note alone has
     /// nothing to detune or to place, and an amount needs a target that leads somewhere.
     pub(crate) fn is_heard(&self, knob: Knob) -> bool {
-        let in_unison = self.patch.global.unison.voices > 1;
+        let patch = &self.patch;
+        let operator_on = patch.ops[self.operator()].on;
+        let in_unison = patch.global.unison.voices > 1;
         match knob {
             Knob::SPREAD => !in_unison,
             Knob::UNISON_DETUNE | Knob::UNISON_WIDTH => in_unison,
-            Knob::LFO_AMOUNT => self.leads_somewhere(Mover::Lfo),
-            Knob::LFO_AMOUNT_2 => self.leads_somewhere(Mover::LfoSecond),
-            Knob::Sync => self.can_restart(),
-            _ => true,
+            Knob::LFO_AMOUNT => patch.lfo.on && self.leads_somewhere(Mover::Lfo),
+            Knob::LFO_AMOUNT_2 => patch.lfo.on && self.leads_somewhere(Mover::LfoSecond),
+            Knob::LFO_RATE
+            | Knob::LFO_SYNCED_RATE
+            | Knob::LFO_PHASE
+            | Knob::LFO_FADE_IN
+            | Knob::LFO_STEPS => patch.lfo.on,
+            Knob::PITCH_ATTACK
+            | Knob::PITCH_DECAY
+            | Knob::PITCH_SUSTAIN
+            | Knob::PITCH_RELEASE
+            | Knob::PITCH_BY_VELOCITY
+            | Knob::PITCH_BY_KEY
+            | Knob::PITCH_INITIAL
+            | Knob::PITCH_AMOUNT
+            | Knob::PITCH_END
+            | Knob::PITCH_TARGET => patch.pitch_envelope.on,
+            // Not the saturation, which works without the filter.
+            Knob::FILTER_ATTACK
+            | Knob::FILTER_DECAY
+            | Knob::FILTER_SUSTAIN
+            | Knob::FILTER_RELEASE
+            | Knob::FILTER_BY_VELOCITY
+            | Knob::FILTER_BY_KEY
+            | Knob::FILTER_FREQUENCY
+            | Knob::FILTER_RESONANCE
+            | Knob::FILTER_DRIVE
+            | Knob::FILTER_ENVELOPE => patch.filter.on,
+            Knob::SHAPER_DRIVE | Knob::SHAPER_MIX => patch.global.shaper.on,
+            Knob::OfPage { .. } => true,
+            Knob::Sync => operator_on && self.can_restart(),
+            _ => operator_on,
         }
     }
 

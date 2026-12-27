@@ -23,6 +23,7 @@ mod instant;
 mod knob;
 mod known_shapes;
 mod layout;
+mod operator_letters;
 mod operator_tabs;
 mod page;
 mod parallel;

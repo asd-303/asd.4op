@@ -108,6 +108,15 @@ mod tests {
     use super::*;
     use crate::text::Fonts;
 
+    /// Of the piece in which the upright screen shows the text, 186 wide.
+    #[test]
+    fn the_longest_text_about_the_length_has_room() {
+        let fonts = Fonts::new();
+        for text in ["one level lasts 2 bars D", "levels at 20.00 Hz"] {
+            assert!(fonts.width(text, HEADER) + 20.0 < 186.0, "{text}");
+        }
+    }
+
     #[test]
     fn the_longest_level_has_room() {
         let fonts = Fonts::new();

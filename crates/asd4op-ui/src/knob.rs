@@ -42,14 +42,11 @@ pub(crate) fn draw_knob(canvas: &mut Canvas, view: &View, knob: Knob) {
     let readout = &view.readouts[knob];
     let position = unit(readout.position);
     // Grey says that turning it is not heard now. Its value is kept.
-    let (accent, text) = if view.is_heard(knob) {
-        (view.accent.colour(), TEXT)
-    } else {
-        (LABEL, LABEL)
-    };
+    let is_heard = view.is_heard(knob);
+    let (arc_ink, text) = (view.ink(is_heard), if is_heard { TEXT } else { LABEL });
     let source = pointed_source(view, knob);
     let (name, ink) = source.as_ref().map_or((knob.name(), LABEL), |(name, _)| {
-        (name, view.accent.colour())
+        (name, if is_heard { arc_ink } else { TEXT })
     });
     let at = (centre.x, centre.y + NAME_BASELINE);
     canvas.text(name, at, Align::Centre, NAME, ink);
@@ -68,7 +65,7 @@ pub(crate) fn draw_knob(canvas: &mut Canvas, view: &View, knob: Knob) {
         let turn = TURN * (position - zero);
         let arc = Arc::new(centre, (18.7, 18.7), START + TURN * zero, turn, 0.0);
         let width = canvas.accent_width();
-        canvas.stroke(arc, accent, width);
+        canvas.stroke(arc, arc_ink, width);
     }
     draw_range(canvas, view, knob, centre);
     let pointer = Line::new(

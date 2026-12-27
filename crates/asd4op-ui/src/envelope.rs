@@ -7,6 +7,7 @@ use crate::geometry::{Circle, Point, Rect, Vec2};
 use crate::graph::OPERATOR_NAMES;
 use crate::knob::draw_typing;
 use crate::layout::{PANEL_RADIUS, display_panel};
+use crate::operator_letters::{self, Curve};
 use crate::operator_tabs;
 use crate::page::Slider;
 use crate::path::BezPath;
@@ -15,7 +16,7 @@ use crate::switch::{
     switch_in_row,
 };
 use crate::text::{Face, Fonts, Style};
-use crate::theme::{LABEL, LINE, PANEL, TEXT};
+use crate::theme::{Colour, LABEL, LINE, PANEL, TEXT};
 use crate::value::shown_by;
 use crate::view::{Display, Knob, View, unit};
 use asd4op_engine::env::{EnvParams, EnvShape, Looping};
@@ -421,6 +422,12 @@ impl Corners {
         ]
     }
 
+    /// The points that the line goes through, from left to right.
+    fn line(&self) -> Vec<Point> {
+        let ends = self.path.elements().iter();
+        ends.filter_map(|element| element.end_point()).collect()
+    }
+
     /// The line, closed along the bottom of the plot so it can be filled.
     fn area(&self) -> BezPath {
         let mut area = self.path.clone();
@@ -619,29 +626,52 @@ fn draw_readout(canvas: &mut Canvas, view: &View, owner: Owner) {
     }
 }
 
+/// The names and the curves of the operators beside the selected one that are on.
+fn others(view: &View, selected: usize) -> (Vec<&'static str>, Vec<Curve>) {
+    let others = (0..NUM_OPS).filter(|x| *x != selected && view.patch.ops[*x].on);
+    let named = others.map(|x| {
+        let corners = Corners::of_owner(Owner::Operator(x), view, &|y| y);
+        // Its letter stays away from the plot's edge.
+        let peak = Point::new(corners.peak.x.max(PLOT_LEFT + 10.0), corners.peak.y);
+        let line = corners.line();
+        (OPERATOR_NAMES[x], Curve { line, peak })
+    });
+    named.unzip()
+}
+
+/// Where the letters of these curves stand.
+fn letters(view: &View, selected: usize, curves: &[Curve]) -> Vec<Point> {
+    let own = Corners::of_owner(Owner::Operator(selected), view, &|y| y);
+    operator_letters::places(curves, &own.line(), &own.all().map(|(_, at)| at))
+}
+
 /// Draws an envelope's panel: the plot of its line and corners, behind it those of the other
-/// operators that are on, and the row of its loop. `sounds` gives the line its glow.
+/// operators that are on, and the row of its loop. `sounds` gives the line its colour and its glow.
 pub(crate) fn draw_envelope(canvas: &mut Canvas, view: &View, owner: Owner, sounds: bool) {
-    let accent = view.accent.colour();
+    let ink = view.ink(sounds);
     draw_grid(canvas, owner);
     if let Owner::Operator(selected) = owner {
-        for x in (0..NUM_OPS).filter(|x| *x != selected && view.patch.ops[*x].on) {
-            let other = Corners::of_owner(Owner::Operator(x), view, &|y| y);
-            canvas.stroke(other.path, TEXT.with_alpha(0.6), 1.25);
-            // Away from the plot's edge, and above the peak.
-            let at = (other.peak.x.max(PLOT_LEFT + 10.0), other.peak.y - 6.0);
+        let (names, curves) = others(view, selected);
+        for curve in &curves {
+            let mut path = BezPath::new();
+            path.move_to(curve.line[0]);
+            curve.line[1..].iter().for_each(|at| path.line_to(*at));
+            canvas.stroke(path, TEXT.with_alpha(0.6), 1.25);
+        }
+        for (name, place) in names.into_iter().zip(letters(view, selected, &curves)) {
+            canvas.fill_rect(operator_letters::room(place), PANEL);
             let style = Style::new(Face::Regular, 12.0);
-            canvas.text(OPERATOR_NAMES[x], at, Align::Centre, style, TEXT);
+            canvas.text(name, (place.x, place.y), Align::Centre, style, TEXT);
         }
     }
     let width = canvas.accent_width();
     // The sustain's flat line on whole pixels, so it is sharp.
     let corners = Corners::of_owner(owner, view, &|y| canvas.line_position(y, width));
-    canvas.fill(corners.area(), accent.with_alpha(0.13));
+    canvas.fill(corners.area(), ink.with_alpha(0.13));
     if sounds {
-        canvas.glowing_stroke(corners.path.clone(), accent, width);
+        canvas.glowing_stroke(corners.path.clone(), ink, width);
     } else {
-        canvas.stroke(corners.path.clone(), accent, width);
+        canvas.stroke(corners.path.clone(), ink, width);
     }
     for (corner, point) in corners.all() {
         let bends = matches!(
@@ -653,7 +683,7 @@ pub(crate) fn draw_envelope(canvas: &mut Canvas, view: &View, owner: Owner, soun
         canvas.stroke(circle, if bends { LABEL } else { TEXT }, 2.0);
     }
     draw_readout(canvas, view, owner);
-    draw_loop_row(canvas, view, owner);
+    draw_loop_row(canvas, view, owner, ink);
 }
 
 pub(crate) fn draw_envelopes(canvas: &mut Canvas, view: &View) {
@@ -763,7 +793,8 @@ pub(crate) fn sliders(view: &View, owner: Owner) -> Vec<Slider> {
     }]
 }
 
-fn draw_loop_row(canvas: &mut Canvas, view: &View, owner: Owner) {
+/// `ink` is the colour of the length's line.
+fn draw_loop_row(canvas: &mut Canvas, view: &View, owner: Owner, ink: Colour) {
     let accent = view.accent.colour();
     let number = looping(view, owner).number();
     let lefts = loop_lefts(canvas.fonts());
@@ -781,7 +812,7 @@ fn draw_loop_row(canvas: &mut Canvas, view: &View, owner: Owner) {
         let readout = &view.readouts[slider.knob];
         let handle = left + HANDLE + slider.way * unit(readout.position);
         let width = canvas.accent_width();
-        canvas.horizontal(left, handle, y, width, accent);
+        canvas.horizontal(left, handle, y, width, ink);
         canvas.fill(Circle::new((handle, y), HANDLE), TEXT);
         let number = slider.number.unwrap_or(slider.grip);
         if let Some(typing) = view.readouts.typing_at(slider.knob) {
@@ -825,7 +856,9 @@ fn draw_header(canvas: &mut Canvas, view: &View) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::controls::Controls;
     use crate::path::PathEl;
+    use crate::theme::Accent;
 
     #[test]
     fn axis_labels_do_not_touch() {
@@ -985,6 +1018,134 @@ mod tests {
                     assert!((PLOT_LEFT..=PLOT_RIGHT).contains(&at.x));
                     assert!((BASELINE - HEIGHT..=BASELINE).contains(&at.y));
                 }
+            }
+        }
+    }
+
+    /// Of a new sound, with all operators on. Each value is a share of what it can be: attack, decay,
+    /// sustain, release and level.
+    fn view_of(ops: [[f32; 5]; NUM_OPS]) -> View {
+        let new = |id| param(id).in_new_sound();
+        let mut view = Controls::new(Accent::default()).view(&new);
+        for (op, values) in view.patch.ops.iter_mut().zip(ops) {
+            let [attack, decay, sustain, release, level] = values;
+            // Short times are the common ones.
+            op.env = EnvParams {
+                attack_s: 2.0 * attack.powi(4),
+                decay_s: 5.0 * decay.powi(3),
+                sustain,
+                release_s: 5.0 * release.powi(3),
+            };
+            (op.on, op.level) = (true, level);
+        }
+        view
+    }
+
+    fn letters_of(view: &View, selected: usize) -> Vec<Point> {
+        letters(view, selected, &others(view, selected).1)
+    }
+
+    /// The point after so many twentieths of the way between two.
+    fn between(pair: &[Point], step: u32) -> Point {
+        pair[0] + (pair[1] - pair[0]) * (f64::from(step) / 20.0)
+    }
+
+    /// What is wrong with the places of the letters, if anything is.
+    fn problem(view: &View, selected: usize) -> Option<String> {
+        let own = Corners::of_owner(Owner::Operator(selected), view, &|y| y);
+        let (_, curves) = others(view, selected);
+        let rooms: Vec<Rect> = letters_of(view, selected)
+            .into_iter()
+            .map(operator_letters::room)
+            .collect();
+        for (n, room) in rooms.iter().enumerate() {
+            if rooms[..n]
+                .iter()
+                .any(|other| other.intersect(*room).area() > 0.0)
+            {
+                return Some(format!("{n} is over another letter"));
+            }
+            if own
+                .all()
+                .iter()
+                .any(|(_, at)| room.inflate(3.5, 3.5).contains(*at))
+            {
+                return Some(format!("{n} is over a point"));
+            }
+            let crossed = own
+                .line()
+                .windows(2)
+                .any(|pair| (0..=20).any(|step| room.contains(between(pair, step))));
+            if crossed {
+                return Some(format!("{n} is over the line"));
+            }
+            let feet = Point::new(room.center().x, room.y1);
+            let away = curves[n]
+                .line
+                .windows(2)
+                .flat_map(|pair| (0..=20).map(|step| between(pair, step).distance(feet)));
+            let away = away.fold(f64::INFINITY, f64::min);
+            if away > 22.0 {
+                return Some(format!("{n} is {away} from its curve"));
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn the_letters_of_equal_and_nearly_equal_envelopes_can_be_read() {
+        let own = [0.3, 0.5, 0.4, 0.4, 0.8];
+        for by in [0.0, 0.002, 0.01, 0.03, 0.06] {
+            for n in 0..own.len() {
+                let mut ops = [own; NUM_OPS];
+                for (x, op) in ops.iter_mut().enumerate() {
+                    op[n] += by * x as f32;
+                }
+                for selected in 0..NUM_OPS {
+                    let problem = problem(&view_of(ops), selected);
+                    assert_eq!(problem, None, "{n} by {by}, {selected} is selected");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_letters_of_any_envelopes_can_be_read() {
+        let mut state = 1u32;
+        let mut random = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 8) as f32 / (1 << 24) as f32
+        };
+        for _ in 0..3000 {
+            let ops = std::array::from_fn(|_| std::array::from_fn(|_| random()));
+            assert_eq!(problem(&view_of(ops), 1), None, "{ops:?}");
+        }
+    }
+
+    /// One may have to step around a point or another letter, but nothing jumps to and fro.
+    #[test]
+    fn the_letters_stay_calm_while_a_value_moves() {
+        let own = [0.3, 0.5, 0.4, 0.4, 0.8];
+        for n in 0..own.len() {
+            for turned in 0..NUM_OPS {
+                let mut before: Option<Vec<Point>> = None;
+                let mut jumps = 0;
+                for step in 0..=1000 {
+                    let mut ops = [
+                        own,
+                        own,
+                        [0.4, 0.4, 0.6, 0.3, 0.7],
+                        [0.1, 0.3, 0.0, 0.2, 0.5],
+                    ];
+                    ops[turned][n] = step as f32 / 1000.0;
+                    let now = letters_of(&view_of(ops), 1);
+                    if let Some(before) = before {
+                        let moves = now.iter().zip(&before).map(|(a, b)| a.distance(*b));
+                        jumps += moves.filter(|way| *way > 5.0).count();
+                    }
+                    before = Some(now);
+                }
+                assert!(jumps <= 6, "{n} of {turned}: {jumps}");
             }
         }
     }
