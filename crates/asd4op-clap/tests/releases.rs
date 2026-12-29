@@ -14,9 +14,10 @@
 //! editing it**: a wider range or another curve is a new parameter, beside the old one, and another
 //! sound of the same values is a new rule, see `asd4op-engine/src/rules.rs`.
 //!
-//! 0.2.0 is not out yet. Until it is, its folder follows what is added, and may be written again: when
-//! something is missing, the tests here write it to `releases` in cargo's `target/tmp`, to be looked
-//! at and copied from there. After a version is out, the first addition makes the folder of the next.
+//! 0.2.0 is the newest that is out, so no folder here changes any more. The first addition after it makes
+//! the folder of the next version. Until that one is out, its folder follows what is added, and may be
+//! written again: when something is missing, the tests here write it to `releases` in cargo's
+//! `target/tmp`, to be looked at and copied from there.
 //!
 //! # To release a version
 //!

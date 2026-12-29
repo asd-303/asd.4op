@@ -15,9 +15,9 @@
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>0.2.0</string>
 	<key>CFBundleVersion</key>
-	<string>0.1.0</string>
+	<string>0.2.0</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>AudioComponents</key>
@@ -34,9 +34,9 @@
 			<string>A4op</string>
 			<key>manufacturer</key>
 			<string>Asd3</string>
-			<!-- 0.1.0, with a byte for each part. -->
+			<!-- 0.2.0, with a byte for each part. -->
 			<key>version</key>
-			<integer>256</integer>
+			<integer>512</integer>
 			<key>factoryFunction</key>
 			<string>GetPluginFactoryAUV2</string>
 			<key>sandboxSafe</key>
