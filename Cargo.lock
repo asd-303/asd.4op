@@ -16,7 +16,7 @@ checksum = "175571dd1d178ced59193a6fc02dde1b972eb0bc56c892cde9beeceac5bf0f6b"
 
 [[package]]
 name = "asd4op-au"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "asd4op-clap",
  "clap-wrapper",
@@ -24,7 +24,7 @@ dependencies = [
 
 [[package]]
 name = "asd4op-browser"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "asd4op-engine",
  "asd4op-instrument",
@@ -33,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "asd4op-clap"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "asd4op-engine",
  "asd4op-instrument",
@@ -50,11 +50,11 @@ dependencies = [
 
 [[package]]
 name = "asd4op-engine"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "asd4op-instrument"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "asd4op-engine",
  "asd4op-ui",
@@ -62,7 +62,7 @@ dependencies = [
 
 [[package]]
 name = "asd4op-lab"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "asd4op-clap",
  "asd4op-engine",
@@ -73,7 +73,7 @@ dependencies = [
 
 [[package]]
 name = "asd4op-ui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "asd4op-engine",
  "png",
@@ -81,7 +81,7 @@ dependencies = [
 
 [[package]]
 name = "asd4op-vst3"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "asd4op-clap",
  "clap-wrapper",
