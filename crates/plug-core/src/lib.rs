@@ -14,6 +14,7 @@
 //!   is saved with them. Plugins keep the old way for states with the old number.
 //! - Parameters and [`parts`] that are not known are skipped, so older versions open newer states too.
 
+mod changes;
 mod edits;
 pub mod meanings;
 mod param;
@@ -22,6 +23,7 @@ pub mod parts;
 mod replacements;
 mod saved_state;
 
+pub use changes::Changes;
 pub use edits::{EditEvents, Full};
 pub use param::{Meaning, Param, Table};
 pub use param_values::ParamValues;

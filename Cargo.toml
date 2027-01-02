@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/asd4op-engine", "crates/asd4op-instrument", "crates/asd4op-clap", "crates/asd4op-browser", "crates/asd4op-ui", "crates/asd4op-vst3", "crates/asd4op-au", "crates/asd4op-lab", "crates/plug-core", "crates/plug-draw"]
+members = ["crates/asd4op-engine", "crates/asd4op-instrument", "crates/asd4op-clap", "crates/asd4op-browser", "crates/asd4op-ui", "crates/asd4op-vst3", "crates/asd4op-au", "crates/asd4op-lab", "crates/plug-clap", "crates/plug-core", "crates/plug-draw"]
 
 [workspace.package]
 version = "0.2.0"
