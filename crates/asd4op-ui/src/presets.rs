@@ -7,6 +7,7 @@ use crate::preset_sheet::{PER_PAGE, SheetPart};
 use crate::save_panel::PanelPart;
 use crate::text_field;
 use asd4op_engine::{Levels, NUM_OPS, Phases};
+use plug_core::PresetProblem;
 use std::mem;
 
 /// What the user wants done with the presets. The caller answers with
@@ -40,34 +41,13 @@ pub enum PresetRequest {
     Delete(String),
 }
 
-/// Why something the user wanted was not done.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PresetProblem {
-    NoName,
-    /// No file can have this name.
-    BadName,
-    /// It is that of a factory sound, which cannot be replaced.
-    FactoryName,
-    /// Another preset has this name, and the user has not agreed to replace it.
-    NameTaken,
-    NotSaved,
-    NotLoaded,
-    NotDeleted,
+/// What the screen says about a problem.
+pub(crate) trait ProblemText {
+    fn text(self) -> &'static str;
 }
 
-impl PresetProblem {
-    #[cfg(test)]
-    pub(crate) const ALL: [PresetProblem; 7] = [
-        PresetProblem::NoName,
-        PresetProblem::BadName,
-        PresetProblem::FactoryName,
-        PresetProblem::NameTaken,
-        PresetProblem::NotSaved,
-        PresetProblem::NotLoaded,
-        PresetProblem::NotDeleted,
-    ];
-
-    pub(crate) const fn text(self) -> &'static str {
+impl ProblemText for PresetProblem {
+    fn text(self) -> &'static str {
         match self {
             PresetProblem::NoName => "type a name first",
             PresetProblem::BadName => "this name cannot be used",
@@ -79,6 +59,17 @@ impl PresetProblem {
         }
     }
 }
+
+#[cfg(test)]
+pub(crate) const ALL_PROBLEMS: [PresetProblem; 7] = [
+    PresetProblem::NoName,
+    PresetProblem::BadName,
+    PresetProblem::FactoryName,
+    PresetProblem::NameTaken,
+    PresetProblem::NotSaved,
+    PresetProblem::NotLoaded,
+    PresetProblem::NotDeleted,
+];
 
 /// The sound that was last loaded or saved, to tell whether the user has changed it since.
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -103,7 +103,7 @@ and no nih-plug.
 | `crates/asd4op-browser` | the same synth in a web page, see its [README](crates/asd4op-browser/README.md) |
 | `crates/asd4op-vst3`, `crates/asd4op-au` | the same plugin as VST3 and AU |
 | `crates/asd4op-lab` | tools for developers: render a sound to a file and measure it |
-| `crates/plug-core` | what any plugin needs and nothing of this synth: parameters, edits and the saved format |
+| `crates/plug-core` | what any plugin needs and nothing of this synth: parameters, edits, the saved format, presets, settings and the folders they are in |
 | `crates/plug-clap` | puts any plugin into a CLAP host: events, automation, song position, saved state |
 | `crates/plug-draw` | drawing of shapes and text, for the screen of any plugin |
 

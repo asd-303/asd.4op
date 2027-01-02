@@ -1,5 +1,25 @@
-//! Opens something outside of the host, such as a web page or a folder, with the program that the
-//! system has for it. Not for the audio thread.
+//! Opens something outside of the host, such as a web page, with the program that the system has for
+//! it. Not for the audio thread.
+//!
+//! Only what is built into the plugin can be opened:
+//!
+//! ```
+//! # use plug_core::system_opener::SystemOpener;
+//! # use std::ffi::OsStr;
+//! fn open_page(opener: &SystemOpener) {
+//!     let _ = opener.open(OsStr::new("https://example.org"));
+//! }
+//! ```
+//!
+//! Nothing that a song or a preset says, since whoever made that could be anyone. This does not compile:
+//!
+//! ```compile_fail
+//! # use plug_core::system_opener::SystemOpener;
+//! # use std::ffi::OsStr;
+//! fn open_page(opener: &SystemOpener, in_a_song: &str) {
+//!     let _ = opener.open(OsStr::new(in_a_song));
+//! }
+//! ```
 
 use std::ffi::OsStr;
 use std::io;
@@ -31,8 +51,8 @@ impl SystemOpener {
         Self(Some(Arc::new(command_for)))
     }
 
-    /// Starts to open a web address, or a file or folder by its whole path. Does not wait for it.
-    pub fn open(&self, what: &OsStr) -> io::Result<Opening> {
+    /// Starts to open a web address that is built into the plugin. Does not wait for it.
+    pub fn open(&self, what: &'static OsStr) -> io::Result<Opening> {
         let command_for = self.0.as_ref().ok_or(io::ErrorKind::Unsupported)?;
         Ok(Opening {
             program: command_for(what).spawn()?,

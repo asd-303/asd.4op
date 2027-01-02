@@ -29,7 +29,7 @@ pub struct SavedValues {
 
 impl ParamValues {
     /// The state, with the plugin's own parts as [`parts::part`] makes them. They may have any names but
-    /// `RULE`.
+    /// `RULE`, and `PRES` if the name of the preset is saved too, see [`SharedPresetName`](crate::SharedPresetName).
     pub fn save(&self, letters: Letters, parts: &[u8]) -> Vec<u8> {
         let params = self.table().params();
         let mut out = Vec::with_capacity(12 + 8 * params.len() + parts.len() + 12);
