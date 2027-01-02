@@ -1,15 +1,13 @@
 //! The switch of a modulator's FM, in the row of knobs on its wave page: a name for each kind there is,
 //! of which one is on.
 
-use crate::canvas::{Align, Canvas};
-use crate::geometry::Point;
 use crate::knob::{NAME, NAME_BASELINE, NUMBER, NUMBER_BASELINE};
 use crate::layout::knob_centre;
 use crate::switch::{draw_row, lefts_from, row_end, switch_in_row};
-use crate::text::Fonts;
 use crate::theme::{LABEL, TEXT};
 use crate::view::{Knob, View};
 use asd4op_engine::FmKind;
+use plug_draw::{Align, Canvas, Fonts, Point};
 
 const KINDS: [&str; FmKind::ALL.len()] = ["phase", "up"];
 
@@ -52,12 +50,13 @@ pub(crate) fn draw(canvas: &mut Canvas, view: &View) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::faces::embedded_fonts;
     use crate::layout::DISPLAY_WIDTH;
 
     #[test]
     fn every_kind_has_its_name_and_room_in_the_fullest_row() {
         assert_eq!(KINDS, FmKind::ALL.map(FmKind::name));
-        let (lefts, right) = row(&Fonts::new(), Point::ZERO);
+        let (lefts, right) = row(&embedded_fonts(), Point::ZERO);
         assert!(right - lefts[0] < DISPLAY_WIDTH / 5.0 - 16.0);
     }
 }

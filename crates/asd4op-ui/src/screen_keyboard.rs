@@ -1,15 +1,14 @@
 //! The keyboard along the bottom of the screen, with the pitch bend and the modulation wheel beside
 //! it. The user can show and hide it.
 
-use crate::canvas::{Align, Canvas};
-use crate::geometry::{Circle, Point, Rect};
+use crate::faces::REGULAR;
 use crate::layout::{DISPLAY_LEFT, GRAPH_PANEL, HEIGHT, KEYBOARD_HEIGHT, RIGHT, WIDTH};
-use crate::text::{Face, Style};
 use crate::theme::{BACKGROUND, Colour, KNOB, LABEL, LINE, ON_ACCENT, PANEL, TEXT};
 use crate::view::View;
 use asd4op_engine::heard::Heard;
 use asd4op_engine::reach::Mover;
 use asd4op_engine::{MatrixSource, ROUTES};
+use plug_draw::{Align, Canvas, Circle, Point, Rect, Style};
 
 const TOP: f64 = HEIGHT - 2.0;
 const BOTTOM: f64 = HEIGHT + KEYBOARD_HEIGHT - 16.0;
@@ -49,7 +48,7 @@ const NOTCH: f64 = 0.05;
 /// Shift makes the steps of drags and of the mouse wheel this much smaller.
 const FINE: f64 = 0.1;
 
-const NAME: Style = Style::new(Face::Regular, 14.0);
+const NAME: Style = Style::new(REGULAR, 14.0);
 const NAME_BASELINE: f64 = TOP + 16.0;
 const OCTAVE_BASELINE: f64 = TOP + 48.0;
 const OCTAVE_MIDDLE: f64 = 226.0;
@@ -455,7 +454,7 @@ fn draw_octave(canvas: &mut Canvas, lowest: u8) {
     };
     let at = (OCTAVE_MIDDLE, OCTAVE_BASELINE);
     canvas.text(&number, at, Align::Centre, NAME, TEXT);
-    let chevron = Style::new(Face::Regular, 20.0);
+    let chevron = Style::new(REGULAR, 20.0);
     for (text, area, there) in [
         ("‹", OCTAVE_DOWN, lowest > 0),
         ("›", OCTAVE_UP, lowest < LAST_LOWEST),

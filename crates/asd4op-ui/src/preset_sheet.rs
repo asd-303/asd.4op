@@ -1,17 +1,16 @@
 //! The sheet of presets: the categories to choose from, then a page of the names in one, to load a
 //! preset, and above them a search. Among all presets the sound of a new asd.4op comes first.
 
-use crate::canvas::{Align, Canvas};
-use crate::geometry::{Point, Rect};
+use crate::faces::{BOLD, REGULAR};
 use crate::layout::display_panel;
 use crate::preset_category::PresetCategory;
 use crate::preset_field;
 use crate::presets::{PresetSheet, SheetContent};
 use crate::sheet::{Sheet, TILE_TEXT};
 use crate::switch::{HEADER, HEADER_LEFT, HEADER_RIGHT};
-use crate::text::{Face, Style, shortened};
 use crate::theme::{LABEL, TEXT};
 use crate::view::View;
+use plug_draw::{Align, Canvas, Point, Rect, Style, shortened};
 
 const COLUMNS: usize = 4;
 const ROWS: usize = 3;
@@ -26,7 +25,7 @@ const BASELINE: f64 = 88.0;
 const TOP: f64 = 68.0;
 const BOTTOM: f64 = 98.0;
 
-const CHEVRON: Style = Style::new(Face::Regular, 20.0);
+const CHEVRON: Style = Style::new(REGULAR, 20.0);
 /// The title of a category, which goes back to the overview.
 const BACK: Rect = Rect::new(HEADER_LEFT - 12.0, TOP, 392.0, BOTTOM);
 /// From the chevron of that title to its text.
@@ -169,7 +168,7 @@ fn draw_tiles(
 ) {
     tiles(view).draw(canvas, view, chosen, |canvas, index, tile, ink| {
         let is_chosen = Some(index) == chosen;
-        let face = if is_chosen { Face::Bold } else { Face::Regular };
+        let face = if is_chosen { BOLD } else { REGULAR };
         let style = Style::new(face, 14.0);
         let room = tile.width() - 2.0 * TILE_MARGIN;
         let name = shortened(canvas.fonts(), names[index], style, room);
@@ -212,13 +211,13 @@ fn draw_header(canvas: &mut Canvas, view: &View) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::faces::embedded_fonts;
     use crate::layout::DISPLAY_WIDTH;
     use crate::presets::PresetProblem;
-    use crate::text::Fonts;
 
     #[test]
     fn every_text_of_the_header_fits_its_place() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         let left = HEADER_LEFT + BACK_INDENT;
         for text in PresetProblem::ALL.map(PresetProblem::text) {
             let width = fonts.width(text, TILE_TEXT);
@@ -238,12 +237,12 @@ mod tests {
 
     #[test]
     fn every_category_has_a_tile_that_its_name_fits() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         let categories = PresetCategory::offered(true);
         assert_eq!(categories.len(), OVERVIEW_COLUMNS * OVERVIEW_ROWS);
         let room = DISPLAY_WIDTH / OVERVIEW_COLUMNS as f64 - 2.0 * TILE_MARGIN;
         for name in categories.into_iter().map(PresetCategory::name) {
-            let width = fonts.width(name, Style::new(Face::Bold, 14.0));
+            let width = fonts.width(name, Style::new(BOLD, 14.0));
             assert!(width < room, "{name}: {width} of {room}");
         }
     }

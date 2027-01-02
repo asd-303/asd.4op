@@ -1,20 +1,19 @@
 //! The LFO's steps on its page: a bar for each, which the user draws up or down from the middle.
 
-use crate::canvas::{Align, Canvas};
 use crate::envelope::{PLOT_LEFT, PLOT_RIGHT, number_or_zero};
-use crate::geometry::Rect;
+use crate::faces::REGULAR;
 use crate::page::Page;
 use crate::switch::HEADER;
-use crate::text::{Face, Style};
 use crate::theme::{Colour, LABEL, LINE, TEXT};
 use crate::value::shown;
 use crate::view::{Display, Knob, View};
 use crate::wave::Bars;
 use asd4op_engine::params::{Kind, LFO_STEP_BASE};
 use asd4op_engine::{LfoRate, LfoWave};
+use plug_draw::{Align, Canvas, Rect, Style};
 
 const PLOT: Rect = Rect::new(PLOT_LEFT, 112.0, PLOT_RIGHT, 256.0);
-const NUMBERS: Style = Style::new(Face::Regular, 11.0);
+const NUMBERS: Style = Style::new(REGULAR, 11.0);
 const NUMBERS_BASELINE: f64 = PLOT.y1 + 17.0;
 /// The line that says how long a step is, and which one the pointer is on.
 pub(super) const CAPTION_BASELINE: f64 = 299.0;
@@ -106,12 +105,12 @@ pub(super) fn draw_steps(canvas: &mut Canvas, view: &View, bars: &Bars, colour: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::text::Fonts;
+    use crate::faces::embedded_fonts;
 
     /// Of the piece in which the upright screen shows the text, 186 wide.
     #[test]
     fn the_longest_text_about_the_length_has_room() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         for text in ["one level lasts 2 bars D", "levels at 20.00 Hz"] {
             assert!(fonts.width(text, HEADER) + 20.0 < 186.0, "{text}");
         }
@@ -119,7 +118,7 @@ mod tests {
 
     #[test]
     fn the_longest_level_has_room() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         assert!(fonts.width("−100 %", HEADER) + 6.0 < 58.0);
     }
 }

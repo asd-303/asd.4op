@@ -1,14 +1,11 @@
 //! The main page: the wave the operators add up to, the way of playing, glide, the volume, tone
 //! and spread.
 
-use crate::canvas::{Align, Canvas};
 use crate::envelope::{PLOT_LEFT, PLOT_RIGHT};
-use crate::geometry::Point;
+use crate::faces::MEDIUM;
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::page::{Content, Press};
-use crate::path::BezPath;
 use crate::switch::{HEADER_BASELINE, HEADER_LEFT, draw_switches, switch_at};
-use crate::text::{Face, Fonts, Style};
 use crate::theme::{ACCENT_LINE, LABEL, LINE, PANEL, TEXT};
 use crate::view::{Knob, View};
 use asd4op_engine::algorithm::algorithm;
@@ -16,6 +13,7 @@ use asd4op_engine::env::EnvParams;
 use asd4op_engine::heard::Heard;
 use asd4op_engine::params::{GLIDE_ALWAYS, VOICE_MODE};
 use asd4op_engine::{Engine, Global, Lfo, Matrix, NUM_OPS, Patch, Playing, VoiceMode, key_to_hz};
+use plug_draw::{Align, BezPath, Canvas, Fonts, Point, Style};
 
 pub(super) const CONTENT: Content = Content {
     name: "main",
@@ -123,7 +121,7 @@ fn summed_wave(patch: &Patch) -> Vec<f32> {
 
 fn draw(canvas: &mut Canvas, view: &View) {
     canvas.fill(display_panel(view).to_rounded_rect(PANEL_RADIUS), PANEL);
-    let title = Style::new(Face::Medium, 14.0);
+    let title = Style::new(MEDIUM, 14.0);
     canvas.text(
         "main",
         (HEADER_LEFT, HEADER_BASELINE),
@@ -184,6 +182,7 @@ fn line_width(points: &[Point]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::faces::embedded_fonts;
     use asd4op_engine::{DEFAULT_ALGORITHM, MatrixSource, OP_A, OP_B, Route, Target};
 
     #[test]
@@ -225,8 +224,8 @@ mod tests {
 
     #[test]
     fn the_header_has_room_for_all_switches() {
-        let fonts = Fonts::new();
-        let title = HEADER_LEFT + fonts.width("main", Style::new(Face::Medium, 14.0));
+        let fonts = embedded_fonts();
+        let title = HEADER_LEFT + fonts.width("main", Style::new(MEDIUM, 14.0));
         assert!(title + 20.0 < crate::switch::lefts(&fonts, SWITCHES)[0]);
         assert_eq!(SWITCHES[..ALWAYS], VoiceMode::ALL.map(VoiceMode::name));
     }

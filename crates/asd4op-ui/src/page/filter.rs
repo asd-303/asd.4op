@@ -1,18 +1,15 @@
 //! The filter page: how loud the filter leaves each frequency, and what it is set with. The saturation
 //! after it is here too, and works without it.
 
-use crate::canvas::{Align, Canvas};
 use crate::envelope::{self, BASELINE, HEIGHT, LOOP_BASELINE, Owner, PLOT_LEFT, PLOT_RIGHT};
-use crate::geometry::{Point, Rect};
+use crate::faces::{MEDIUM, REGULAR};
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::page::{Content, ON_SWITCH, Press, Slider};
-use crate::path::BezPath;
 use crate::switch::{
     HEADER, HEADER_BASELINE, HEADER_LEFT, HEADER_RIGHT, draw_row, draw_switches, lefts, lefts_from,
     row_end, switch_at, switch_in_row,
 };
-use crate::text::{Face, Fonts, Style};
-use crate::theme::{LABEL, LINE, PANEL, TEXT};
+use crate::theme::{ACCENT_LINE, LABEL, LINE, PANEL, TEXT};
 use crate::view::{Knob, View};
 use asd4op_engine::env::{EnvParams, EnvShape};
 use asd4op_engine::params::{
@@ -20,6 +17,7 @@ use asd4op_engine::params::{
 };
 use asd4op_engine::reach::movers;
 use asd4op_engine::{FILTER_HZ_MAX, FILTER_HZ_MIN, FilterPatch, FilterType, SaturationCurve};
+use plug_draw::{Align, BezPath, Canvas, Fonts, Point, Rect, Style};
 
 pub(super) const CONTENT: Content = Content {
     name: "filter",
@@ -215,7 +213,7 @@ fn draw_under_plot(canvas: &mut Canvas, view: &View) {
     canvas.text(name, (right, ROW_BASELINE), Align::Right, HEADER, LABEL);
 }
 
-const TITLE: Style = Style::new(Face::Medium, 14.0);
+const TITLE: Style = Style::new(MEDIUM, 14.0);
 /// From the bottom of the plot to its top.
 const RANGE_DB: f64 = 60.0;
 /// How far up a frequency is that the filter leaves as loud as it was. Full resonance of the types still
@@ -270,7 +268,7 @@ fn draw(canvas: &mut Canvas, view: &View) {
             canvas.stroke(curve(&moved), TEXT.with_alpha(opacity), 1.25);
         }
     }
-    let width = canvas.accent_width();
+    let width = canvas.whole_width(ACCENT_LINE);
     if filter.on {
         canvas.glowing_stroke(line, ink, width);
     } else {
@@ -322,7 +320,7 @@ fn height(gain: f32) -> f64 {
     }
 }
 
-const AXIS: Style = Style::new(Face::Regular, 11.0);
+const AXIS: Style = Style::new(REGULAR, 11.0);
 const AXIS_LABELS: [(f32, &str); 6] = [
     (50.0, "50"),
     (100.0, "100"),
@@ -346,11 +344,12 @@ fn draw_grid(canvas: &mut Canvas) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::faces::embedded_fonts;
     use asd4op_engine::params::{LAST_LADDER, LAST_SATURATION_CURVE};
 
     #[test]
     fn the_header_has_room_for_all_switches() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         let title = HEADER_LEFT + fonts.width("filter", TITLE);
         let unknown = format!("ladder ({LAST_LADDER})");
         let mut names = SWITCHES;
@@ -364,7 +363,7 @@ mod tests {
 
     #[test]
     fn the_row_under_the_plot_has_room_for_all_switches() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         let end_of =
             |names: [&str; 4]| row_end(&fonts, names, lefts_from(&fonts, names, HEADER_LEFT));
         let curve = format!("warm ({LAST_SATURATION_CURVE})");
@@ -377,7 +376,7 @@ mod tests {
     /// The upright screen shows the header and the row in pieces.
     #[test]
     fn the_pieces_of_the_switches_cut_nothing_off() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         let new = |id| asd4op_engine::params::param(id).in_new_sound();
         let mut view = crate::Controls::new(crate::Accent::default()).view(&new);
         view.patch.filter.saturation = 0.5;

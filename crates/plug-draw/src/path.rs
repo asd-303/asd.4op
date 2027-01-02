@@ -4,7 +4,7 @@ use crate::geometry::{Point, Shape};
 
 /// A step of an outline, from where the last one ended.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum PathEl {
+pub enum PathEl {
     /// Begins a new outline.
     MoveTo(Point),
     LineTo(Point),
@@ -17,7 +17,7 @@ pub(crate) enum PathEl {
 }
 
 impl PathEl {
-    pub(crate) fn end_point(&self) -> Option<Point> {
+    pub fn end_point(&self) -> Option<Point> {
         match *self {
             Self::MoveTo(end)
             | Self::LineTo(end)
@@ -30,26 +30,26 @@ impl PathEl {
 
 /// One or more outlines.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct BezPath(Vec<PathEl>);
+pub struct BezPath(Vec<PathEl>);
 
 impl BezPath {
-    pub(crate) const fn new() -> Self {
+    pub const fn new() -> Self {
         Self(Vec::new())
     }
 
-    pub(crate) fn move_to(&mut self, to: impl Into<Point>) {
+    pub fn move_to(&mut self, to: impl Into<Point>) {
         self.0.push(PathEl::MoveTo(to.into()));
     }
 
-    pub(crate) fn line_to(&mut self, to: impl Into<Point>) {
+    pub fn line_to(&mut self, to: impl Into<Point>) {
         self.0.push(PathEl::LineTo(to.into()));
     }
 
-    pub(crate) fn quad_to(&mut self, arm: impl Into<Point>, to: impl Into<Point>) {
+    pub fn quad_to(&mut self, arm: impl Into<Point>, to: impl Into<Point>) {
         self.0.push(PathEl::QuadTo(arm.into(), to.into()));
     }
 
-    pub(crate) fn curve_to(
+    pub fn curve_to(
         &mut self,
         first_arm: impl Into<Point>,
         second_arm: impl Into<Point>,
@@ -59,23 +59,23 @@ impl BezPath {
         self.0.push(PathEl::CurveTo(first, second, to.into()));
     }
 
-    pub(crate) fn close_path(&mut self) {
+    pub fn close_path(&mut self) {
         self.0.push(PathEl::ClosePath);
     }
 
-    pub(crate) fn elements(&self) -> &[PathEl] {
+    pub fn elements(&self) -> &[PathEl] {
         &self.0
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
-    pub(crate) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         self.0.clear();
     }
 
-    pub(crate) fn extend(&mut self, elements: impl IntoIterator<Item = PathEl>) {
+    pub fn extend(&mut self, elements: impl IntoIterator<Item = PathEl>) {
         self.0.extend(elements);
     }
 }

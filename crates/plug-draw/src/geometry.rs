@@ -60,7 +60,7 @@ impl Vec2 {
         Self::new(cos, sin)
     }
 
-    pub(crate) const fn to_point(self) -> Point {
+    pub const fn to_point(self) -> Point {
         Point::new(self.x, self.y)
     }
 
@@ -78,7 +78,7 @@ impl Vec2 {
     }
 
     /// The angle that [`Self::from_angle`] makes this way from.
-    pub(crate) fn atan2(self) -> f64 {
+    pub fn atan2(self) -> f64 {
         self.y.atan2(self.x)
     }
 
@@ -87,11 +87,11 @@ impl Vec2 {
         self.dot(self)
     }
 
-    pub(crate) fn normalize(self) -> Self {
+    pub fn normalize(self) -> Self {
         self / self.hypot()
     }
 
-    pub(crate) const fn turn_90(self) -> Self {
+    pub const fn turn_90(self) -> Self {
         Self::new(-self.y, self.x)
     }
 }
@@ -188,13 +188,13 @@ impl Div<f64> for Vec2 {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Size {
-    pub(crate) width: f64,
-    pub(crate) height: f64,
+pub struct Size {
+    pub width: f64,
+    pub height: f64,
 }
 
 impl Size {
-    pub(crate) const fn new(width: f64, height: f64) -> Self {
+    pub const fn new(width: f64, height: f64) -> Self {
         Self { width, height }
     }
 }
@@ -237,13 +237,13 @@ impl Rect {
         Self { x0, y0, x1, y1 }
     }
 
-    pub(crate) fn from_origin_size(origin: impl Into<Point>, size: Size) -> Self {
+    pub fn from_origin_size(origin: impl Into<Point>, size: Size) -> Self {
         let origin = origin.into();
         let (x, y) = (origin.x + size.width, origin.y + size.height);
         Self::new(origin.x, origin.y, x, y)
     }
 
-    pub(crate) fn from_center_size(center: Point, size: Size) -> Self {
+    pub fn from_center_size(center: Point, size: Size) -> Self {
         let half = size * 0.5;
         Self::new(
             center.x - half.width,
@@ -265,7 +265,7 @@ impl Rect {
         self.width() * self.height()
     }
 
-    pub(crate) const fn origin(&self) -> Point {
+    pub const fn origin(&self) -> Point {
         Point::new(self.x0, self.y0)
     }
 
@@ -278,7 +278,7 @@ impl Rect {
     }
 
     /// Larger by `width` at the left and right, and by `height` at the top and bottom.
-    pub(crate) const fn inflate(self, width: f64, height: f64) -> Self {
+    pub const fn inflate(self, width: f64, height: f64) -> Self {
         Self::new(
             self.x0 - width,
             self.y0 - height,
@@ -288,20 +288,20 @@ impl Rect {
     }
 
     /// [`Self::inflate`], with one number for all sides or two. Negative ones make it smaller.
-    pub(crate) fn inset(self, margin: impl Into<Margin>) -> Self {
+    pub fn inset(self, margin: impl Into<Margin>) -> Self {
         let Margin(x, y) = margin.into();
         self.inflate(x, y)
     }
 
     /// What both have in common, or an empty rectangle.
-    pub(crate) const fn intersect(self, other: Self) -> Self {
+    pub const fn intersect(self, other: Self) -> Self {
         let (x0, y0) = (self.x0.max(other.x0), self.y0.max(other.y0));
         let (x1, y1) = (self.x1.min(other.x1), self.y1.min(other.y1));
         Self::new(x0, y0, x1.max(x0), y1.max(y0))
     }
 
     /// Grown to whole numbers.
-    pub(crate) fn expand(self) -> Self {
+    pub fn expand(self) -> Self {
         Self::new(
             self.x0.floor(),
             self.y0.floor(),
@@ -310,11 +310,11 @@ impl Rect {
         )
     }
 
-    pub(crate) const fn scale_from_origin(self, by: f64) -> Self {
+    pub const fn scale_from_origin(self, by: f64) -> Self {
         Self::new(self.x0 * by, self.y0 * by, self.x1 * by, self.y1 * by)
     }
 
-    pub(crate) fn to_rounded_rect(self, radius: f64) -> RoundedRect {
+    pub fn to_rounded_rect(self, radius: f64) -> RoundedRect {
         let largest = self.width().min(self.height()) / 2.0;
         RoundedRect {
             rect: self,
@@ -324,7 +324,7 @@ impl Rect {
 }
 
 /// Something with an outline.
-pub(crate) trait Shape {
+pub trait Shape {
     /// Adds the outline to `path`. A curve may be `tolerance` away from its exact place.
     fn add_to(&self, path: &mut BezPath, tolerance: f64);
 
@@ -355,18 +355,18 @@ impl Shape for Rect {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Line {
-    pub(crate) p0: Point,
-    pub(crate) p1: Point,
+pub struct Line {
+    pub p0: Point,
+    pub p1: Point,
 }
 
 impl Line {
-    pub(crate) const fn new(p0: Point, p1: Point) -> Self {
+    pub const fn new(p0: Point, p1: Point) -> Self {
         Self { p0, p1 }
     }
 
     /// The square of the distance from a point to the nearest one on the line.
-    pub(crate) fn distance_squared(&self, from: Point) -> f64 {
+    pub fn distance_squared(&self, from: Point) -> f64 {
         let (line, way) = (self.p1 - self.p0, from - self.p0);
         let along = line.dot(way) / line.hypot2();
         // Not a number for a line of no length.
@@ -387,13 +387,13 @@ impl Shape for Line {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Circle {
+pub struct Circle {
     center: Point,
     radius: f64,
 }
 
 impl Circle {
-    pub(crate) fn new(center: impl Into<Point>, radius: f64) -> Self {
+    pub fn new(center: impl Into<Point>, radius: f64) -> Self {
         Self {
             center: center.into(),
             radius,
@@ -445,16 +445,16 @@ fn curves_per_turn(size: f64) -> f64 {
 
 /// A part of an ellipse. Angles are in radians, clockwise from the right.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Arc {
-    pub(crate) center: Point,
-    pub(crate) radii: Vec2,
-    pub(crate) start_angle: f64,
-    pub(crate) sweep_angle: f64,
-    pub(crate) x_rotation: f64,
+pub struct Arc {
+    pub center: Point,
+    pub radii: Vec2,
+    pub start_angle: f64,
+    pub sweep_angle: f64,
+    pub x_rotation: f64,
 }
 
 impl Arc {
-    pub(crate) fn new(
+    pub fn new(
         center: impl Into<Point>,
         radii: impl Into<Vec2>,
         start_angle: f64,
@@ -479,7 +479,7 @@ impl Arc {
     }
 
     /// The curves from the start to the end, each as its two arms and its end.
-    pub(crate) fn curves(self, tolerance: f64) -> impl Iterator<Item = [Point; 3]> {
+    pub fn curves(self, tolerance: f64) -> impl Iterator<Item = [Point; 3]> {
         let size = self.radii.x.max(self.radii.y) / tolerance;
         let per_turn = curves_per_turn(size).max(3.999_999);
         let count = (per_turn * self.sweep_angle.abs() * (1.0 / TAU)).ceil();
@@ -511,7 +511,7 @@ impl Shape for Arc {
 
 /// A rectangle whose corners are quarters of a circle.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct RoundedRect {
+pub struct RoundedRect {
     rect: Rect,
     radius: f64,
 }

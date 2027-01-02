@@ -1,15 +1,14 @@
 //! The ratio that the coarse and the fine knob make together, between the two: fine is a share of
 //! coarse and not added to it, so it cannot be read off the two numbers.
 
-use crate::canvas::{Align, Canvas};
-use crate::geometry::{Rect, Size};
+use crate::faces::REGULAR;
 use crate::layout::knob_centre;
-use crate::text::{Face, Style};
 use crate::theme::TEXT;
 use crate::view::{Knob, View};
 use asd4op_engine::OpPatch;
+use plug_draw::{Align, Canvas, Rect, Size, Style};
 
-const NUMBER: Style = Style::new(Face::Regular, 12.0);
+const NUMBER: Style = Style::new(REGULAR, 12.0);
 /// From the middle of the dials to the baseline.
 const BASELINE: f64 = 4.0;
 /// Room for the longest between the marks of the two dials.
@@ -57,7 +56,7 @@ pub(crate) fn draw(canvas: &mut Canvas, view: &View) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::text::Fonts;
+    use crate::faces::embedded_fonts;
     use asd4op_engine::params::{OP_BASE, param, patch};
 
     #[test]
@@ -101,7 +100,7 @@ mod tests {
 
     #[test]
     fn the_longest_ratio_fits_between_the_knobs() {
-        let width = Fonts::new().width("× 28.888", NUMBER);
+        let width = embedded_fonts().width("× 28.888", NUMBER);
         assert!(width < AREA.width, "{width}");
     }
 }

@@ -3,11 +3,10 @@
 use crate::envelope::{
     Corner, EnvelopeKnobs, Owner, Switch, corner_at, loop_at, loop_param, owner_shown, switch_at,
 };
+use crate::faces::embedded_fonts;
 use crate::fm_switch;
-use crate::geometry::{Point, Vec2};
 use crate::graph::{Stepper, algorithm_at, operator_at, stepper_at};
 use crate::input::{Button, Edit, Input, Key, Modifiers, Redraw, Response};
-use crate::instant::Instant;
 use crate::knob::number_area;
 use crate::layout::{Part, area, knob_centre};
 use crate::operator_tabs::tab_at;
@@ -23,7 +22,6 @@ use crate::strip::{
 use crate::switch;
 use crate::target_field::field_at;
 use crate::target_sheet::target_at;
-use crate::text::Fonts;
 use crate::text_field;
 use crate::theme::Accent;
 use crate::value::shown_by;
@@ -38,6 +36,7 @@ use asd4op_engine::params::{
 use asd4op_engine::reach::Mover;
 use asd4op_engine::wave::{self, MAX_PARTIALS, starting_levels};
 use asd4op_engine::{FilterType, Levels, NUM_ALGORITHMS, NUM_OPS, Phases, Rules};
+use plug_draw::{Fonts, Instant, Point, Vec2};
 use std::time::Duration;
 
 /// How far the pointer may move during a click. Beyond it, it drags.
@@ -435,7 +434,7 @@ impl Controls {
     /// `accent` is the colour the user has picked before.
     pub fn new(accent: Accent) -> Self {
         Self {
-            fonts: Fonts::new(),
+            fonts: embedded_fonts(),
             selected: 0,
             display: Display::default(),
             behind: Display::default(),

@@ -1,11 +1,10 @@
 //! The sheet of targets to pick from, for whatever modulates.
 
-use crate::canvas::{Align, Canvas};
-use crate::geometry::Point;
 use crate::page::Page;
 use crate::sheet::{Sheet, TILE_TEXT};
 use crate::view::{Display, View};
 use asd4op_engine::Target;
+use plug_draw::{Align, Canvas, Point};
 
 /// With five, the pitches of all operators and of each stand in one row, their levels in the
 /// next, and their ratios in the one after it.
@@ -59,12 +58,12 @@ pub(crate) fn draw_targets(canvas: &mut Canvas, view: &View, chosen: Target) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::faces::embedded_fonts;
     use crate::layout::DISPLAY_WIDTH;
-    use crate::text::Fonts;
 
     #[test]
     fn every_name_fits_its_tile() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         let room = DISPLAY_WIDTH / COLUMNS as f64 - 16.0;
         for number in 0..Target::COUNT as u8 {
             let name = Target::from_number(number).name();

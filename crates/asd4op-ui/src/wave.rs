@@ -5,21 +5,17 @@
 //! is its partial's amplitude on a linear scale, as a share of that of a full sine: what the
 //! screen shows is what sounds.
 
-use crate::canvas::{Align, Canvas};
 use crate::envelope::{PLOT_LEFT, PLOT_RIGHT};
-use crate::geometry::{Point, Rect, Shape as _, Size, Vec2};
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::operator_tabs;
-use crate::path::BezPath;
-use crate::stroke::Stroke;
 use crate::switch::{HEADER, HEADER_BASELINE, HEADER_RIGHT};
-use crate::text::Fonts;
 use crate::text_field;
-use crate::theme::{BACKGROUND, LABEL, LINE, ON_ACCENT, PANEL, TEXT};
+use crate::theme::{ACCENT_LINE, BACKGROUND, LABEL, LINE, ON_ACCENT, PANEL, TEXT};
 use crate::view::{Display, PointedBar, View};
 use asd4op_engine::params::parse_number;
 use asd4op_engine::wave::{MAX_PARTIALS, outline};
 use asd4op_engine::{Levels, Shape, Wave};
+use plug_draw::{Align, BezPath, Canvas, Fonts, Point, Rect, Shape as _, Size, Stroke, Vec2};
 
 const ROW_TOP: f64 = 68.0;
 const TILE: Size = Size::new(32.0, 24.0);
@@ -281,7 +277,7 @@ pub(crate) fn draw(canvas: &mut Canvas, view: &View) {
         1.0
     };
     let swing = (bottom - PLOT_TOP) * 0.45;
-    let width = canvas.accent_width();
+    let width = canvas.whole_width(ACCENT_LINE);
     let mut line = BezPath::new();
     for n in 0..=points {
         let value = f64::from(cycle[(start + n) % cycle.len()]);
@@ -451,6 +447,7 @@ fn icon(shape: Shape, middle: Point) -> BezPath {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::faces::embedded_fonts;
 
     #[test]
     fn a_level_is_typed_with_a_point_or_a_comma() {
@@ -463,7 +460,7 @@ mod tests {
 
     #[test]
     fn the_shapes_leave_room_for_the_tabs() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         let (_, first) = shape_tiles()[0];
         assert!(operator_tabs::right_end(&fonts) + 20.0 < first.x0);
     }

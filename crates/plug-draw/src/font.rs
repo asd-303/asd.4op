@@ -1,6 +1,6 @@
 //! Reads what is needed out of a TrueType font file: which glyph a letter has, how wide it is and
 //! its outline. The files are embedded in the plugin and never change, so this only knows what is
-//! in them, and a test goes through all of it. The format:
+//! in them, and a test beside the files goes through all of it. The format:
 //! <https://learn.microsoft.com/en-us/typography/opentype/spec/otff>
 
 use crate::geometry::{Point, Vec2};
@@ -49,15 +49,15 @@ impl Table {
 
 /// A letter's shape, by its number in the font.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Glyph(u16);
+pub struct Glyph(u16);
 
 impl Glyph {
     /// What is shown for a letter that the font does not have.
-    pub(crate) const MISSING: Self = Self(0);
+    pub const MISSING: Self = Self(0);
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct Font {
+pub struct Font {
     letters: Table,
     metrics: Table,
     /// How many glyphs have a width of their own. The others are as wide as the last of those.
@@ -67,12 +67,12 @@ pub(crate) struct Font {
     has_long_places: bool,
     outlines: Table,
     /// The size of the numbers in the file: this many are as long as the font's size.
-    pub(crate) units_per_size: u16,
+    pub units_per_size: u16,
 }
 
 impl Font {
     /// `None` if the file lacks something that this needs.
-    pub(crate) fn new(file: &'static [u8]) -> Option<Self> {
+    pub fn new(file: &'static [u8]) -> Option<Self> {
         let file = Table(file);
         let head = file.named(b"head")?;
         Some(Self {
@@ -86,7 +86,15 @@ impl Font {
         })
     }
 
-    pub(crate) fn glyph(&self, letter: char) -> Glyph {
+    /// All glyphs of the file, to try a font before it is embedded.
+    pub fn glyphs(&self) -> impl Iterator<Item = Glyph> {
+        let size = if self.has_long_places { 4 } else { 2 };
+        // The list ends with where the last one ends.
+        let count = (self.places.0.len() / size).saturating_sub(1);
+        (0..count).map(|number| Glyph(number as u16))
+    }
+
+    pub fn glyph(&self, letter: char) -> Glyph {
         self.find(letter).unwrap_or(Glyph::MISSING)
     }
 
@@ -117,7 +125,7 @@ impl Font {
     }
 
     /// From the start of a glyph to that of the next, in the file's units.
-    pub(crate) fn width(&self, glyph: Glyph) -> u16 {
+    pub fn width(&self, glyph: Glyph) -> u16 {
         let place = usize::from(glyph.0).min(self.widths.saturating_sub(1));
         self.metrics.u16(place * 4).unwrap_or(0)
     }
@@ -133,7 +141,7 @@ impl Font {
 
     /// Adds a glyph's outline to `path`, in the file's units, where up is positive. `None` if it
     /// has something that this does not know; then a part of it may be missing.
-    pub(crate) fn outline(&self, glyph: Glyph, path: &mut BezPath) -> Option<()> {
+    pub fn outline(&self, glyph: Glyph, path: &mut BezPath) -> Option<()> {
         let mut parts = Vec::new();
         let start = self.parts(glyph, Vec2::ZERO, &mut parts)?;
         for (part, offset) in parts {
@@ -316,67 +324,4 @@ fn add_contour(points: &[OutlinePoint], path: &mut BezPath) {
         path.quad_to(arm, start);
     }
     path.close_path();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::path::PathEl;
-
-    const FACES: [&[u8]; 3] = [
-        include_bytes!("../fonts/DMSans-Regular.ttf"),
-        include_bytes!("../fonts/DMSans-Medium.ttf"),
-        include_bytes!("../fonts/DMSans-Bold.ttf"),
-    ];
-    const MAKER: &[u8] = include_bytes!("../fonts/MakerName-Bold.ttf");
-
-    fn outline(font: &Font, glyph: Glyph) -> Option<Vec<PathEl>> {
-        let mut path = BezPath::new();
-        font.outline(glyph, &mut path)?;
-        Some(path.elements().to_vec())
-    }
-
-    #[test]
-    fn every_glyph_that_can_be_typed_has_an_outline() {
-        for file in FACES {
-            let font = Font::new(file).unwrap();
-            let size = if font.has_long_places { 4 } else { 2 };
-            for glyph in 0..font.places.0.len() / size - 1 {
-                let glyph = Glyph(glyph as u16);
-                assert!(outline(&font, glyph).is_some(), "{glyph:?}");
-                assert!(font.width(glyph) < 2 * font.units_per_size, "{glyph:?}");
-            }
-        }
-        let maker = Font::new(MAKER).unwrap();
-        for letter in "ASD.303".chars() {
-            assert!(!outline(&maker, maker.glyph(letter)).unwrap().is_empty());
-        }
-    }
-
-    #[test]
-    fn letters_have_the_glyphs_of_the_file() {
-        let font = Font::new(FACES[0]).unwrap();
-        for letter in ['a', 'Z', '0', 'é', 'ß', '…', '−'] {
-            assert_ne!(font.glyph(letter), Glyph::MISSING, "{letter}");
-        }
-        for letter in ['\u{1}', 'Ω', '語', '🎹', '\u{FFFF}'] {
-            assert_eq!(font.glyph(letter), Glyph::MISSING, "{letter}");
-        }
-        assert_eq!(font.width(font.glyph('é')), font.width(font.glyph('e')));
-    }
-
-    #[test]
-    fn a_letter_with_an_accent_is_the_letter_and_more() {
-        let font = Font::new(FACES[0]).unwrap();
-        let [plain, accent] = ['e', 'é'].map(|e| outline(&font, font.glyph(e)).unwrap());
-        assert!(accent.len() > plain.len());
-        assert!(plain.iter().all(|element| accent.contains(element)));
-        assert_eq!(outline(&font, font.glyph(' ')), Some(vec![]));
-    }
-
-    #[test]
-    fn a_file_that_ends_too_early_is_no_font() {
-        assert!(Font::new(&[]).is_none());
-        assert!(Font::new(&FACES[0][..2000]).is_none());
-    }
 }

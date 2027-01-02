@@ -1,13 +1,13 @@
 //! Where everything is, in logical pixels: the screen is always [`WIDTH`] by [`HEIGHT`] of
 //! them, whatever the scale, and [`KEYBOARD_HEIGHT`] higher with the keyboard.
 
-use crate::geometry::{Point, Rect, Size};
 use crate::ratio;
 use crate::save_panel;
 use crate::screen_keyboard;
 use crate::version_line;
 use crate::view::{Knob, View};
 use asd4op_engine::reach::Mover;
+use plug_draw::{Point, Rect, Size};
 
 pub const WIDTH: f64 = 960.0;
 pub const HEIGHT: f64 = 560.0;

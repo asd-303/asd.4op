@@ -1,16 +1,15 @@
 //! One knob: name, dial and value.
 
-use crate::canvas::{Align, Canvas};
-use crate::geometry::{Arc, Circle, Line, Point, Rect, Size, Vec2};
+use crate::faces::REGULAR;
 use crate::layout::knob_centre;
-use crate::path::BezPath;
 use crate::range::{draw_range, pointed_source};
-use crate::stroke::{Cap, Stroke};
-use crate::text::{Face, Style};
 use crate::text_field;
-use crate::theme::{Colour, KNOB, LABEL, PANEL, TEXT};
+use crate::theme::{ACCENT_LINE, Colour, KNOB, LABEL, PANEL, TEXT};
 use crate::view::{Knob, Typing, View, unit};
 use asd4op_engine::params::{self, Kind};
+use plug_draw::{
+    Align, Arc, BezPath, Canvas, Cap, Circle, Line, Point, Rect, Size, Stroke, Style, Vec2,
+};
 use std::f64::consts::PI;
 
 /// The dial turns from bottom left, over the top, to bottom right.
@@ -64,7 +63,7 @@ pub(crate) fn draw_knob(canvas: &mut Canvas, view: &View, knob: Knob) {
     if position != zero {
         let turn = TURN * (position - zero);
         let arc = Arc::new(centre, (18.7, 18.7), START + TURN * zero, turn, 0.0);
-        let width = canvas.accent_width();
+        let width = canvas.whole_width(ACCENT_LINE);
         canvas.stroke(arc, arc_ink, width);
     }
     draw_range(canvas, view, knob, centre);
@@ -85,8 +84,8 @@ pub(crate) fn draw_knob(canvas: &mut Canvas, view: &View, knob: Knob) {
     canvas.text(number, at, Align::Centre, NUMBER, text);
 }
 
-pub(crate) const NAME: Style = Style::new(Face::Regular, 13.0);
-pub(crate) const NUMBER: Style = Style::new(Face::Regular, 14.0);
+pub(crate) const NAME: Style = Style::new(REGULAR, 13.0);
+pub(crate) const NUMBER: Style = Style::new(REGULAR, 14.0);
 /// From the middle of the dial to the baselines of the name and of the number.
 pub(crate) const NAME_BASELINE: f64 = -36.0;
 pub(crate) const NUMBER_BASELINE: f64 = 45.0;
@@ -113,7 +112,7 @@ pub(crate) fn draw_typing(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::text::Fonts;
+    use crate::faces::embedded_fonts;
     use crate::value::shown;
     use asd4op_engine::params::{GAIN, TONE};
 
@@ -128,7 +127,7 @@ mod tests {
         let room = number_area(Point::ZERO).width() - 2.0 * text_field::MARGIN;
         for level in [0.0, 1.0, 1e-3, 1e-34] {
             let text = shown(Kind::Level, level);
-            let width = Fonts::new().width(&text, NUMBER);
+            let width = embedded_fonts().width(&text, NUMBER);
             assert!(width < room, "{text}: {width} of {room}");
         }
     }

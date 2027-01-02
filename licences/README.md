@@ -13,6 +13,6 @@ Our own drawing code follows two libraries closely enough to carry their licence
 it that does says so at its top:
 
 - `vello.txt` is for what follows https://github.com/linebender/vello: `flatten.rs`,
-  `coverage.rs` and `picture.rs` in `crates/asd4op-ui/src`.
+  `coverage.rs` and `picture.rs` in `crates/plug-draw/src`.
 - `kurbo.txt` is for what follows https://github.com/linebender/kurbo: `geometry.rs`, `stroke.rs`
   and `parallel.rs` there.

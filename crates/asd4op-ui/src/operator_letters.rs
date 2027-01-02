@@ -3,7 +3,7 @@
 //! the points of the selected envelope.
 
 use crate::envelope::PLOT_RIGHT;
-use crate::geometry::{Point, Rect};
+use plug_draw::{Point, Rect};
 
 /// From the middle of a letter to its sides, and from its baseline to its top.
 const HALF_WIDTH: f64 = 4.5;

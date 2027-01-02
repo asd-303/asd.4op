@@ -1,8 +1,6 @@
 //! The small panel under "save" in the strip, over whatever is shown: a name to save the sound
 //! under, and a way to delete the current preset.
 
-use crate::canvas::{Align, Canvas};
-use crate::geometry::{Point, Rect};
 use crate::preset_field;
 use crate::presets::{Deletion, SavePanel};
 use crate::sheet::TILE_TEXT;
@@ -10,6 +8,7 @@ use crate::switch::HEADER;
 use crate::text_field::BASELINE;
 use crate::theme::{LABEL, ON_ACCENT, PANEL, TEXT};
 use crate::view::View;
+use plug_draw::{Align, Canvas, Point, Rect};
 
 pub(crate) const AREA: Rect = Rect::new(506.0, 52.0, 798.0, 130.0);
 
@@ -78,12 +77,12 @@ pub(crate) fn draw_save_panel(canvas: &mut Canvas, view: &View, panel: &SavePane
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::faces::embedded_fonts;
     use crate::presets::PresetProblem;
-    use crate::text::Fonts;
 
     #[test]
     fn every_text_fits_its_place() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         for problem in PresetProblem::ALL {
             let width = fonts.width(problem.text(), HEADER);
             assert!(LEFT + width < DELETE.x0 - 8.0, "{problem:?}: {width}");

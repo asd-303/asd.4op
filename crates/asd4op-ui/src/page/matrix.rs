@@ -1,19 +1,17 @@
 //! The matrix page: what the player does, and the two targets each of it moves.
 
-use crate::canvas::{Align, Canvas};
-use crate::geometry::{Circle, Point, Rect, Size, Vec2};
+use crate::faces::{MEDIUM, REGULAR};
 use crate::knob::draw_typing;
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::page::{Content, Press, Slider, target_ink, target_text};
 use crate::switch::{HEADER_BASELINE, HEADER_LEFT};
-use crate::text::Fonts;
-use crate::text::{Face, Style};
-use crate::theme::{LABEL, LINE, PANEL, TEXT};
+use crate::theme::{ACCENT_LINE, LABEL, LINE, PANEL, TEXT};
 use crate::view::{Knob, View, unit};
 use asd4op_engine::heard::{Heard, Obstacle};
 use asd4op_engine::params::{matrix_amount, matrix_target};
 use asd4op_engine::reach::Mover;
 use asd4op_engine::{MatrixSource, ROUTES, Target};
+use plug_draw::{Align, Canvas, Circle, Fonts, Point, Rect, Size, Style, Vec2};
 
 pub(super) const CONTENT: Content = Content {
     name: "matrix",
@@ -48,7 +46,7 @@ const HANDLE: f64 = 5.0;
 const HANDLE_INSET: f64 = 6.0;
 const HANDLE_WAY: f64 = SLOT_WIDTH - 2.0 * HANDLE_INSET;
 
-const NAME: Style = Style::new(Face::Regular, 14.0);
+const NAME: Style = Style::new(REGULAR, 14.0);
 
 /// Every slot, as its source, its route and its top left corner.
 fn slots() -> impl Iterator<Item = (MatrixSource, usize, Point)> {
@@ -121,7 +119,7 @@ fn press(at: Point, _: &View, _: &Fonts) -> Option<Press> {
 fn draw(canvas: &mut Canvas, view: &View) {
     let panel = display_panel(view);
     canvas.fill(panel.to_rounded_rect(PANEL_RADIUS), PANEL);
-    let title = Style::new(Face::Medium, 14.0);
+    let title = Style::new(MEDIUM, 14.0);
     let at = (HEADER_LEFT, HEADER_BASELINE);
     canvas.text("matrix", at, Align::Left, title, TEXT);
     for (row, source) in MatrixSource::ALL.into_iter().enumerate() {
@@ -165,7 +163,7 @@ fn draw_slot(
     let handle = left + HANDLE_INSET + HANDLE_WAY * unit(readout.position);
     if let Some(number) = number {
         let (from, to) = (middle.min(handle), middle.max(handle));
-        let width = canvas.accent_width();
+        let width = canvas.whole_width(ACCENT_LINE);
         let colour = view.ink(obstacle.is_none());
         canvas.horizontal(from, to, y, width, colour);
         if let Some(typing) = view.readouts.typing_at(knob) {
@@ -180,11 +178,11 @@ fn draw_slot(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::text::Fonts;
+    use crate::faces::embedded_fonts;
 
     #[test]
     fn the_longest_name_and_number_fit_side_by_side() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         let room = SLOT_WIDTH - NUMBER_WIDTH;
         let beside_a_number = SLOT_WIDTH - fonts.width("−100 %", NAME) - 12.0;
         for target in Target::working() {

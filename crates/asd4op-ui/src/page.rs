@@ -9,10 +9,7 @@ mod main;
 mod matrix;
 mod pitch;
 
-use crate::canvas::Canvas;
 use crate::envelope::Owner;
-use crate::geometry::{Point, Rect};
-use crate::text::Fonts;
 use crate::theme::{Colour, LABEL, TEXT};
 use crate::view::{Knob, View};
 use asd4op_engine::heard::Obstacle;
@@ -20,6 +17,7 @@ use asd4op_engine::reach::Mover;
 use asd4op_engine::{FilterType, Target};
 pub use lfo_steps::step_bars;
 pub(crate) use lfo_steps::{step_level, step_param};
+use plug_draw::{Canvas, Fonts, Point, Rect};
 
 /// A page, with the number that projects are saved with, which never changes. 0 stands for no page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -2,21 +2,18 @@
 //! selected operator, and a row with the way its envelope loops. The filter page shows the
 //! filter's envelope the same way.
 
-use crate::canvas::{Align, Canvas};
-use crate::geometry::{Circle, Point, Rect, Vec2};
+use crate::faces::{MEDIUM, REGULAR};
 use crate::graph::OPERATOR_NAMES;
 use crate::knob::draw_typing;
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::operator_letters::{self, Curve};
 use crate::operator_tabs;
 use crate::page::Slider;
-use crate::path::BezPath;
 use crate::switch::{
     self, HEADER, HEADER_BASELINE, HEADER_LEFT, draw_row, draw_switches, lefts_from, row_end,
     switch_in_row,
 };
-use crate::text::{Face, Fonts, Style};
-use crate::theme::{Colour, LABEL, LINE, PANEL, TEXT};
+use crate::theme::{ACCENT_LINE, Colour, LABEL, LINE, PANEL, TEXT};
 use crate::value::shown_by;
 use crate::view::{Display, Knob, View, unit};
 use asd4op_engine::env::{EnvParams, EnvShape, Looping};
@@ -27,6 +24,7 @@ use asd4op_engine::params::{
     PITCH_RELEASE_CURVE, PITCH_SUSTAIN, param,
 };
 use asd4op_engine::{NUM_OPS, OpPatch, Rules};
+use plug_draw::{Align, BezPath, Canvas, Circle, Fonts, Point, Rect, Style, Vec2};
 
 pub(crate) const PLOT_LEFT: f64 = 308.0;
 pub(crate) const PLOT_RIGHT: f64 = 912.0;
@@ -586,7 +584,7 @@ const READOUT_GAP: f64 = 28.0;
 /// Between a value's name and the value, and from there to the next name.
 const READOUT_SPACES: [f64; 2] = [6.0, 16.0];
 /// The filter's header is full of switches, so there the two values stand below each other.
-const NARROW_READOUT: Style = Style::new(Face::Regular, 12.0);
+const NARROW_READOUT: Style = Style::new(REGULAR, 12.0);
 const NARROW_READOUT_GAP: f64 = 16.0;
 const NARROW_BASELINES: [f64; 2] = [78.0, 93.0];
 
@@ -600,7 +598,7 @@ fn readout_left(fonts: &Fonts, owner: Owner) -> f64 {
     }
 }
 
-const TITLE: Style = Style::new(Face::Medium, 14.0);
+const TITLE: Style = Style::new(MEDIUM, 14.0);
 
 /// The values of the point that the pointer is on, in the header.
 fn draw_readout(canvas: &mut Canvas, view: &View, owner: Owner) {
@@ -660,11 +658,11 @@ pub(crate) fn draw_envelope(canvas: &mut Canvas, view: &View, owner: Owner, soun
         }
         for (name, place) in names.into_iter().zip(letters(view, selected, &curves)) {
             canvas.fill_rect(operator_letters::room(place), PANEL);
-            let style = Style::new(Face::Regular, 12.0);
+            let style = Style::new(REGULAR, 12.0);
             canvas.text(name, (place.x, place.y), Align::Centre, style, TEXT);
         }
     }
-    let width = canvas.accent_width();
+    let width = canvas.whole_width(ACCENT_LINE);
     // The sustain's flat line on whole pixels, so it is sharp.
     let corners = Corners::of_owner(owner, view, &|y| canvas.line_position(y, width));
     canvas.fill(corners.area(), ink.with_alpha(0.13));
@@ -694,7 +692,7 @@ pub(crate) fn draw_envelopes(canvas: &mut Canvas, view: &View) {
     draw_envelope(canvas, view, Owner::Operator(selected), sounds);
 }
 
-const AXIS: Style = Style::new(Face::Regular, 11.0);
+const AXIS: Style = Style::new(REGULAR, 11.0);
 
 /// The levels that have a line on the pitch page, and what stands at its right end. The furthest
 /// below the note is the axis of the times.
@@ -811,7 +809,7 @@ fn draw_loop_row(canvas: &mut Canvas, view: &View, owner: Owner, ink: Colour) {
         canvas.horizontal(left, right, y, 1.0, LABEL);
         let readout = &view.readouts[slider.knob];
         let handle = left + HANDLE + slider.way * unit(readout.position);
-        let width = canvas.accent_width();
+        let width = canvas.whole_width(ACCENT_LINE);
         canvas.horizontal(left, handle, y, width, ink);
         canvas.fill(Circle::new((handle, y), HANDLE), TEXT);
         let number = slider.number.unwrap_or(slider.grip);
@@ -857,12 +855,13 @@ fn draw_header(canvas: &mut Canvas, view: &View) {
 mod tests {
     use super::*;
     use crate::controls::Controls;
-    use crate::path::PathEl;
+    use crate::faces::embedded_fonts;
     use crate::theme::Accent;
+    use plug_draw::PathEl;
 
     #[test]
     fn axis_labels_do_not_touch() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         let mut end = PLOT_LEFT;
         for (x, label) in axis_labels() {
             let half = fonts.width(label, AXIS) / 2.0;
@@ -874,14 +873,14 @@ mod tests {
 
     #[test]
     fn header_fits_between_title_and_switches() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         let first = switch::lefts(&fonts, SWITCHES.map(|(_, name)| name))[0];
         assert!(operator_tabs::right_end(&fonts) < first);
     }
 
     #[test]
     fn the_readout_of_every_point_fits_before_the_switches() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         let filter = ["envelope", "low", "high", "band", "notch", "ladder", "on"];
         for (owner, end) in [
             (
@@ -928,7 +927,7 @@ mod tests {
 
     #[test]
     fn the_loop_row_fits_beside_the_length() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         let end = row_end(&fonts, Looping::NAMES, loop_lefts(&fonts));
         assert!(end + 20.0 < LENGTH_LEFT, "{end}");
         let widest = fonts.width("length", HEADER);

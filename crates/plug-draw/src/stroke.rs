@@ -11,7 +11,7 @@ use std::f64::consts::PI;
 
 /// How two parts of a line meet at a corner.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Join {
+pub enum Join {
     /// Cut off straight.
     Bevel,
     Round,
@@ -19,7 +19,7 @@ pub(crate) enum Join {
 
 /// How a line ends.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Cap {
+pub enum Cap {
     /// Exactly at its end.
     Butt,
     /// With half a circle around its end.
@@ -27,14 +27,14 @@ pub(crate) enum Cap {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Stroke {
+pub struct Stroke {
     width: f64,
     join: Join,
     caps: Cap,
 }
 
 impl Stroke {
-    pub(crate) const fn new(width: f64) -> Self {
+    pub const fn new(width: f64) -> Self {
         Self {
             width,
             join: Join::Round,
@@ -42,11 +42,11 @@ impl Stroke {
         }
     }
 
-    pub(crate) const fn with_join(self, join: Join) -> Self {
+    pub const fn with_join(self, join: Join) -> Self {
         Self { join, ..self }
     }
 
-    pub(crate) const fn with_caps(self, caps: Cap) -> Self {
+    pub const fn with_caps(self, caps: Cap) -> Self {
         Self { caps, ..self }
     }
 }

@@ -104,6 +104,7 @@ and no nih-plug.
 | `crates/asd4op-vst3`, `crates/asd4op-au` | the same plugin as VST3 and AU |
 | `crates/asd4op-lab` | tools for developers: render a sound to a file and measure it |
 | `crates/plug-core` | what any plugin needs and nothing of this synth: parameters, edits and the saved format |
+| `crates/plug-draw` | drawing of shapes and text, for the screen of any plugin |
 
 ### Why no JUCE, nih-plug or nice-plug?
 
@@ -120,8 +121,8 @@ So we build on smaller parts, clack and clap-wrapper, and write the rest ourselv
 We want to turn that rest into one open Rust engine for any kind of plugin: synths, audio effects and
 MIDI effects, under the same GPL licence. We build asd.4op as the first consumer of that engine.
 
-The first piece of it is `crates/plug-core`. The rest is still tied to asd.4op, so there is nothing separate
-to use yet.
+The first pieces of it are `crates/plug-core` and `crates/plug-draw`. The rest is still tied to asd.4op, so
+there is nothing separate to use yet.
 
 The story behind asd.4op is on the blog: [And now for something completely different](https://discoinferno.dev/p/and-now-for-something-completely).
 
