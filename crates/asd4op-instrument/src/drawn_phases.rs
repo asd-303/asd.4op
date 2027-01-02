@@ -7,9 +7,9 @@
 //! way in.
 
 use crate::drawn_levels::{content, read};
-use crate::project_parts::{self, Name};
 use asd4op_engine::wave::{self, MAX_PARTIALS};
 use asd4op_engine::{NUM_OPS, Phases};
+use plug_core::parts::{self, Name};
 
 const PHASES: &Name = b"PHAS";
 
@@ -24,12 +24,12 @@ pub(crate) fn part(phases: &AllPhases) -> Vec<u8> {
     if *phases == NONE {
         return Vec::new();
     }
-    project_parts::part(PHASES, &content(phases))
+    parts::part(PHASES, &content(phases))
 }
 
 /// The phases in the parts that follow a sound.
 pub(crate) fn load(parts: &[u8]) -> Result<AllPhases, &'static str> {
-    match project_parts::find(PHASES, parts) {
+    match parts::find(PHASES, parts) {
         Some(content) => read(content, wave::limited_phases),
         None => Ok(NONE),
     }
@@ -64,11 +64,11 @@ mod tests {
         content.push(9);
         let mut expected = NONE;
         expected[0][..3].copy_from_slice(&[0.0, 90.0, 270.0]);
-        assert_eq!(load(&project_parts::part(PHASES, &content)), Ok(expected));
+        assert_eq!(load(&parts::part(PHASES, &content)), Ok(expected));
 
         let too_many = [&[65][..], &[0; 4 * 65 + 3]].concat();
         for broken in [&too_many[..], &[2, 0, 0, 0, 0], &[0, 0], b""] {
-            assert!(load(&project_parts::part(PHASES, broken)).is_err());
+            assert!(load(&parts::part(PHASES, broken)).is_err());
         }
     }
 }

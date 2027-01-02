@@ -1,21 +1,95 @@
-//! asd.4op's parameters as the host sees them: current values, and the state saved in projects.
+//! asd.4op's parameters and the rest of its sound: what the window, the host and the engine share, and
+//! the state saved in projects.
 //!
 //! The table itself, and the texts of its values, are the engine crate's, shared with the
-//! screen. A parameter's CLAP id is its id there. Hosts count through the table by index
-//! instead, which is another number wherever the ids leave a gap.
+//! screen; here it becomes the one that `plug-core` keeps the values of. A parameter's CLAP id is its id
+//! there. Hosts count through the table by index instead, in the order the parameters were released.
 
 use crate::drawn_levels::{self, AllLevels};
 use crate::drawn_phases::{self, AllPhases};
-use crate::edits::EditableValue;
 use crate::preset_name::SharedPresetName;
-use crate::replacements::Replacements;
 use crate::screen_keyboard::SharedKeyboard;
 use crate::selection::SharedSelection;
-use crate::sound_rules;
 pub use asd4op_engine::params::*;
 use asd4op_engine::{DrawnWaves, Patch, Rules};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use plug_core::{Letters, Meaning, Param, ParamValues, Table};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock};
+
+/// The synth's first name. It is at the start of every sound and project saved so far, so it stays.
+const LETTERS: Letters = *b"OPAL";
+
+// Checked while compiling, like the rest of the table in the engine: a sound that lacks a parameter
+// takes its default.
+const _: () = {
+    let mut n = 0;
+    while n < PARAMS.len() {
+        assert!(PARAMS[n].min <= PARAMS[n].default && PARAMS[n].default <= PARAMS[n].max);
+        n += 1;
+    }
+};
+
+/// What the values of a parameter mean, which the engine knows by this.
+struct Shown(Kind);
+
+impl Meaning for Shown {
+    fn text(&self, value: f64, rules: u32) -> String {
+        Rules::from_number(rules).format_value(self.0, value)
+    }
+
+    fn parse(&self, text: &str, rules: u32) -> Option<f64> {
+        Rules::from_number(rules).parse_value(self.0, text)
+    }
+}
+
+/// The ids of the parameters that came after 0.2.0, in the order they were released. Until then that was
+/// the order of the ids. Only ever add at the end: `asd4op-clap/tests/parameter_order.rs` holds the rest.
+const ADDED: &[usize] = &[];
+
+/// asd.4op's own table, which is that of the engine in the order of release, and the same for
+/// `plug-core`. Made once for all that are open.
+static TABLE: LazyLock<(&[ParamDef], Table)> = LazyLock::new(|| {
+    let table = in_order_of_release(PARAMS, ADDED).leak();
+    (table, translated(table))
+});
+
+/// A table with the parameters of these ids at the end, in the order they are given.
+fn in_order_of_release(table: &[ParamDef], added: &[usize]) -> Vec<ParamDef> {
+    let mut table = table.to_vec();
+    table.sort_by_key(|def| {
+        added
+            .iter()
+            .position(|id| *id == def.id)
+            .map_or(0, |n| n + 1)
+    });
+    table
+}
+
+/// A table of the engine for `plug-core`. It stays in memory for good.
+fn translated(table: &[ParamDef]) -> Table {
+    let meanings: Vec<Shown> = table.iter().map(|def| Shown(def.shown_as)).collect();
+    let params: Vec<Param> = table
+        .iter()
+        .zip(meanings.leak())
+        .map(|(def, meaning)| Param {
+            id: number(def.id),
+            name: def.name,
+            group: def.module,
+            min: def.min,
+            max: def.max,
+            steps: def.kind.is_stepped(),
+            absent: def.default,
+            new: def.in_new_sound(),
+            meaning,
+        })
+        .collect();
+    Table::new(params.leak())
+}
+
+/// An id as `plug-core` has it. One that is too large for that is none.
+fn number(id: usize) -> u32 {
+    u32::try_from(id).unwrap_or(u32::MAX)
+}
 
 /// A saved sound: the values in the order of the table, the drawn waves, and the rules it sounds
 /// by.
@@ -40,8 +114,8 @@ impl Sound {
 /// Current parameter values, readable and writable from any thread.
 pub struct Params {
     table: &'static [ParamDef],
-    /// One for each row of the table.
-    pub(crate) values: Box<[EditableValue]>,
+    /// Their values, and the rules the sound goes by, for whoever knows nothing of the sound.
+    pub values: ParamValues,
     /// No parameter, and not in [`Self::save`]. It is here because the window and the project
     /// share it in the same way as the values.
     pub selection: SharedSelection,
@@ -49,10 +123,6 @@ pub struct Params {
     pub preset: SharedPresetName,
     /// What is played on the screen. No part of the project.
     pub keyboard: SharedKeyboard,
-    replacements: Replacements,
-    /// The number of the [`Rules`] of the sound. Part of it, but no parameter: hosts neither see
-    /// nor automate it. It is replaced together with the values.
-    rules: AtomicU32,
     /// The levels and phases of the drawn waves, which are part of the sound but no parameters: a
     /// host could not show or automate 256 levels in a useful way.
     drawn: Arc<DrawnWaves>,
@@ -67,25 +137,26 @@ pub struct Params {
 
 impl Default for Params {
     fn default() -> Self {
-        Self::of(PARAMS)
+        let (table, translated) = *TABLE;
+        Self::with(table, translated)
     }
 }
 
 impl Params {
-    /// The parameters of a table, which has to be in the order of the ids and to contain those
-    /// of [`PARAMS`] that the sound is made from. All as in a new sound.
+    /// The parameters of a table, in the order of release, which has to contain those
+    /// of [`PARAMS`] that the sound is made from. All as in a new sound. Each call keeps some memory for
+    /// good, which [`Self::default`] does not.
     pub fn of(table: &'static [ParamDef]) -> Self {
+        Self::with(table, translated(table))
+    }
+
+    fn with(table: &'static [ParamDef], translated: Table) -> Self {
         Self {
             table,
-            values: table
-                .iter()
-                .map(|d| EditableValue::new(d.in_new_sound()))
-                .collect(),
+            values: ParamValues::new(translated, Rules::NEWEST.number()),
             selection: SharedSelection::default(),
             preset: SharedPresetName::default(),
             keyboard: SharedKeyboard::default(),
-            replacements: Replacements::default(),
-            rules: AtomicU32::new(Rules::NEWEST.number()),
             drawn: Arc::default(),
             drawing_unreported: AtomicBool::new(false),
             texts_unreported: AtomicBool::new(false),
@@ -149,14 +220,9 @@ impl Params {
         std::array::from_fn(|operator| self.drawn.phases(operator))
     }
 
+    /// In the order of release.
     pub fn table(&self) -> &'static [ParamDef] {
         self.table
-    }
-
-    /// The parameter with an id, if there is one.
-    pub fn find(&self, id: usize) -> Option<(&'static ParamDef, &EditableValue)> {
-        let place = position(self.table, id)?;
-        Some((&self.table[place], &self.values[place]))
     }
 
     /// The value of a parameter.
@@ -164,22 +230,45 @@ impl Params {
     /// # Panics
     /// If there is no parameter with this id.
     pub fn get(&self, id: usize) -> f64 {
-        match self.find(id) {
-            Some((_, value)) => value.get(),
+        match self.values.get(number(id)) {
+            Some(value) => value,
             None => panic!("no parameter has the id {id}"),
         }
     }
 
+    /// Where the parameter with an id is in the table, if there is one.
+    pub fn position(&self, id: usize) -> Option<usize> {
+        self.values.position(number(id))
+    }
+
     /// Every value, in the order of the table.
     pub fn all(&self) -> impl Iterator<Item = f64> {
-        self.values.iter().map(EditableValue::get)
+        self.values.all()
     }
 
     /// A value from the host, clamped to the parameter's range; unknown ids are ignored.
     pub fn set(&self, id: usize, value: f64) {
-        if let Some((d, slot)) = self.find(id) {
-            slot.automate(d.sanitize(value));
-        }
+        self.values.set(number(id), value);
+    }
+
+    /// The user grabs a control, as [`ParamValues::begin_edit`].
+    pub fn begin_edit(&self, id: usize) {
+        self.values.begin_edit(number(id));
+    }
+
+    /// The user gives a parameter a new value, as [`ParamValues::edit`].
+    pub fn edit(&self, id: usize, value: f64) {
+        self.values.edit(number(id), value);
+    }
+
+    /// The user lets go of a control.
+    pub fn end_edit(&self, id: usize) {
+        self.values.end_edit(number(id));
+    }
+
+    /// The user replaces every value and the rules, as [`ParamValues::edit_all`].
+    pub fn edit_all(&self, values: &[f64], rules: Rules) {
+        self.values.edit_all(values, rules.number());
     }
 
     /// The engine's patch. Called on the audio thread, so it only reads atomics.
@@ -190,12 +279,12 @@ impl Params {
     /// The patch, or `None` while another thread replaces all of the sound. It would be a mixture
     /// of both then. Never waits.
     pub fn whole_patch(&self) -> Option<Patch> {
-        self.replacements.read(|| self.patch())
+        self.values.whole(|| self.patch())
     }
 
     /// The rules that the sound sounds by.
     pub fn rules(&self) -> Rules {
-        Rules::from_number(self.rules.load(Ordering::Relaxed))
+        Rules::from_number(self.values.rules())
     }
 
     /// The sound of a new asd.4op.
@@ -218,53 +307,15 @@ impl Params {
         }
     }
 
-    /// Gives every parameter a new value from a list in the order of the table, and the sound its
-    /// rules. The audio thread hears all of them at once.
-    pub(crate) fn replace_all(
-        &self,
-        values: &[f64],
-        rules: Rules,
-        give: impl Fn(&EditableValue, f64),
-    ) {
-        self.replacements.replace(|| {
-            self.rules.store(rules.number(), Ordering::Relaxed);
-            for (slot, value) in self.values.iter().zip(values) {
-                give(slot, *value);
-            }
-        });
-    }
-
-    /// Edits that belong together, such as a copied operator: the audio thread hears all of them at
-    /// once.
-    pub(crate) fn at_once(&self, edit: impl FnOnce()) {
-        self.replacements.replace(edit);
-    }
-
-    // The four letters are the synth's first name. They mark the format and are at the start of every
-    // sound and project saved so far, so they stay.
-    //
-    // State format: b"OPAL", u32 version, u32 count, then count × (u32 id, f32 value), all LE.
-    // Unknown ids are ignored and missing ones take their defaults, so states from older and
-    // newer plugins with the same version load. Parts follow after the entries, as
-    // `project_parts.rs` describes: the drawn waves and the rules, which are part of the sound, and in
-    // a project what is not. Plugins that do not know a part ignore it.
-    const MAGIC: &'static [u8; 4] = b"OPAL";
-    const VERSION: u32 = 1;
+    // The format is that of `plug-core`. After the parameters come the parts of the sound, which are the
+    // drawn waves and the rules, and in a project those of what is none. Each part is left out while it
+    // has nothing to say, so a sound is saved as it was before the part existed.
 
     /// The sound alone.
     pub fn save(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(12 + 8 * self.table.len());
-        out.extend_from_slice(Self::MAGIC);
-        out.extend_from_slice(&Self::VERSION.to_le_bytes());
-        out.extend_from_slice(&(self.table.len() as u32).to_le_bytes());
-        for (d, value) in self.table.iter().zip(self.all()) {
-            out.extend_from_slice(&(d.id as u32).to_le_bytes());
-            out.extend_from_slice(&(value as f32).to_le_bytes());
-        }
-        out.extend(drawn_levels::part(&self.all_drawn()));
-        out.extend(drawn_phases::part(&self.all_phases()));
-        out.extend(sound_rules::part(self.rules()));
-        out
+        let mut parts = drawn_levels::part(&self.all_drawn());
+        parts.extend(drawn_phases::part(&self.all_phases()));
+        self.values.save(LETTERS, &parts)
     }
 
     /// Replaces every value with the state's, or the default where the state has none, and the
@@ -272,7 +323,7 @@ impl Params {
     /// one changes nothing. Returns the parts that follow the sound.
     pub fn load<'a>(&self, data: &'a [u8]) -> Result<&'a [u8], &'static str> {
         let (sound, rest) = self.parse(data)?;
-        self.replace_all(&sound.values, sound.rules, EditableValue::load);
+        self.values.load(&sound.values, sound.rules.number());
         self.set_drawn(&sound);
         Ok(rest)
     }
@@ -283,38 +334,12 @@ impl Params {
     }
 
     fn parse<'a>(&self, data: &'a [u8]) -> Result<(Sound, &'a [u8]), &'static str> {
-        let word = |at: usize| -> Option<[u8; 4]> { data.get(at..at + 4)?.try_into().ok() };
-        if data.get(0..4) != Some(Self::MAGIC) {
-            return Err("not an asd.4op state");
-        }
-        let version = u32::from_le_bytes(word(4).ok_or("truncated state")?);
-        if version > Self::VERSION {
-            return Err("state from a newer asd.4op");
-        }
-        let count = u32::from_le_bytes(word(8).ok_or("truncated state")?) as usize;
-        let end = count
-            .checked_mul(8)
-            .and_then(|n| n.checked_add(12))
-            .ok_or("truncated state")?;
-        let (sound, rest) = data.split_at_checked(end).ok_or("truncated state")?;
-        let entries = &sound[12..];
-        // Not those of a new sound: what this one lacks has to leave it as it was.
-        let mut values: Vec<f64> = self.table.iter().map(|d| d.default).collect();
-        for &[i0, i1, i2, i3, v0, v1, v2, v3] in entries.as_chunks::<8>().0 {
-            let id = u32::from_le_bytes([i0, i1, i2, i3]) as usize;
-            let v = f32::from_le_bytes([v0, v1, v2, v3]);
-            if let Some(place) = position(self.table, id) {
-                values[place] = self.table[place].sanitize(v as f64);
-            }
-        }
-        let drawn = drawn_levels::load(rest)?;
-        let phases = drawn_phases::load(rest)?;
-        let rules = sound_rules::load(rest)?;
+        let (saved, rest) = self.values.read(LETTERS, data)?;
         let sound = Sound {
-            values,
-            drawn,
-            phases,
-            rules,
+            values: saved.values,
+            drawn: drawn_levels::load(rest)?,
+            phases: drawn_phases::load(rest)?,
+            rules: Rules::from_number(saved.rules),
         };
         Ok((sound, rest))
     }
@@ -729,5 +754,15 @@ mod tests {
         let p = Params::default();
         p.load(&blob).unwrap();
         assert_eq!(p.get(GAIN), -12.0);
+    }
+
+    #[test]
+    fn a_later_parameter_is_at_the_end_whatever_its_id() {
+        let ids = |added: &[usize]| -> Vec<usize> {
+            let table = in_order_of_release(&PARAMS[..5], added);
+            table.iter().map(|def| def.id).collect()
+        };
+        assert_eq!(ids(&[]), [0, 1, 2, 3, 4]);
+        assert_eq!(ids(&[3, 1]), [0, 2, 4, 3, 1]);
     }
 }

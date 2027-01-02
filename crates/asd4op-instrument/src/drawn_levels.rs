@@ -1,13 +1,13 @@
 //! The levels of the operators' drawn waves in a saved sound: a part after the values of the
-//! parameters, see `project_parts.rs`.
+//! parameters, see `parts` in `plug-core`.
 //!
 //! For each operator, A to D: a byte with how many levels follow, at most
 //! [`MAX_PARTIALS`], then each level as an `f32`, little-endian. Missing levels are 0. A saved
 //! sound comes from anywhere, so every level is limited to 0..=1 on the way in.
 
-use crate::project_parts::{self, Name};
 use asd4op_engine::wave::{self, MAX_PARTIALS};
 use asd4op_engine::{Levels, NUM_OPS};
+use plug_core::parts::{self, Name};
 
 const DRAWN: &Name = b"DRAW";
 
@@ -25,7 +25,7 @@ pub(crate) fn part(levels: &AllLevels) -> Vec<u8> {
     if *levels == untouched() {
         return Vec::new();
     }
-    project_parts::part(DRAWN, &content(levels))
+    parts::part(DRAWN, &content(levels))
 }
 
 /// What a part has of a value for each partial of each operator.
@@ -47,7 +47,7 @@ pub(crate) fn content(all: &[[f32; MAX_PARTIALS]; NUM_OPS]) -> Vec<u8> {
 
 /// The levels in the parts that follow a sound, or those of a new asd.4op if there are none.
 pub(crate) fn load(parts: &[u8]) -> Result<AllLevels, &'static str> {
-    match project_parts::find(DRAWN, parts) {
+    match parts::find(DRAWN, parts) {
         Some(content) => read(content, wave::limited),
         None => Ok(untouched()),
     }
@@ -103,15 +103,15 @@ mod tests {
             content.extend_from_slice(&level.to_le_bytes());
         }
         content.extend([0, 0, 0]);
-        let loaded = load(&project_parts::part(DRAWN, &content)).unwrap();
+        let loaded = load(&parts::part(DRAWN, &content)).unwrap();
         assert_eq!(loaded[0][..4], [0.0, 1.0, 0.0, 0.0]);
         assert_eq!(loaded[1], [0.0; MAX_PARTIALS]);
 
-        let too_many = project_parts::part(DRAWN, &[65]);
+        let too_many = parts::part(DRAWN, &[65]);
         assert!(load(&too_many).is_err());
-        let short = project_parts::part(DRAWN, &[2, 0, 0, 0, 0]);
+        let short = parts::part(DRAWN, &[2, 0, 0, 0, 0]);
         assert!(load(&short).is_err());
-        let missing_operators = project_parts::part(DRAWN, &[0, 0]);
+        let missing_operators = parts::part(DRAWN, &[0, 0]);
         assert!(load(&missing_operators).is_err());
         assert_eq!(load(b""), Ok(untouched()));
     }

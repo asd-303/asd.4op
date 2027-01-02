@@ -9,3 +9,4 @@ publish.workspace = true
 [dependencies]
 asd4op-engine = { path = "../asd4op-engine" }
 asd4op-ui = { path = "../asd4op-ui" }
+plug-core = { path = "../plug-core" }

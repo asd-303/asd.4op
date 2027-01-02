@@ -3,16 +3,16 @@
 //!
 //! It is no parameter, so the host hears nothing of it, and the audio thread never reads it.
 
-use crate::project_parts;
 use asd4op_engine::NUM_OPS;
 use asd4op_ui::{Page, Selection};
+use plug_core::parts;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The part has a byte for the operator, 0 to 3 for A to D, one for the page, 0 for the
 /// operator's own or else the number of a `Page`, and, only if the operator's own is its wave
 /// rather than its envelope, one that is 1. Without it, as in projects from before there was a
 /// wave, the envelope is shown. More bytes may follow in later versions.
-const VIEW: &project_parts::Name = b"VIEW";
+const VIEW: &parts::Name = b"VIEW";
 
 /// In the operator's byte while the selection is shared: its wave is shown.
 const WAVE: u8 = 0x80;
@@ -94,7 +94,7 @@ impl SharedSelection {
         let bytes = to_bytes(self.get().selection);
         // Only the wave needs the third byte, so the views of other projects stay as they were.
         let len = if bytes[2] == 0 { 2 } else { 3 };
-        project_parts::part(VIEW, &bytes[..len])
+        parts::part(VIEW, &bytes[..len])
     }
 
     /// Takes the selection from what follows the sound in a state, or the default if there is
@@ -116,7 +116,7 @@ impl SharedSelection {
 }
 
 fn parse(parts: &[u8]) -> Option<Selection> {
-    let part = project_parts::find(VIEW, parts)?;
+    let part = parts::find(VIEW, parts)?;
     let [operator, page] = *part.first_chunk()?;
     let wave = part.get(2).copied().unwrap_or(0);
     from_bytes([operator, page, wave])
