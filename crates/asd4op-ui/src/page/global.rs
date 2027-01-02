@@ -4,6 +4,7 @@
 
 use crate::canvas::{Align, Canvas};
 use crate::envelope::{LOOP_BASELINE, PLOT_LEFT, PLOT_RIGHT};
+use crate::faces::MEDIUM;
 use crate::geometry::Point;
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::page::{Content, Press};
@@ -12,8 +13,8 @@ use crate::switch::{
     HEADER, HEADER_BASELINE, HEADER_LEFT, HEADER_RIGHT, draw_row, draw_switch, draw_switches,
     lefts, row_end, switch_at, switch_in_row,
 };
-use crate::text::{Face, Fonts, Style};
-use crate::theme::{LABEL, LINE, PANEL, TEXT};
+use crate::text::{Fonts, Style};
+use crate::theme::{ACCENT_LINE, LABEL, LINE, PANEL, TEXT};
 use crate::view::{Knob, View};
 use asd4op_engine::params::{SHAPER_CURVE, SHAPER_ON, SOFT_TOP, UNISON_FIXED_START};
 use asd4op_engine::{Shaper, ShaperCurve};
@@ -94,7 +95,7 @@ fn press(at: Point, _: &View, fonts: &Fonts) -> Option<Press> {
     }
 }
 
-const TITLE: Style = Style::new(Face::Medium, 14.0);
+const TITLE: Style = Style::new(MEDIUM, 14.0);
 /// The middle of the plot, where the input and the output are 0.
 const MIDDLE: f64 = 192.0;
 /// From the middle to full height.
@@ -140,7 +141,7 @@ fn draw(canvas: &mut Canvas, view: &View) {
 
     let ink = view.ink(shaper.on);
     let line = curve(&shaper);
-    let width = canvas.accent_width();
+    let width = canvas.whole_width(ACCENT_LINE);
     if shaper.on {
         canvas.glowing_stroke(line, ink, width);
     } else {
@@ -173,10 +174,11 @@ fn curve(shaper: &Shaper) -> BezPath {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::faces::embedded_fonts;
 
     #[test]
     fn the_header_has_room_for_all_switches() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         let (_, right) = soft_top_ends(&fonts);
         assert!(right + 40.0 < lefts(&fonts, SWITCHES)[0]);
         assert_eq!(

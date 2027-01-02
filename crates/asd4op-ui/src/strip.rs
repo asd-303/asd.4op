@@ -2,10 +2,11 @@
 //! names.
 
 use crate::canvas::{Align, Canvas};
+use crate::faces::{BOLD, MAKER, MEDIUM, REGULAR};
 use crate::geometry::{Circle, Point, Rect, Size, Vec2};
 use crate::layout::{Part, RIGHT, area};
 use crate::page::Page;
-use crate::text::{Face, Fonts, Style, shortened};
+use crate::text::{Fonts, Style, shortened};
 use crate::theme::{ACCENT_LINE, Accent, BACKGROUND, Colour, LABEL, LINE, TEXT};
 use crate::version_line;
 use crate::view::{Display, View};
@@ -73,7 +74,7 @@ const WAY_BACK_LEFT: f64 = 580.0;
 /// The way back to the sound that a preset has replaced.
 const WAY_BACK: &str = "back to my changes";
 const PRESET_BASELINE: f64 = 34.0;
-const PRESET: Style = Style::new(Face::Regular, 14.0);
+const PRESET: Style = Style::new(REGULAR, 14.0);
 
 /// A small keyboard, which shows and hides the one along the bottom.
 const KEYBOARD_SIGN: Rect = Rect::new(811.0, 22.0, 835.0, 38.0);
@@ -141,7 +142,7 @@ pub(crate) fn preset_button_at(at: Point, view: &View, fonts: &Fonts) -> Option<
 
 fn draw_preset(canvas: &mut Canvas, view: &View) {
     let accent = view.accent.colour();
-    let chevron = Style::new(Face::Regular, 20.0);
+    let chevron = Style::new(REGULAR, 20.0);
     for (text, area) in [("‹", PREVIOUS_PRESET), ("›", NEXT_PRESET)] {
         let at = (area.center().x, PRESET_BASELINE + 1.0);
         canvas.text(text, at, Align::Centre, chevron, TEXT);
@@ -191,20 +192,20 @@ pub(crate) fn draw_strip(canvas: &mut Canvas, view: &View) {
         }
     } else {
         draw_stones(canvas, LOGO_ORIGIN, LOGO_SIZE, view.accent.colour());
-        let name = Style::new(Face::Medium, 22.0);
+        let name = Style::new(MEDIUM, 22.0);
         canvas.text("asd.4op", (64.0, 36.0), Align::Left, name, TEXT);
     }
     draw_preset(canvas, view);
     let shown = view.keyboard.is_some();
     let colour = if shown { view.accent.colour() } else { LABEL };
     draw_keyboard_sign(canvas, colour);
-    let maker = Style::new(Face::Maker, 17.0);
+    let maker = Style::new(MAKER, 17.0);
     let accent = view.accent.colour();
     canvas.text("ASD.303", (RIGHT, 34.0), Align::Right, maker, accent);
 }
 
 pub(crate) fn section_style(lit: bool) -> Style {
-    let face = if lit { Face::Bold } else { Face::Regular };
+    let face = if lit { BOLD } else { REGULAR };
     Style::new(face, 14.0)
 }
 
@@ -277,16 +278,17 @@ pub(crate) fn draw_sections(canvas: &mut Canvas, view: &View) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::faces::embedded_fonts;
     use crate::layout::GRAPH_PANEL;
 
     #[test]
     fn the_words_beside_the_preset_stand_apart() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         let save = word_area("save", SAVE_LEFT, &fonts);
         let back = word_area(WAY_BACK, WAY_BACK_LEFT, &fonts);
         assert!(NEXT_PRESET.x1 <= save.x0 - SECTION_REACH);
         assert!(save.x1 + 2.0 * SECTION_REACH < back.x0);
-        let maker = Style::new(Face::Maker, 17.0);
+        let maker = Style::new(MAKER, 17.0);
         let maker = RIGHT - fonts.width("ASD.303", maker);
         assert!(back.x1 + SECTION_REACH < KEYBOARD_BUTTON.x0);
         assert!(KEYBOARD_BUTTON.x1 < maker);
@@ -295,7 +297,7 @@ mod tests {
     #[test]
     fn five_names_fill_the_row_and_can_be_told_apart() {
         let names = ["filter", "lfo", "pitch", "matrix", "main"];
-        let places = spread(&names, GRAPH_PANEL, &Fonts::new());
+        let places = spread(&names, GRAPH_PANEL, &embedded_fonts());
         assert_eq!(places[0].0, GRAPH_PANEL.x0);
         let (left, width) = places[4];
         assert!((left + width - GRAPH_PANEL.x1).abs() < 1e-9);

@@ -76,11 +76,11 @@ pub(crate) fn draw(canvas: &mut Canvas, view: &View, mover: Mover) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::text::Fonts;
+    use crate::faces::embedded_fonts;
 
     #[test]
     fn every_target_and_every_reason_fits() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         for target in Target::working() {
             let width = fonts.width(target.name(), NUMBER);
             assert!(width + 16.0 < FIELD.width, "{}", target.name());

@@ -9,7 +9,6 @@ use crate::picture::{Painter, Picture};
 use crate::screen::PixelArea;
 use crate::stroke::{Cap, Join, Stroke, Stroker};
 use crate::text::{Fonts, Style};
-use crate::theme::ACCENT_LINE;
 
 /// How far a curve may be from its exact shape, in pixels of the picture.
 const CURVE_TOLERANCE: f64 = 0.1;
@@ -120,12 +119,8 @@ impl<'a> Canvas<'a> {
     }
 
     /// The nearest width that is a whole number of pixels, and at least one.
-    fn whole_width(&self, width: f64) -> f64 {
+    pub(crate) fn whole_width(&self, width: f64) -> f64 {
         (width * self.scale).round().max(1.0) / self.scale
-    }
-
-    pub(crate) fn accent_width(&self) -> f64 {
-        self.whole_width(ACCENT_LINE)
     }
 
     /// The nearest position at which a line of `width` along it has its edges on whole pixels.

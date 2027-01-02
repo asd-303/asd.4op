@@ -1,13 +1,14 @@
 //! The algorithm as a graph of operators, and the sheet of all algorithms.
 
 use crate::canvas::{Align, Canvas};
+use crate::faces::{MEDIUM, REGULAR};
 use crate::geometry::{Arc, Circle, Line, Point, Rect, Shape, Size, Vec2};
 use crate::layout::{GRAPH_PANEL, PANEL_RADIUS};
 use crate::path::BezPath;
 use crate::ratio;
 use crate::sheet::{Sheet, TILE_TEXT};
-use crate::text::{Face, Style};
-use crate::theme::{BACKGROUND, Colour, KNOB, LABEL, LINE, ON_ACCENT, PANEL, TEXT};
+use crate::text::Style;
+use crate::theme::{ACCENT_LINE, BACKGROUND, Colour, KNOB, LABEL, LINE, ON_ACCENT, PANEL, TEXT};
 use crate::view::{Copying, Display, View, unit};
 use asd4op_engine::algorithm::algorithm;
 use asd4op_engine::heard::Heard;
@@ -199,7 +200,7 @@ pub(crate) fn draw_graph(canvas: &mut Canvas, view: &View) {
             canvas.stroke(feedback_loop(*centre), line_colour(heard), LOOP_WIDTH);
         }
     }
-    let width = canvas.accent_width();
+    let width = canvas.whole_width(ACCENT_LINE);
     let (left, right) = (GRAPH_PANEL.x0 + 20.0, GRAPH_PANEL.x1 - 20.0);
     let output = canvas.horizontal_line(left, right, OUTPUT_Y, width);
     let (mut sounding, mut silent) = (BezPath::new(), BezPath::new());
@@ -249,7 +250,7 @@ fn draw_copying(canvas: &mut Canvas, copying: &Copying, centres: &[Point; NUM_OP
         copying.at.y.clamp(room.y0, room.y1),
     );
     canvas.fill(Circle::new(at, COPY_RADIUS), TEXT);
-    let letter = Style::new(Face::Medium, 14.0);
+    let letter = Style::new(MEDIUM, 14.0);
     let name = OPERATOR_NAMES[copying.from];
     canvas.text(name, (at.x, at.y + 5.0), Align::Centre, letter, BACKGROUND);
 }
@@ -308,8 +309,8 @@ fn draw_operator(
     } else {
         ratio::short(op.ratio)
     };
-    let letter = Style::new(Face::Medium, 16.0);
-    let small = Style::new(Face::Regular, 11.0);
+    let letter = Style::new(MEDIUM, 16.0);
+    let small = Style::new(REGULAR, 11.0);
     let name = OPERATOR_NAMES[index];
     let at = (centre.x, centre.y);
     canvas.text(name, at, Align::Centre, letter, shown(ink));
@@ -318,7 +319,7 @@ fn draw_operator(
 }
 
 fn draw_stepper(canvas: &mut Canvas, view: &View) {
-    let chevron = Style::new(Face::Regular, 22.0);
+    let chevron = Style::new(REGULAR, 22.0);
     let baseline = STEPPER_TOP + 27.0;
     let left = GRAPH_PANEL.x0 + STEPPER_SIZE / 2.0;
     let right = GRAPH_PANEL.x1 - STEPPER_SIZE / 2.0;
@@ -343,7 +344,7 @@ fn draw_stepper(canvas: &mut Canvas, view: &View) {
         &name,
         (GRAPH_PANEL.center().x, STEPPER_TOP + 24.0),
         Align::Centre,
-        Style::new(Face::Regular, 13.0),
+        Style::new(REGULAR, 13.0),
         colour,
     );
 }

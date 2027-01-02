@@ -1,13 +1,14 @@
 //! A sheet of tiles that takes the large panel's place, to pick one thing from.
 
 use crate::canvas::Canvas;
+use crate::faces::MEDIUM;
 use crate::geometry::{Point, Rect, Size, Vec2};
 use crate::layout::{PANEL_RADIUS, display_panel};
-use crate::text::{Face, Style};
+use crate::text::Style;
 use crate::theme::{Colour, LINE, ON_ACCENT, PANEL, TEXT};
 use crate::view::View;
 
-pub(crate) const TILE_TEXT: Style = Style::new(Face::Medium, 14.0);
+pub(crate) const TILE_TEXT: Style = Style::new(MEDIUM, 14.0);
 
 /// Tiles in rows from the top left. The last row may have room left over.
 pub(crate) struct Sheet {

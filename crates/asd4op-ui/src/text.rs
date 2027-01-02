@@ -1,16 +1,33 @@
-//! The embedded fonts, and laying a line of text out as glyphs.
+//! Fonts, and laying a line of text out as glyphs.
 
 use crate::font::{Font, Glyph};
 use crate::path::BezPath;
 use std::borrow::Cow;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Face {
-    Regular,
-    Medium,
-    Bold,
-    /// The bold letterform of the maker's name.
-    Maker,
+/// One of the [`Fonts`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Face {
+    /// Its place among them.
+    place: usize,
+    /// Extra space after each letter, for a size of 1.
+    letter_spacing: f32,
+}
+
+impl Face {
+    pub(crate) const fn new(place: usize) -> Self {
+        Self {
+            place,
+            letter_spacing: 0.0,
+        }
+    }
+
+    /// The same font, with extra space after each letter: this much of its size.
+    pub(crate) const fn with_letter_spacing(self, letter_spacing: f32) -> Self {
+        Self {
+            letter_spacing,
+            ..self
+        }
+    }
 }
 
 /// A face at a size in logical pixels.
@@ -25,12 +42,8 @@ impl Style {
         Self { face, size }
     }
 
-    /// Extra space after each letter. Only the maker's name is letter-spaced.
     fn letter_spacing(self) -> f32 {
-        match self.face {
-            Face::Maker => 0.06 * self.size,
-            _ => 0.0,
-        }
+        self.face.letter_spacing * self.size
     }
 }
 
@@ -42,35 +55,17 @@ pub(crate) struct PlacedGlyph {
     pub(crate) x: f32,
 }
 
-pub(crate) struct Fonts {
-    regular: Font,
-    medium: Font,
-    bold: Font,
-    maker: Font,
-}
-
-/// The font of nearly all text on the screen, as a file. It has all its letters, so a page may write its
-/// own text with it.
-pub const FONT: &[u8] = include_bytes!("../fonts/DMSans-Regular.ttf");
+/// The fonts that a picture's text may have. Each [`Face`] is a place in this list.
+pub(crate) struct Fonts(Vec<Font>);
 
 impl Fonts {
-    pub(crate) fn new() -> Self {
-        let font = |file| Font::new(file).expect("the embedded font files are valid");
-        Self {
-            regular: font(FONT),
-            medium: font(include_bytes!("../fonts/DMSans-Medium.ttf")),
-            bold: font(include_bytes!("../fonts/DMSans-Bold.ttf")),
-            maker: font(include_bytes!("../fonts/MakerName-Bold.ttf")),
-        }
+    pub(crate) fn new(fonts: Vec<Font>) -> Self {
+        Self(fonts)
     }
 
+    /// Panics if there is no such font.
     fn font(&self, face: Face) -> &Font {
-        match face {
-            Face::Regular => &self.regular,
-            Face::Medium => &self.medium,
-            Face::Bold => &self.bold,
-            Face::Maker => &self.maker,
-        }
+        &self.0[face.place]
     }
 
     /// Fills `path` with the outline of a glyph, where up is positive, and returns by how much
@@ -79,7 +74,7 @@ impl Fonts {
         let font = self.font(face);
         path.clear();
         if font.outline(glyph, path).is_none() {
-            // A test goes through every glyph, so this does not happen. A missing letter would
+            // Does not happen with a font whose glyphs were all tried. A missing letter would
             // be no reason to stop drawing the screen.
             path.clear();
         }
@@ -122,47 +117,4 @@ pub(crate) fn shortened<'a>(fonts: &Fonts, text: &'a str, style: Style, room: f6
     let fitting = glyphs.iter().rposition(|glyph| f64::from(glyph.x) <= end);
     let start: String = text.chars().take(fitting.unwrap_or(0)).collect();
     format!("{}…", start.trim_end()).into()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_letter_on_the_screen_has_a_glyph() {
-        let fonts = Fonts::new();
-        let text = "abcdefghijklmnopqrstuvwxyz ABCDT Hz / 0123456789 .,+-−×%°‹›∞…?";
-        for face in [Face::Regular, Face::Medium, Face::Bold] {
-            let (glyphs, _) = fonts.line(text, Style::new(face, 14.0));
-            assert!(glyphs.iter().all(|g| g.glyph != Glyph::MISSING), "{face:?}");
-        }
-        let (glyphs, _) = fonts.line("ASD.303", Style::new(Face::Maker, 17.0));
-        assert!(glyphs.iter().all(|g| g.glyph != Glyph::MISSING));
-    }
-
-    #[test]
-    fn a_text_is_only_shortened_when_there_is_no_room() {
-        let fonts = Fonts::new();
-        let style = Style::new(Face::Regular, 14.0);
-        let name = "a long name for a glassy bell";
-        let width = fonts.width(name, style);
-        assert_eq!(shortened(&fonts, name, style, width), name);
-        for room in [20.0, 60.0, 100.0, width - 0.1] {
-            let short = shortened(&fonts, name, style, room);
-            assert!(fonts.width(&short, style) <= room, "{short}");
-            assert!(name.starts_with(short.strip_suffix('…').unwrap()));
-        }
-        assert_eq!(shortened(&fonts, "WWW", style, 1.0), "…");
-    }
-
-    #[test]
-    fn width_grows_with_size_and_letter_spacing() {
-        let fonts = Fonts::new();
-        let width = |face, size| fonts.width("ASD.303", Style::new(face, size));
-        let (small, large) = (width(Face::Regular, 10.0), width(Face::Regular, 20.0));
-        assert!((large - 2.0 * small).abs() < 0.01);
-        let (glyphs, spaced) = fonts.line("AA", Style::new(Face::Maker, 100.0));
-        let advance = f64::from(glyphs[1].x);
-        assert!((spaced - 2.0 * advance).abs() < 0.01);
-    }
 }

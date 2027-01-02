@@ -6,7 +6,7 @@ use crate::canvas::{Align, Canvas};
 use crate::envelope::{PLOT_LEFT, PLOT_RIGHT, number_or_zero};
 use crate::geometry::{Point, Rect};
 use crate::switch::HEADER;
-use crate::theme::{LABEL, LINE};
+use crate::theme::{ACCENT_LINE, LABEL, LINE};
 use crate::view::View;
 use asd4op_engine::{LfoWave, Random};
 
@@ -65,7 +65,7 @@ pub(super) fn draw_random(
     for y in [PLOT.y0, middle, PLOT.y1] {
         canvas.horizontal(PLOT.x0, PLOT.x1, y, 1.0, LINE);
     }
-    let width = canvas.accent_width();
+    let width = canvas.whole_width(ACCENT_LINE);
     let points = wave(random, view.patch.lfo.phase).into_iter().map(|place| {
         let x = PLOT.x0 + PLOT.width() * place.x / LEVELS as f64;
         let y = middle - SWING * PLOT.height() * amount * number_or_zero(place.y as f32);

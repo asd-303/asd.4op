@@ -86,6 +86,14 @@ impl Font {
         })
     }
 
+    /// All glyphs of the file, to try a font before it is embedded.
+    pub(crate) fn glyphs(&self) -> impl Iterator<Item = Glyph> {
+        let size = if self.has_long_places { 4 } else { 2 };
+        // The list ends with where the last one ends.
+        let count = (self.places.0.len() / size).saturating_sub(1);
+        (0..count).map(|number| Glyph(number as u16))
+    }
+
     pub(crate) fn glyph(&self, letter: char) -> Glyph {
         self.find(letter).unwrap_or(Glyph::MISSING)
     }
@@ -316,67 +324,4 @@ fn add_contour(points: &[OutlinePoint], path: &mut BezPath) {
         path.quad_to(arm, start);
     }
     path.close_path();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::path::PathEl;
-
-    const FACES: [&[u8]; 3] = [
-        include_bytes!("../fonts/DMSans-Regular.ttf"),
-        include_bytes!("../fonts/DMSans-Medium.ttf"),
-        include_bytes!("../fonts/DMSans-Bold.ttf"),
-    ];
-    const MAKER: &[u8] = include_bytes!("../fonts/MakerName-Bold.ttf");
-
-    fn outline(font: &Font, glyph: Glyph) -> Option<Vec<PathEl>> {
-        let mut path = BezPath::new();
-        font.outline(glyph, &mut path)?;
-        Some(path.elements().to_vec())
-    }
-
-    #[test]
-    fn every_glyph_that_can_be_typed_has_an_outline() {
-        for file in FACES {
-            let font = Font::new(file).unwrap();
-            let size = if font.has_long_places { 4 } else { 2 };
-            for glyph in 0..font.places.0.len() / size - 1 {
-                let glyph = Glyph(glyph as u16);
-                assert!(outline(&font, glyph).is_some(), "{glyph:?}");
-                assert!(font.width(glyph) < 2 * font.units_per_size, "{glyph:?}");
-            }
-        }
-        let maker = Font::new(MAKER).unwrap();
-        for letter in "ASD.303".chars() {
-            assert!(!outline(&maker, maker.glyph(letter)).unwrap().is_empty());
-        }
-    }
-
-    #[test]
-    fn letters_have_the_glyphs_of_the_file() {
-        let font = Font::new(FACES[0]).unwrap();
-        for letter in ['a', 'Z', '0', 'é', 'ß', '…', '−'] {
-            assert_ne!(font.glyph(letter), Glyph::MISSING, "{letter}");
-        }
-        for letter in ['\u{1}', 'Ω', '語', '🎹', '\u{FFFF}'] {
-            assert_eq!(font.glyph(letter), Glyph::MISSING, "{letter}");
-        }
-        assert_eq!(font.width(font.glyph('é')), font.width(font.glyph('e')));
-    }
-
-    #[test]
-    fn a_letter_with_an_accent_is_the_letter_and_more() {
-        let font = Font::new(FACES[0]).unwrap();
-        let [plain, accent] = ['e', 'é'].map(|e| outline(&font, font.glyph(e)).unwrap());
-        assert!(accent.len() > plain.len());
-        assert!(plain.iter().all(|element| accent.contains(element)));
-        assert_eq!(outline(&font, font.glyph(' ')), Some(vec![]));
-    }
-
-    #[test]
-    fn a_file_that_ends_too_early_is_no_font() {
-        assert!(Font::new(&[]).is_none());
-        assert!(Font::new(&FACES[0][..2000]).is_none());
-    }
 }

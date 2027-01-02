@@ -2,10 +2,11 @@
 
 use crate::canvas::{Align, Canvas};
 use crate::envelope::{self, Owner};
+use crate::faces::MEDIUM;
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::page::{Content, ON_SWITCH};
 use crate::switch::{HEADER_BASELINE, HEADER_LEFT, draw_switches};
-use crate::text::{Face, Style};
+use crate::text::Style;
 use crate::theme::{PANEL, TEXT};
 use crate::view::{Knob, View};
 use asd4op_engine::params::PITCH_ON;
@@ -52,7 +53,7 @@ fn differs(before: &View, after: &View) -> bool {
 
 fn draw(canvas: &mut Canvas, view: &View) {
     canvas.fill(display_panel(view).to_rounded_rect(PANEL_RADIUS), PANEL);
-    let title = Style::new(Face::Medium, 14.0);
+    let title = Style::new(MEDIUM, 14.0);
     let at = (HEADER_LEFT, HEADER_BASELINE);
     canvas.text("pitch", at, Align::Left, title, TEXT);
     let on = view.patch.pitch_envelope.on;

@@ -12,6 +12,7 @@ mod colour;
 mod controls;
 mod coverage;
 mod envelope;
+mod faces;
 mod flatten;
 mod fm_switch;
 mod font;
@@ -54,6 +55,7 @@ mod view;
 mod wave;
 
 pub use controls::Controls;
+pub use faces::FONT;
 pub use geometry::{Point, Rect, Vec2};
 pub use input::{Button, Edit, Input, Key, Modifiers, Redraw, Response};
 pub use instant::Instant;
@@ -67,7 +69,6 @@ pub use presets::{
 pub use range::PointedKnob;
 pub use screen::{PixelArea, Screen};
 pub use screen_keyboard::{KeyboardView, Play, Played};
-pub use text::FONT;
 pub use theme::Accent;
 pub use upright::{Piece, UPRIGHT_HEIGHT, UPRIGHT_WIDTH, Upright};
 pub use version_line::DOWNLOADS;

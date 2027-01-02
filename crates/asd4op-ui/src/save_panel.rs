@@ -78,12 +78,12 @@ pub(crate) fn draw_save_panel(canvas: &mut Canvas, view: &View, panel: &SavePane
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::faces::embedded_fonts;
     use crate::presets::PresetProblem;
-    use crate::text::Fonts;
 
     #[test]
     fn every_text_fits_its_place() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         for problem in PresetProblem::ALL {
             let width = fonts.width(problem.text(), HEADER);
             assert!(LEFT + width < DELETE.x0 - 8.0, "{problem:?}: {width}");

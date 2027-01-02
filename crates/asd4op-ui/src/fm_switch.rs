@@ -52,12 +52,13 @@ pub(crate) fn draw(canvas: &mut Canvas, view: &View) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::faces::embedded_fonts;
     use crate::layout::DISPLAY_WIDTH;
 
     #[test]
     fn every_kind_has_its_name_and_room_in_the_fullest_row() {
         assert_eq!(KINDS, FmKind::ALL.map(FmKind::name));
-        let (lefts, right) = row(&Fonts::new(), Point::ZERO);
+        let (lefts, right) = row(&embedded_fonts(), Point::ZERO);
         assert!(right - lefts[0] < DISPLAY_WIDTH / 5.0 - 16.0);
     }
 }

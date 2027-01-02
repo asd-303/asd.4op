@@ -5,14 +5,15 @@ use super::lfo_random::{self, draw_random};
 use super::lfo_steps::{self, draw_steps, step_bars};
 use crate::canvas::{Align, Canvas};
 use crate::envelope::{PLOT_LEFT, PLOT_RIGHT, number_or_zero};
+use crate::faces::{MEDIUM, REGULAR};
 use crate::geometry::{Point, Rect, Size, Vec2};
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::page::{Content, ON_SWITCH, Press};
 use crate::path::BezPath;
 use crate::stroke::Stroke;
 use crate::switch::{HEADER_BASELINE, HEADER_LEFT, draw_switches, lefts, switch_at};
-use crate::text::{Face, Fonts, Style};
-use crate::theme::{Colour, LABEL, LINE, ON_ACCENT, PANEL, TEXT};
+use crate::text::{Fonts, Style};
+use crate::theme::{ACCENT_LINE, Colour, LABEL, LINE, ON_ACCENT, PANEL, TEXT};
 use crate::view::{Knob, View};
 use asd4op_engine::heard::Heard;
 use asd4op_engine::params::{LFO_ON, LFO_RANDOM, LFO_SHAPE, LFO_STEPS_ON, LFO_SYNC};
@@ -81,7 +82,7 @@ fn differs(before: &View, after: &View) -> bool {
 
 /// The last one is where every page has it.
 const SWITCHES: [&str; 2] = ["sync", ON_SWITCH[0]];
-const TITLE: Style = Style::new(Face::Medium, 14.0);
+const TITLE: Style = Style::new(MEDIUM, 14.0);
 const ROW_TOP: f64 = 68.0;
 
 const TILE: Size = Size::new(32.0, 24.0);
@@ -148,7 +149,7 @@ fn draw(canvas: &mut Canvas, view: &View) {
         return;
     }
     draw_grid(canvas);
-    let width = canvas.accent_width();
+    let width = canvas.whole_width(ACCENT_LINE);
     let points = wave(lfo).into_iter().map(|place| {
         let x = PLOT_LEFT + (PLOT_RIGHT - PLOT_LEFT) * place.x / CYCLES;
         let y = MIDDLE - SWING * HEIGHT * amount * place.y;
@@ -187,7 +188,7 @@ impl Line {
         below.line_to((PLOT_LEFT, baseline));
         below.close_path();
         canvas.fill(below, self.colour.with_alpha(0.13));
-        let width = canvas.accent_width();
+        let width = canvas.whole_width(ACCENT_LINE);
         if self.glows {
             canvas.glowing_stroke(path, self.colour, width);
         } else {
@@ -230,7 +231,7 @@ fn wave(lfo: &Lfo) -> Vec<Point> {
 }
 
 fn draw_grid(canvas: &mut Canvas) {
-    const AXIS: Style = Style::new(Face::Regular, 11.0);
+    const AXIS: Style = Style::new(REGULAR, 11.0);
     for y in [BASELINE - HEIGHT, MIDDLE] {
         canvas.horizontal(PLOT_LEFT, PLOT_RIGHT, y, 1.0, LINE);
     }
@@ -336,10 +337,11 @@ fn icon(wave: LfoWave, middle: Point) -> BezPath {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::faces::embedded_fonts;
 
     #[test]
     fn the_header_has_room_for_everything() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         let (_, first) = wave_tiles(&fonts)[0];
         assert!(HEADER_LEFT + fonts.width("lfo", TITLE) + 20.0 < first.x0);
     }

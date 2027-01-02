@@ -59,12 +59,12 @@ pub(crate) fn draw_targets(canvas: &mut Canvas, view: &View, chosen: Target) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::faces::embedded_fonts;
     use crate::layout::DISPLAY_WIDTH;
-    use crate::text::Fonts;
 
     #[test]
     fn every_name_fits_its_tile() {
-        let fonts = Fonts::new();
+        let fonts = embedded_fonts();
         let room = DISPLAY_WIDTH / COLUMNS as f64 - 16.0;
         for number in 0..Target::COUNT as u8 {
             let name = Target::from_number(number).name();

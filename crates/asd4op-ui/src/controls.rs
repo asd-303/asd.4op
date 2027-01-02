@@ -3,6 +3,7 @@
 use crate::envelope::{
     Corner, EnvelopeKnobs, Owner, Switch, corner_at, loop_at, loop_param, owner_shown, switch_at,
 };
+use crate::faces::embedded_fonts;
 use crate::fm_switch;
 use crate::geometry::{Point, Vec2};
 use crate::graph::{Stepper, algorithm_at, operator_at, stepper_at};
@@ -435,7 +436,7 @@ impl Controls {
     /// `accent` is the colour the user has picked before.
     pub fn new(accent: Accent) -> Self {
         Self {
-            fonts: Fonts::new(),
+            fonts: embedded_fonts(),
             selected: 0,
             display: Display::default(),
             behind: Display::default(),

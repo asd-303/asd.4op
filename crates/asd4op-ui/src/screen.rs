@@ -1,6 +1,7 @@
 //! The picture of the screen, and drawing all of it or one part.
 
 use crate::canvas::{Canvas, Tools};
+use crate::faces::embedded_fonts;
 use crate::geometry::{Rect, Size, Vec2};
 use crate::layout::{
     DIVIDER_Y, HEIGHT, KEYBOARD_HEIGHT, Part, WIDTH, area, display_panel, has_upper_row, parts,
@@ -77,7 +78,7 @@ impl Screen {
         Self {
             scale,
             height,
-            fonts: Fonts::new(),
+            fonts: embedded_fonts(),
             tools: Tools::default(),
             picture: Picture::new(length(width, scale), length(height, scale)),
         }
@@ -573,7 +574,7 @@ mod tests {
             height,
         };
         let origin = Vec2::new(-f64::from(ROOM), -f64::from(ROOM));
-        let (mut tools, fonts) = (Tools::default(), Fonts::new());
+        let (mut tools, fonts) = (Tools::default(), embedded_fonts());
         let mut canvas = Canvas::new(whole, &mut tools, &fonts, scale, origin);
         draw_part(&mut canvas, view, part);
         canvas.finish(&mut picture);
