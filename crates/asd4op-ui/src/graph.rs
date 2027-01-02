@@ -1,18 +1,15 @@
 //! The algorithm as a graph of operators, and the sheet of all algorithms.
 
-use crate::canvas::{Align, Canvas};
 use crate::faces::{MEDIUM, REGULAR};
-use crate::geometry::{Arc, Circle, Line, Point, Rect, Shape, Size, Vec2};
 use crate::layout::{GRAPH_PANEL, PANEL_RADIUS};
-use crate::path::BezPath;
 use crate::ratio;
 use crate::sheet::{Sheet, TILE_TEXT};
-use crate::text::Style;
 use crate::theme::{ACCENT_LINE, BACKGROUND, Colour, KNOB, LABEL, LINE, ON_ACCENT, PANEL, TEXT};
 use crate::view::{Copying, Display, View, unit};
 use asd4op_engine::algorithm::algorithm;
 use asd4op_engine::heard::Heard;
 use asd4op_engine::{Algorithm, NUM_ALGORITHMS, NUM_OPS, OpPatch};
+use plug_draw::{Align, Arc, BezPath, Canvas, Circle, Line, Point, Rect, Shape, Size, Style, Vec2};
 use std::f64::consts::{FRAC_PI_2, TAU};
 
 pub(crate) const OPERATOR_NAMES: [&str; NUM_OPS] = ["A", "B", "C", "D"];

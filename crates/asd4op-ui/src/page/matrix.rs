@@ -1,20 +1,17 @@
 //! The matrix page: what the player does, and the two targets each of it moves.
 
-use crate::canvas::{Align, Canvas};
 use crate::faces::{MEDIUM, REGULAR};
-use crate::geometry::{Circle, Point, Rect, Size, Vec2};
 use crate::knob::draw_typing;
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::page::{Content, Press, Slider, target_ink, target_text};
 use crate::switch::{HEADER_BASELINE, HEADER_LEFT};
-use crate::text::Fonts;
-use crate::text::Style;
 use crate::theme::{ACCENT_LINE, LABEL, LINE, PANEL, TEXT};
 use crate::view::{Knob, View, unit};
 use asd4op_engine::heard::{Heard, Obstacle};
 use asd4op_engine::params::{matrix_amount, matrix_target};
 use asd4op_engine::reach::Mover;
 use asd4op_engine::{MatrixSource, ROUTES, Target};
+use plug_draw::{Align, Canvas, Circle, Fonts, Point, Rect, Size, Style, Vec2};
 
 pub(super) const CONTENT: Content = Content {
     name: "matrix",

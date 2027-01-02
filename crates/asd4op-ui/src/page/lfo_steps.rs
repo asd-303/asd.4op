@@ -1,18 +1,16 @@
 //! The LFO's steps on its page: a bar for each, which the user draws up or down from the middle.
 
-use crate::canvas::{Align, Canvas};
 use crate::envelope::{PLOT_LEFT, PLOT_RIGHT, number_or_zero};
 use crate::faces::REGULAR;
-use crate::geometry::Rect;
 use crate::page::Page;
 use crate::switch::HEADER;
-use crate::text::Style;
 use crate::theme::{Colour, LABEL, LINE, TEXT};
 use crate::value::shown;
 use crate::view::{Display, Knob, View};
 use crate::wave::Bars;
 use asd4op_engine::params::{Kind, LFO_STEP_BASE};
 use asd4op_engine::{LfoRate, LfoWave};
+use plug_draw::{Align, Canvas, Rect, Style};
 
 const PLOT: Rect = Rect::new(PLOT_LEFT, 112.0, PLOT_RIGHT, 256.0);
 const NUMBERS: Style = Style::new(REGULAR, 11.0);

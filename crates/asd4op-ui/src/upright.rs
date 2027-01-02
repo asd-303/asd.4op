@@ -6,10 +6,8 @@
 //! and the keys. The part is what the large panel shows with its knobs below it, or the graph of the
 //! operators, or a sheet to choose from.
 
-use crate::canvas::{Align, Canvas};
 use crate::controls::CLICK_REACH;
 use crate::envelope::owner_shown;
-use crate::geometry::{Point, Rect, Size};
 use crate::graph;
 use crate::input::Input;
 use crate::layout::{GRAPH_PANEL, Part, area, display_panel};
@@ -23,6 +21,7 @@ use crate::theme::{ACCENT_LINE, LABEL, TEXT};
 use crate::view::{Display, Knob, View};
 use crate::wave;
 use asd4op_engine::LfoWave;
+use plug_draw::{Align, Canvas, Point, Rect, Size};
 
 /// The size of the whole, in the pixels of a page on a common phone.
 pub const UPRIGHT_WIDTH: f64 = 390.0;
@@ -471,11 +470,11 @@ mod tests {
     use super::*;
     use crate::Controls;
     use crate::input::{Button, Modifiers};
-    use crate::instant::Instant;
     use crate::layout::parts;
     use crate::screen::Screen;
     use crate::theme::Accent;
     use asd4op_engine::params;
+    use plug_draw::Instant;
 
     fn views() -> Vec<View> {
         let new = |id| params::param(id).in_new_sound();

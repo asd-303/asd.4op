@@ -1,14 +1,12 @@
 //! The title of the large panel while it shows an operator: its letter, then its envelope and
 //! its wave, of which the one shown is underlined. A press on the other shows that one.
 
-use crate::canvas::{Align, Canvas};
 use crate::faces::MEDIUM;
-use crate::geometry::{Point, Rect};
 use crate::graph::OPERATOR_NAMES;
 use crate::switch::{HEADER, HEADER_BASELINE, HEADER_LEFT};
-use crate::text::{Fonts, Style};
 use crate::theme::{ACCENT_LINE, LABEL, TEXT};
 use crate::view::{Display, View};
+use plug_draw::{Align, Canvas, Fonts, Point, Rect, Style};
 
 const TITLE: Style = Style::new(MEDIUM, 14.0);
 /// From the operator's letter to the first tab, and between the tabs.

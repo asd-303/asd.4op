@@ -6,7 +6,7 @@ use crate::geometry::{Rect, Shape, Vec2};
 use crate::glow;
 use crate::path::BezPath;
 use crate::picture::{Painter, Picture};
-use crate::screen::PixelArea;
+use crate::pixel_area::PixelArea;
 use crate::stroke::{Cap, Join, Stroke, Stroker};
 use crate::text::{Fonts, Style};
 
@@ -16,7 +16,7 @@ const CURVE_TOLERANCE: f64 = 0.1;
 const STROKE_TOLERANCE: f64 = 0.25;
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Align {
+pub enum Align {
     Left,
     Centre,
     Right,
@@ -24,12 +24,12 @@ pub(crate) enum Align {
 
 /// What drawing needs beside the picture. Kept between pictures, because it reuses its memory.
 #[derive(Default)]
-pub(crate) struct Tools {
+pub struct Tools {
     painter: Painter,
     stroker: Stroker,
 }
 
-pub(crate) struct Canvas<'a> {
+pub struct Canvas<'a> {
     tools: &'a mut Tools,
     fonts: &'a Fonts,
     scale: f64,
@@ -39,7 +39,7 @@ pub(crate) struct Canvas<'a> {
 
 impl<'a> Canvas<'a> {
     /// `origin` is the pixel of the whole screen that the area's top left corner shows.
-    pub(crate) fn new(
+    pub fn new(
         area: PixelArea,
         tools: &'a mut Tools,
         fonts: &'a Fonts,
@@ -63,7 +63,7 @@ impl<'a> Canvas<'a> {
         shape.into_path(CURVE_TOLERANCE / self.scale)
     }
 
-    pub(crate) fn fill(&mut self, shape: impl Shape, colour: Colour) {
+    pub fn fill(&mut self, shape: impl Shape, colour: Colour) {
         let path = self.path(shape);
         self.fill_path(&path, colour);
     }
@@ -74,11 +74,11 @@ impl<'a> Canvas<'a> {
     }
 
     /// A line along `shape` with flat ends.
-    pub(crate) fn stroke(&mut self, shape: impl Shape, colour: Colour, width: f64) {
+    pub fn stroke(&mut self, shape: impl Shape, colour: Colour, width: f64) {
         self.stroke_with(shape, colour, Stroke::new(width).with_caps(Cap::Butt));
     }
 
-    pub(crate) fn stroke_with(&mut self, shape: impl Shape, colour: Colour, stroke: Stroke) {
+    pub fn stroke_with(&mut self, shape: impl Shape, colour: Colour, stroke: Stroke) {
         let path = self.path(shape);
         self.stroke_path(&path, colour, stroke);
     }
@@ -94,7 +94,7 @@ impl<'a> Canvas<'a> {
     }
 
     /// `rect` with its edges moved to the nearest whole pixels.
-    pub(crate) fn on_whole_pixels(&self, rect: Rect) -> Rect {
+    pub fn on_whole_pixels(&self, rect: Rect) -> Rect {
         Rect::new(
             self.whole_pixels(rect.x0),
             self.whole_pixels(rect.y0),
@@ -104,7 +104,7 @@ impl<'a> Canvas<'a> {
     }
 
     /// A rectangle with its edges moved to the nearest whole pixels.
-    pub(crate) fn fill_rect(&mut self, rect: Rect, colour: Colour) {
+    pub fn fill_rect(&mut self, rect: Rect, colour: Colour) {
         let Placement { scale, offset } = self.placement;
         // Numbers outside of the picture end at its edge.
         let x = |x: f64| (x * scale.x + offset.x).round() as u16;
@@ -119,39 +119,39 @@ impl<'a> Canvas<'a> {
     }
 
     /// The nearest width that is a whole number of pixels, and at least one.
-    pub(crate) fn whole_width(&self, width: f64) -> f64 {
+    pub fn whole_width(&self, width: f64) -> f64 {
         (width * self.scale).round().max(1.0) / self.scale
     }
 
     /// The nearest position at which a line of `width` along it has its edges on whole pixels.
-    pub(crate) fn line_position(&self, position: f64, width: f64) -> f64 {
+    pub fn line_position(&self, position: f64, width: f64) -> f64 {
         self.whole_pixels(position - width / 2.0) + width / 2.0
     }
 
     /// Where a horizontal line on whole pixels is. `y` is its middle.
-    pub(crate) fn horizontal_line(&self, x0: f64, x1: f64, y: f64, width: f64) -> Rect {
+    pub fn horizontal_line(&self, x0: f64, x1: f64, y: f64, width: f64) -> Rect {
         let width = self.whole_width(width);
         let y = self.line_position(y, width);
         self.on_whole_pixels(Rect::new(x0, y - width / 2.0, x1, y + width / 2.0))
     }
 
-    pub(crate) fn horizontal(&mut self, x0: f64, x1: f64, y: f64, width: f64, colour: Colour) {
+    pub fn horizontal(&mut self, x0: f64, x1: f64, y: f64, width: f64, colour: Colour) {
         self.fill_rect(self.horizontal_line(x0, x1, y, width), colour);
     }
 
     /// Where a vertical line on whole pixels is. `x` is its middle.
-    pub(crate) fn vertical_line(&self, x: f64, y0: f64, y1: f64, width: f64) -> Rect {
+    pub fn vertical_line(&self, x: f64, y0: f64, y1: f64, width: f64) -> Rect {
         let width = self.whole_width(width);
         let x = self.line_position(x, width);
         self.on_whole_pixels(Rect::new(x - width / 2.0, y0, x + width / 2.0, y1))
     }
 
-    pub(crate) fn vertical(&mut self, x: f64, y0: f64, y1: f64, width: f64, colour: Colour) {
+    pub fn vertical(&mut self, x: f64, y0: f64, y1: f64, width: f64, colour: Colour) {
         self.fill_rect(self.vertical_line(x, y0, y1, width), colour);
     }
 
     /// The shape of a line along `shape` with flat ends.
-    pub(crate) fn outline(&self, shape: impl Shape, width: f64) -> BezPath {
+    pub fn outline(&self, shape: impl Shape, width: f64) -> BezPath {
         let path = self.path(shape);
         let flat = Stroke::new(width).with_caps(Cap::Butt);
         let tolerance = CURVE_TOLERANCE / self.scale;
@@ -160,7 +160,7 @@ impl<'a> Canvas<'a> {
 
     /// A shape that sounds, with its glow. `thickness` is that of the shape at its edge: a thin
     /// one glows less.
-    pub(crate) fn glowing_fill(&mut self, shape: impl Shape, colour: Colour, thickness: f64) {
+    pub fn glowing_fill(&mut self, shape: impl Shape, colour: Colour, thickness: f64) {
         let path = self.path(shape);
         self.glow(&path, 0.0, thickness, colour);
         self.fill_path(&path, colour);
@@ -169,7 +169,7 @@ impl<'a> Canvas<'a> {
     /// A line that sounds, with its glow: along `shape`, with flat ends. The glow ends where the
     /// line does. Where that would show, fill the line's [`Self::outline`] instead, which takes
     /// longer.
-    pub(crate) fn glowing_stroke(&mut self, shape: impl Shape, colour: Colour, width: f64) {
+    pub fn glowing_stroke(&mut self, shape: impl Shape, colour: Colour, width: f64) {
         let path = self.path(shape);
         self.glow(&path, width, width, colour);
         self.stroke_path(&path, colour, Stroke::new(width).with_caps(Cap::Butt));
@@ -187,22 +187,22 @@ impl<'a> Canvas<'a> {
     }
 
     /// Draws only inside `shape` until [`Self::end_clip`].
-    pub(crate) fn begin_clip(&mut self, shape: impl Shape) {
+    pub fn begin_clip(&mut self, shape: impl Shape) {
         let path = self.path(shape);
         let painter = &mut self.tools.painter;
         painter.begin_clip(path.elements(), self.placement);
     }
 
-    pub(crate) fn end_clip(&mut self) {
+    pub fn end_clip(&mut self) {
         self.tools.painter.end_clip();
     }
 
-    pub(crate) fn fonts(&self) -> &Fonts {
+    pub fn fonts(&self) -> &Fonts {
         self.fonts
     }
 
     /// One line of text. `x` is its left end, middle or right end, as `align` says.
-    pub(crate) fn text(
+    pub fn text(
         &mut self,
         text: &str,
         (x, baseline): (f64, f64),
@@ -235,7 +235,7 @@ impl<'a> Canvas<'a> {
     }
 
     /// Paints everything that was drawn on its area of the picture. Nothing is to be seen before.
-    pub(crate) fn finish(self, picture: &mut Picture) {
+    pub fn finish(self, picture: &mut Picture) {
         self.tools.painter.finish(picture);
     }
 }

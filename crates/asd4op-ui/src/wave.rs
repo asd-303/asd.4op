@@ -5,21 +5,17 @@
 //! is its partial's amplitude on a linear scale, as a share of that of a full sine: what the
 //! screen shows is what sounds.
 
-use crate::canvas::{Align, Canvas};
 use crate::envelope::{PLOT_LEFT, PLOT_RIGHT};
-use crate::geometry::{Point, Rect, Shape as _, Size, Vec2};
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::operator_tabs;
-use crate::path::BezPath;
-use crate::stroke::Stroke;
 use crate::switch::{HEADER, HEADER_BASELINE, HEADER_RIGHT};
-use crate::text::Fonts;
 use crate::text_field;
 use crate::theme::{ACCENT_LINE, BACKGROUND, LABEL, LINE, ON_ACCENT, PANEL, TEXT};
 use crate::view::{Display, PointedBar, View};
 use asd4op_engine::params::parse_number;
 use asd4op_engine::wave::{MAX_PARTIALS, outline};
 use asd4op_engine::{Levels, Shape, Wave};
+use plug_draw::{Align, BezPath, Canvas, Fonts, Point, Rect, Shape as _, Size, Stroke, Vec2};
 
 const ROW_TOP: f64 = 68.0;
 const TILE: Size = Size::new(32.0, 24.0);

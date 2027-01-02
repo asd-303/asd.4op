@@ -1,15 +1,13 @@
 //! The switch of a modulator's FM, in the row of knobs on its wave page: a name for each kind there is,
 //! of which one is on.
 
-use crate::canvas::{Align, Canvas};
-use crate::geometry::Point;
 use crate::knob::{NAME, NAME_BASELINE, NUMBER, NUMBER_BASELINE};
 use crate::layout::knob_centre;
 use crate::switch::{draw_row, lefts_from, row_end, switch_in_row};
-use crate::text::Fonts;
 use crate::theme::{LABEL, TEXT};
 use crate::view::{Knob, View};
 use asd4op_engine::FmKind;
+use plug_draw::{Align, Canvas, Fonts, Point};
 
 const KINDS: [&str; FmKind::ALL.len()] = ["phase", "up"];
 

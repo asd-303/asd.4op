@@ -1,13 +1,9 @@
 //! The picture of the screen, and drawing all of it or one part.
 
-use crate::canvas::{Canvas, Tools};
 use crate::faces::embedded_fonts;
-use crate::geometry::{Rect, Size, Vec2};
 use crate::layout::{
     DIVIDER_Y, HEIGHT, KEYBOARD_HEIGHT, Part, WIDTH, area, display_panel, has_upper_row, parts,
 };
-use crate::picture::Picture;
-use crate::text::Fonts;
 use crate::theme::{BACKGROUND, LINE, PANEL};
 use crate::upright::{Piece, UPRIGHT_HEIGHT, UPRIGHT_WIDTH, Upright};
 use crate::view::{Display, Knob, View};
@@ -15,37 +11,11 @@ use crate::{
     envelope, fm_switch, graph, knob, preset_sheet, ratio, save_panel, screen_keyboard, strip,
     target_field, target_sheet, wave,
 };
+use plug_draw::{Canvas, Fonts, Picture, PixelArea, Rect, Size, Tools, Vec2, pixel_length};
 
 /// Scales outside this range are clamped into it. The upper end keeps a picture under
 /// 160 MB; both are far from any size that is of use.
 const SCALES: std::ops::RangeInclusive<f64> = 0.25..=8.0;
-
-/// A rectangle of the picture, in its pixels.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct PixelArea {
-    pub x: u16,
-    pub y: u16,
-    pub width: u16,
-    pub height: u16,
-}
-
-impl PixelArea {
-    /// The pixels that `area` touches, at `scale`, on a screen of a logical `size`.
-    fn around(area: Rect, scale: f64, size: Size) -> Self {
-        let pixels = area.scale_from_origin(scale).expand();
-        let (x, y) = (pixels.x0 as u16, pixels.y0 as u16);
-        Self {
-            x,
-            y,
-            width: (pixels.x1 as u16).min(length(size.width, scale)) - x,
-            height: (pixels.y1 as u16).min(length(size.height, scale)) - y,
-        }
-    }
-}
-
-fn length(logical: f64, scale: f64) -> u16 {
-    (logical * scale).round() as u16
-}
 
 pub struct Screen {
     scale: f64,
@@ -80,7 +50,7 @@ impl Screen {
             height,
             fonts: embedded_fonts(),
             tools: Tools::default(),
-            picture: Picture::new(length(width, scale), length(height, scale)),
+            picture: Picture::new(pixel_length(width, scale), pixel_length(height, scale)),
         }
     }
 
@@ -564,8 +534,8 @@ mod tests {
             scale,
             Size::new(WIDTH, height_of(view)),
         );
-        let width = length(WIDTH, scale) + 2 * ROOM;
-        let height = length(height_of(view), scale) + 2 * ROOM;
+        let width = pixel_length(WIDTH, scale) + 2 * ROOM;
+        let height = pixel_length(height_of(view), scale) + 2 * ROOM;
         let mut picture = Picture::new(width, height);
         let whole = PixelArea {
             x: 0,
@@ -642,8 +612,8 @@ mod tests {
                         let (x, y) = (f64::from(pixels.x), f64::from(pixels.y));
                         let (right, bottom) =
                             (x + f64::from(pixels.width), y + f64::from(pixels.height));
-                        assert!(right <= f64::from(length(WIDTH, scale)));
-                        assert!(bottom <= f64::from(length(height_of(&view), scale)));
+                        assert!(right <= f64::from(pixel_length(WIDTH, scale)));
+                        assert!(bottom <= f64::from(pixel_length(height_of(&view), scale)));
                         (part, Rect::new(x, y, right, bottom))
                     })
                     .collect();

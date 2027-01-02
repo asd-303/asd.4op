@@ -1,8 +1,6 @@
 //! The small panel under "save" in the strip, over whatever is shown: a name to save the sound
 //! under, and a way to delete the current preset.
 
-use crate::canvas::{Align, Canvas};
-use crate::geometry::{Point, Rect};
 use crate::preset_field;
 use crate::presets::{Deletion, SavePanel};
 use crate::sheet::TILE_TEXT;
@@ -10,6 +8,7 @@ use crate::switch::HEADER;
 use crate::text_field::BASELINE;
 use crate::theme::{LABEL, ON_ACCENT, PANEL, TEXT};
 use crate::view::View;
+use plug_draw::{Align, Canvas, Point, Rect};
 
 pub(crate) const AREA: Rect = Rect::new(506.0, 52.0, 798.0, 130.0);
 

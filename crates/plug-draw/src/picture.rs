@@ -8,7 +8,7 @@ use crate::coverage::{Coverage, Fill, Mask, Rasterizer, Span, TILE};
 use crate::flatten::{Bounds, Pixel, Placement, flatten};
 use crate::known_shapes::KnownShapes;
 use crate::path::PathEl;
-use crate::screen::PixelArea;
+use crate::pixel_area::PixelArea;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -17,15 +17,15 @@ const PIXEL: usize = 4;
 /// Those of a tile's row.
 const TILE_ROW: usize = TILE as usize * PIXEL;
 
-pub(crate) struct Picture {
-    pub(crate) width: u16,
-    pub(crate) height: u16,
-    pub(crate) pixels: Vec<u8>,
+pub struct Picture {
+    pub width: u16,
+    pub height: u16,
+    pub pixels: Vec<u8>,
 }
 
 impl Picture {
     /// Everything see-through.
-    pub(crate) fn new(width: u16, height: u16) -> Self {
+    pub fn new(width: u16, height: u16) -> Self {
         let pixels = vec![0; usize::from(width) * usize::from(height) * PIXEL];
         Self {
             width,

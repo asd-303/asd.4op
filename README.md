@@ -98,6 +98,7 @@ and no nih-plug.
 |---|---|
 | `crates/asd4op-engine` | the sound and the list of parameters |
 | `crates/asd4op-ui` | the screen and its controls |
+| `crates/plug-draw` | drawing of shapes and text, for the screen of any plugin |
 | `crates/asd4op-instrument` | the values, presets, settings and the live screen, for the plugin and the page |
 | `crates/asd4op-clap` | the CLAP plugin and its window |
 | `crates/asd4op-browser` | the same synth in a web page, see its [README](crates/asd4op-browser/README.md) |

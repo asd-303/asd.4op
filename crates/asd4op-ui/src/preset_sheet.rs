@@ -1,18 +1,16 @@
 //! The sheet of presets: the categories to choose from, then a page of the names in one, to load a
 //! preset, and above them a search. Among all presets the sound of a new asd.4op comes first.
 
-use crate::canvas::{Align, Canvas};
 use crate::faces::{BOLD, REGULAR};
-use crate::geometry::{Point, Rect};
 use crate::layout::display_panel;
 use crate::preset_category::PresetCategory;
 use crate::preset_field;
 use crate::presets::{PresetSheet, SheetContent};
 use crate::sheet::{Sheet, TILE_TEXT};
 use crate::switch::{HEADER, HEADER_LEFT, HEADER_RIGHT};
-use crate::text::{Style, shortened};
 use crate::theme::{LABEL, TEXT};
 use crate::view::View;
+use plug_draw::{Align, Canvas, Point, Rect, Style, shortened};
 
 const COLUMNS: usize = 4;
 const ROWS: usize = 3;

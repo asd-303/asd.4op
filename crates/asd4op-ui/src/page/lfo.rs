@@ -3,22 +3,18 @@
 
 use super::lfo_random::{self, draw_random};
 use super::lfo_steps::{self, draw_steps, step_bars};
-use crate::canvas::{Align, Canvas};
 use crate::envelope::{PLOT_LEFT, PLOT_RIGHT, number_or_zero};
 use crate::faces::{MEDIUM, REGULAR};
-use crate::geometry::{Point, Rect, Size, Vec2};
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::page::{Content, ON_SWITCH, Press};
-use crate::path::BezPath;
-use crate::stroke::Stroke;
 use crate::switch::{HEADER_BASELINE, HEADER_LEFT, draw_switches, lefts, switch_at};
-use crate::text::{Fonts, Style};
 use crate::theme::{ACCENT_LINE, Colour, LABEL, LINE, ON_ACCENT, PANEL, TEXT};
 use crate::view::{Knob, View};
 use asd4op_engine::heard::Heard;
 use asd4op_engine::params::{LFO_ON, LFO_RANDOM, LFO_SHAPE, LFO_STEPS_ON, LFO_SYNC};
 use asd4op_engine::reach::Mover;
 use asd4op_engine::{Lfo, LfoRate, LfoShape, LfoWave, Random};
+use plug_draw::{Align, BezPath, Canvas, Fonts, Point, Rect, Size, Stroke, Style, Vec2};
 
 pub(super) const CONTENT: Content = Content {
     name: "lfo",

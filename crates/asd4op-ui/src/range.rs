@@ -1,8 +1,6 @@
 //! The range of a knob: how far its sources move it, on an arc around its dial, with an end to
 //! take hold of for each of them.
 
-use crate::canvas::Canvas;
-use crate::geometry::{Arc, Circle, Point, Vec2};
 use crate::knob::{START, TURN, on_dial};
 use crate::layout::knob_centre;
 use crate::theme::{ACCENT_LINE, LABEL, TEXT};
@@ -11,6 +9,7 @@ use crate::view::{Knob, View, unit};
 use asd4op_engine::Rules;
 use asd4op_engine::params::{Kind, param};
 use asd4op_engine::reach::{self, Mover};
+use plug_draw::{Arc, Canvas, Circle, Point, Vec2};
 
 /// Outside of the marks of the dial, and under its name.
 const RADIUS: f64 = 29.0;

@@ -1,13 +1,11 @@
 //! A field that the user types into: the search on the sheet of presets, and the name to save
 //! under.
 
-use crate::canvas::{Align, Canvas};
-use crate::geometry::Rect;
 use crate::presets::PresetField;
 use crate::switch::HEADER;
-use crate::text::shortened;
 use crate::text_field::{self, BASELINE, MARGIN};
 use crate::theme::{BACKGROUND, Colour, LABEL, TEXT};
+use plug_draw::{Align, Canvas, Rect, shortened};
 
 /// Keeps the caret of an empty field off the hint beside it.
 const HINT_INDENT: f64 = 5.0;

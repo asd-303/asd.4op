@@ -2,13 +2,12 @@
 
 use super::lfo::{Line, SWING};
 use super::lfo_steps::{CAPTION_BASELINE, length_text};
-use crate::canvas::{Align, Canvas};
 use crate::envelope::{PLOT_LEFT, PLOT_RIGHT, number_or_zero};
-use crate::geometry::{Point, Rect};
 use crate::switch::HEADER;
 use crate::theme::{ACCENT_LINE, LABEL, LINE};
 use crate::view::View;
 use asd4op_engine::{LfoWave, Random};
+use plug_draw::{Align, Canvas, Point, Rect};
 
 const PLOT: Rect = Rect::new(PLOT_LEFT, 112.0, PLOT_RIGHT, 272.0);
 

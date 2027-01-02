@@ -1,14 +1,12 @@
 //! The ratio that the coarse and the fine knob make together, between the two: fine is a share of
 //! coarse and not added to it, so it cannot be read off the two numbers.
 
-use crate::canvas::{Align, Canvas};
 use crate::faces::REGULAR;
-use crate::geometry::{Rect, Size};
 use crate::layout::knob_centre;
-use crate::text::Style;
 use crate::theme::TEXT;
 use crate::view::{Knob, View};
 use asd4op_engine::OpPatch;
+use plug_draw::{Align, Canvas, Rect, Size, Style};
 
 const NUMBER: Style = Style::new(REGULAR, 12.0);
 /// From the middle of the dials to the baseline.

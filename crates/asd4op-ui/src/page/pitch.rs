@@ -1,16 +1,15 @@
 //! The pitch page: the envelope of a note's pitch, and its knobs.
 
-use crate::canvas::{Align, Canvas};
 use crate::envelope::{self, Owner};
 use crate::faces::MEDIUM;
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::page::{Content, ON_SWITCH};
 use crate::switch::{HEADER_BASELINE, HEADER_LEFT, draw_switches};
-use crate::text::Style;
 use crate::theme::{PANEL, TEXT};
 use crate::view::{Knob, View};
 use asd4op_engine::params::PITCH_ON;
 use asd4op_engine::{PitchEnvelope, Target};
+use plug_draw::{Align, Canvas, Style};
 
 pub(super) const CONTENT: Content = Content {
     name: "pitch",

@@ -1,6 +1,6 @@
 //! asd.4op's colours: the fixed greys and the accent the user picks.
 
-pub(crate) use crate::colour::Colour;
+pub(crate) use plug_draw::Colour;
 
 pub(crate) const BACKGROUND: Colour = Colour::from_rgb8(0x19, 0x18, 0x16);
 pub(crate) const PANEL: Colour = Colour::from_rgb8(0x2C, 0x2A, 0x27);

@@ -1,12 +1,9 @@
 //! Switches: in the large panel's header, side by side up to its right edge, or in a row of their
 //! own.
 
-use crate::canvas::{Align, Canvas};
 use crate::faces::REGULAR;
-use crate::geometry::{Point, Rect};
-use crate::stroke::Stroke;
-use crate::text::{Fonts, Style};
 use crate::theme::{Colour, LABEL, TEXT};
+use plug_draw::{Align, Canvas, Fonts, Point, Rect, Stroke, Style};
 
 /// Text in the header: the switches, and beside the title.
 pub(crate) const HEADER: Style = Style::new(REGULAR, 14.0);

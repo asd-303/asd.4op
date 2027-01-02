@@ -4,7 +4,7 @@
 
 use crate::coverage::Coverage;
 use crate::flatten::Pixel;
-use crate::screen::PixelArea;
+use crate::pixel_area::PixelArea;
 use std::collections::HashMap;
 use std::sync::Arc;
 

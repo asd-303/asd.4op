@@ -1,18 +1,14 @@
 //! The filter page: how loud the filter leaves each frequency, and what it is set with. The saturation
 //! after it is here too, and works without it.
 
-use crate::canvas::{Align, Canvas};
 use crate::envelope::{self, BASELINE, HEIGHT, LOOP_BASELINE, Owner, PLOT_LEFT, PLOT_RIGHT};
 use crate::faces::{MEDIUM, REGULAR};
-use crate::geometry::{Point, Rect};
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::page::{Content, ON_SWITCH, Press, Slider};
-use crate::path::BezPath;
 use crate::switch::{
     HEADER, HEADER_BASELINE, HEADER_LEFT, HEADER_RIGHT, draw_row, draw_switches, lefts, lefts_from,
     row_end, switch_at, switch_in_row,
 };
-use crate::text::{Fonts, Style};
 use crate::theme::{ACCENT_LINE, LABEL, LINE, PANEL, TEXT};
 use crate::view::{Knob, View};
 use asd4op_engine::env::{EnvParams, EnvShape};
@@ -21,6 +17,7 @@ use asd4op_engine::params::{
 };
 use asd4op_engine::reach::movers;
 use asd4op_engine::{FILTER_HZ_MAX, FILTER_HZ_MIN, FilterPatch, FilterType, SaturationCurve};
+use plug_draw::{Align, BezPath, Canvas, Fonts, Point, Rect, Style};
 
 pub(super) const CONTENT: Content = Content {
     name: "filter",

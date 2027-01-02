@@ -1,7 +1,6 @@
 //! The fonts that are embedded for the screen.
 
-use crate::font::Font;
-use crate::text::{Face, Fonts};
+use plug_draw::{Face, Font, Fonts};
 
 pub(crate) const REGULAR: Face = Face::new(0);
 pub(crate) const MEDIUM: Face = Face::new(1);
@@ -29,9 +28,7 @@ pub(crate) fn embedded_fonts() -> Fonts {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::font::Glyph;
-    use crate::path::{BezPath, PathEl};
-    use crate::text::{Style, shortened};
+    use plug_draw::{BezPath, Glyph, PathEl, Style, shortened};
 
     #[test]
     fn every_letter_on_the_screen_has_a_glyph() {

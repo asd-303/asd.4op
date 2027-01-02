@@ -1,8 +1,6 @@
 //! The field with the target that a source is set to, which opens the sheet to pick another one. It
 //! stands in the upper row of knobs, on the left of the one with the amount.
 
-use crate::canvas::{Align, Canvas};
-use crate::geometry::{Point, Rect, Size};
 use crate::knob::{NAME, NAME_BASELINE, NUMBER, NUMBER_BASELINE};
 use crate::layout::field_centre;
 use crate::theme::{LABEL, LINE, ON_ACCENT, TEXT};
@@ -10,6 +8,7 @@ use crate::view::View;
 use asd4op_engine::Target;
 use asd4op_engine::heard::{Heard, Obstacle};
 use asd4op_engine::reach::Mover;
+use plug_draw::{Align, Canvas, Point, Rect, Size};
 
 const FIELD: Size = Size::new(136.0, 24.0);
 /// From the middle of the field to the baseline of the target's name.

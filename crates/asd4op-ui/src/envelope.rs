@@ -2,21 +2,17 @@
 //! selected operator, and a row with the way its envelope loops. The filter page shows the
 //! filter's envelope the same way.
 
-use crate::canvas::{Align, Canvas};
 use crate::faces::{MEDIUM, REGULAR};
-use crate::geometry::{Circle, Point, Rect, Vec2};
 use crate::graph::OPERATOR_NAMES;
 use crate::knob::draw_typing;
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::operator_letters::{self, Curve};
 use crate::operator_tabs;
 use crate::page::Slider;
-use crate::path::BezPath;
 use crate::switch::{
     self, HEADER, HEADER_BASELINE, HEADER_LEFT, draw_row, draw_switches, lefts_from, row_end,
     switch_in_row,
 };
-use crate::text::{Fonts, Style};
 use crate::theme::{ACCENT_LINE, Colour, LABEL, LINE, PANEL, TEXT};
 use crate::value::shown_by;
 use crate::view::{Display, Knob, View, unit};
@@ -28,6 +24,7 @@ use asd4op_engine::params::{
     PITCH_RELEASE_CURVE, PITCH_SUSTAIN, param,
 };
 use asd4op_engine::{NUM_OPS, OpPatch, Rules};
+use plug_draw::{Align, BezPath, Canvas, Circle, Fonts, Point, Rect, Style, Vec2};
 
 pub(crate) const PLOT_LEFT: f64 = 308.0;
 pub(crate) const PLOT_RIGHT: f64 = 912.0;
@@ -859,8 +856,8 @@ mod tests {
     use super::*;
     use crate::controls::Controls;
     use crate::faces::embedded_fonts;
-    use crate::path::PathEl;
     use crate::theme::Accent;
+    use plug_draw::PathEl;
 
     #[test]
     fn axis_labels_do_not_touch() {

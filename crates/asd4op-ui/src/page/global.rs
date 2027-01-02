@@ -2,22 +2,19 @@
 //! dry/wet, the unison with its fixed start, and transpose, the voices and where notes stand between left
 //! and right.
 
-use crate::canvas::{Align, Canvas};
 use crate::envelope::{LOOP_BASELINE, PLOT_LEFT, PLOT_RIGHT};
 use crate::faces::MEDIUM;
-use crate::geometry::Point;
 use crate::layout::{PANEL_RADIUS, display_panel};
 use crate::page::{Content, Press};
-use crate::path::BezPath;
 use crate::switch::{
     HEADER, HEADER_BASELINE, HEADER_LEFT, HEADER_RIGHT, draw_row, draw_switch, draw_switches,
     lefts, row_end, switch_at, switch_in_row,
 };
-use crate::text::{Fonts, Style};
 use crate::theme::{ACCENT_LINE, LABEL, LINE, PANEL, TEXT};
 use crate::view::{Knob, View};
 use asd4op_engine::params::{SHAPER_CURVE, SHAPER_ON, SOFT_TOP, UNISON_FIXED_START};
 use asd4op_engine::{Shaper, ShaperCurve};
+use plug_draw::{Align, BezPath, Canvas, Fonts, Point, Style};
 
 const NAME: &str = "global";
 

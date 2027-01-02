@@ -95,6 +95,11 @@ while IFS='|' read -r line licence; do
   version=${line#* v}
   case $name in
     asd4op-*) ;;
+    # Ours too, but with the code that follows vello and kurbo, so their texts are also for it.
+    plug-draw)
+      part "$name ${version%% *}" "$licence, with code that follows others, MIT" \
+        licences/vello.txt licences/kurbo.txt
+      ;;
     *) package "$name" "${version%% *}" "$licence" ;;
   esac
 done <"$work/packages"

@@ -1,8 +1,6 @@
 //! What the caller tells the screen's controls, and what it gets back.
 
-use crate::geometry::Point;
 use crate::graph;
-use crate::instant::Instant;
 use crate::layout::Part;
 use crate::presets::PresetRequest;
 use crate::range;
@@ -14,6 +12,7 @@ use crate::theme::Accent;
 use crate::view::{Display, Knob, View};
 use crate::wave;
 use asd4op_engine::{Levels, OpPatch, Phases};
+use plug_draw::{Instant, Point};
 
 /// Something the user did. Positions are in logical pixels, those of
 /// [`WIDTH`](crate::WIDTH) by [`HEIGHT`](crate::HEIGHT), and may lie outside the window
