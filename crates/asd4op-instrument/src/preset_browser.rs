@@ -2,10 +2,9 @@
 //! the sound, and tells the screen. For the window's thread.
 
 use crate::params::{Params, Sound};
-use crate::preset_folder::sort_key;
-use crate::preset_library::{Listed, PresetLibrary, is_same_name};
-use crate::preset_name::WayBack;
+use crate::preset_library::PresetLibrary;
 use asd4op_ui::{Controls, PresetProblem, PresetRequest, SavedSound};
+use plug_core::{Listed, WayBack, is_same_name, sort_key};
 use std::sync::Arc;
 
 pub(crate) struct PresetBrowser {
@@ -191,7 +190,7 @@ impl PresetBrowser {
     /// The sound now, if it is saved nowhere. While there is a way back the user has changed
     /// nothing: what differs then was moved by the host, and must not take the place of the
     /// user's own changes.
-    fn changes(&self) -> Option<WayBack> {
+    fn changes(&self) -> Option<WayBack<Sound>> {
         if self.params.preset.has_way_back() {
             return None;
         }

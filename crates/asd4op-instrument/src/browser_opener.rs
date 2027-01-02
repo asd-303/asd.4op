@@ -21,7 +21,8 @@ impl SystemOpener {
         Self(Some(Arc::new(open)))
     }
 
-    pub fn open(&self, what: &OsStr) -> io::Result<Opening> {
+    /// Only what is built into the plugin.
+    pub fn open(&self, what: &'static OsStr) -> io::Result<Opening> {
         let open = self.0.as_ref().ok_or(io::ErrorKind::Unsupported)?;
         open(what)?;
         Ok(Opening)

@@ -78,6 +78,7 @@ name = "asd4op-ui"
 version = "0.2.0"
 dependencies = [
  "asd4op-engine",
+ "plug-core",
  "plug-draw",
  "png",
 ]

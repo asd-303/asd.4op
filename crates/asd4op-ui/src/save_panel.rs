@@ -2,7 +2,7 @@
 //! under, and a way to delete the current preset.
 
 use crate::preset_field;
-use crate::presets::{Deletion, SavePanel};
+use crate::presets::{Deletion, ProblemText, SavePanel};
 use crate::sheet::TILE_TEXT;
 use crate::switch::HEADER;
 use crate::text_field::BASELINE;
@@ -78,12 +78,12 @@ pub(crate) fn draw_save_panel(canvas: &mut Canvas, view: &View, panel: &SavePane
 mod tests {
     use super::*;
     use crate::faces::embedded_fonts;
-    use crate::presets::PresetProblem;
+    use crate::presets::ALL_PROBLEMS;
 
     #[test]
     fn every_text_fits_its_place() {
         let fonts = embedded_fonts();
-        for problem in PresetProblem::ALL {
+        for problem in ALL_PROBLEMS {
             let width = fonts.width(problem.text(), HEADER);
             assert!(LEFT + width < DELETE.x0 - 8.0, "{problem:?}: {width}");
         }
