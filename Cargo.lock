@@ -43,6 +43,7 @@ dependencies = [
  "clack-host",
  "clack-plugin",
  "keyboard-types",
+ "plug-clap",
  "plug-core",
  "raw-window-handle",
  "softbuffer",

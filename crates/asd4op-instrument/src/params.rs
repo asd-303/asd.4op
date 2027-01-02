@@ -12,8 +12,7 @@ use crate::screen_keyboard::SharedKeyboard;
 use crate::selection::SharedSelection;
 pub use asd4op_engine::params::*;
 use asd4op_engine::{DrawnWaves, Patch, Rules};
-use plug_core::{Letters, Meaning, Param, ParamValues, Table};
-use std::sync::atomic::{AtomicBool, Ordering};
+use plug_core::{Changes, Letters, Meaning, Param, ParamValues, Table};
 use std::sync::{Arc, LazyLock};
 
 /// The synth's first name. It is at the start of every sound and project saved so far, so it stays.
@@ -126,13 +125,9 @@ pub struct Params {
     /// The levels and phases of the drawn waves, which are part of the sound but no parameters: a
     /// host could not show or automate 256 levels in a useful way.
     drawn: Arc<DrawnWaves>,
-    /// The user has changed drawn levels, or the rules with the whole sound, since the host was last
-    /// told. Hosts learn of changed values from the values, but of these only when told that the state
-    /// changed.
-    drawing_unreported: AtomicBool,
-    /// The user has replaced the sound with one of other rules since the host was last told that the
-    /// same values have other texts.
-    texts_unreported: AtomicBool,
+    /// What the host has yet to hear besides the values: that the user has changed drawn levels, or the
+    /// rules with the whole sound, and that the same values have other texts by these.
+    pub changes: Changes,
 }
 
 impl Default for Params {
@@ -158,8 +153,7 @@ impl Params {
             preset: SharedPresetName::default(),
             keyboard: SharedKeyboard::default(),
             drawn: Arc::default(),
-            drawing_unreported: AtomicBool::new(false),
-            texts_unreported: AtomicBool::new(false),
+            changes: Changes::default(),
         }
     }
 
@@ -171,18 +165,7 @@ impl Params {
     /// The user has finished a change of drawn levels, from any thread: one step of the sound
     /// for the host to save and to undo.
     pub fn drawing_done(&self) {
-        self.drawing_unreported.store(true, Ordering::Relaxed);
-    }
-
-    /// Whether drawn levels have changed since the last call. For the main thread, which tells
-    /// the host.
-    pub fn take_drawing_done(&self) -> bool {
-        self.drawing_unreported.swap(false, Ordering::Relaxed)
-    }
-
-    /// Whether values have other texts since the last call. For the main thread, as above.
-    pub fn take_texts_changed(&self) -> bool {
-        self.texts_unreported.swap(false, Ordering::Relaxed)
+        self.changes.data_changed();
     }
 
     /// Returns whether any levels or phases changed.
@@ -206,7 +189,7 @@ impl Params {
             self.drawing_done();
         }
         if changes_rules {
-            self.texts_unreported.store(true, Ordering::Relaxed);
+            self.changes.texts_changed();
         }
     }
 
