@@ -5,7 +5,7 @@ use crate::faces::{BOLD, REGULAR};
 use crate::layout::display_panel;
 use crate::preset_category::PresetCategory;
 use crate::preset_field;
-use crate::presets::{PresetSheet, SheetContent};
+use crate::presets::{PresetSheet, ProblemText, SheetContent};
 use crate::sheet::{Sheet, TILE_TEXT};
 use crate::switch::{HEADER, HEADER_LEFT, HEADER_RIGHT};
 use crate::theme::{LABEL, TEXT};
@@ -213,13 +213,13 @@ mod tests {
     use super::*;
     use crate::faces::embedded_fonts;
     use crate::layout::DISPLAY_WIDTH;
-    use crate::presets::PresetProblem;
+    use crate::presets::ALL_PROBLEMS;
 
     #[test]
     fn every_text_of_the_header_fits_its_place() {
         let fonts = embedded_fonts();
         let left = HEADER_LEFT + BACK_INDENT;
-        for text in PresetProblem::ALL.map(PresetProblem::text) {
+        for text in ALL_PROBLEMS.map(ProblemText::text) {
             let width = fonts.width(text, TILE_TEXT);
             assert!(left + width < PREVIOUS_PAGE.x0, "{text}: {width}");
         }

@@ -12,7 +12,7 @@ use crate::layout::{Part, area, knob_centre};
 use crate::operator_tabs::tab_at;
 use crate::page::{ON_SWITCH, Press as PagePress, Slider, step_bars, step_level, step_param};
 use crate::preset_sheet;
-use crate::presets::{PresetProblem, PresetRequest, Presets, SavedSound};
+use crate::presets::{PresetRequest, Presets, SavedSound};
 use crate::range::{End, PointedKnob, Pull, end_at, ends};
 use crate::save_panel;
 use crate::screen_keyboard::{KeyboardPart, Play, Played, ScreenKeyboard, Wheel};
@@ -36,6 +36,7 @@ use asd4op_engine::params::{
 use asd4op_engine::reach::Mover;
 use asd4op_engine::wave::{self, MAX_PARTIALS, starting_levels};
 use asd4op_engine::{FilterType, Levels, NUM_ALGORITHMS, NUM_OPS, Phases, Rules};
+use plug_core::PresetProblem;
 use plug_draw::{Fonts, Instant, Point, Vec2};
 use std::time::Duration;
 

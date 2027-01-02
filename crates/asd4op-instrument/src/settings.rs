@@ -1,13 +1,8 @@
 //! What asd.4op remembers for its user rather than for a project: the accent colour, the size
-//! of the window, and whether the keyboard is shown. One small text file in the user's own config
-//! folder, with a `name = value` on each line.
-//!
-//! The settings are a convenience, so nothing here ever fails. Whatever cannot be read counts
-//! as the default, and what cannot be written is forgotten.
+//! of the window, and whether the keyboard is shown.
 
-use crate::user_files::{read, replace, user_folder};
+use crate::own_files::OwnFiles;
 use asd4op_ui::{Accent, WIDTH};
-use std::ffi::OsString;
 use std::path::PathBuf;
 
 /// The widths that are believed. A window is 720 to 2880 pixels wide, on screens scaled by
@@ -17,9 +12,6 @@ const WIDTHS: std::ops::RangeInclusive<u32> = 120..=5760;
 /// How the keyboard is set.
 const SHOWN: &str = "shown";
 const HIDDEN: &str = "hidden";
-
-/// Far more than asd.4op writes. A longer file is not one of ours.
-const LONGEST_FILE: u64 = 4096;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
@@ -41,97 +33,77 @@ impl Default for Settings {
     }
 }
 
-impl Settings {
-    fn parse(text: &str) -> Self {
-        let mut settings = Self::default();
-        for line in text.lines() {
-            let Some((name, value)) = line.split_once('=') else {
-                continue;
-            };
-            let value = value.trim();
-            match name.trim() {
-                "accent" => {
-                    let known = Accent::ALL.into_iter().find(|a| a.name() == value);
-                    settings.accent = known.unwrap_or(settings.accent);
-                }
-                "width" => {
-                    let width = value.parse().ok().filter(|width| WIDTHS.contains(width));
-                    settings.width = width.unwrap_or(settings.width);
-                }
-                "keyboard" => settings.keyboard = value == SHOWN,
-                _ => {}
+impl plug_core::Settings for Settings {
+    fn set(&mut self, name: &str, value: &str) {
+        match name {
+            "accent" => {
+                let known = Accent::ALL.into_iter().find(|a| a.name() == value);
+                self.accent = known.unwrap_or(self.accent);
             }
+            "width" => {
+                let width = value.parse().ok().filter(|width| WIDTHS.contains(width));
+                self.width = width.unwrap_or(self.width);
+            }
+            "keyboard" => self.keyboard = value == SHOWN,
+            _ => {}
         }
-        settings
     }
 
-    fn to_text(self) -> String {
+    fn to_text(&self) -> String {
         let keyboard = if self.keyboard { SHOWN } else { HIDDEN };
         let (accent, width) = (self.accent.name(), self.width);
         format!("accent = {accent}\nwidth = {width}\nkeyboard = {keyboard}\n")
     }
 }
 
-/// Where the settings are kept. Not for the audio thread: it reads and writes files.
+/// Where the settings are kept, as [`plug_core::SettingsFile`].
 #[derive(Clone, Debug)]
-pub struct SettingsFile(Option<PathBuf>);
+pub struct SettingsFile(plug_core::SettingsFile<OwnFiles>);
 
 impl SettingsFile {
     /// Remembers nothing and touches no file.
     pub fn none() -> Self {
-        Self(None)
+        Self(plug_core::SettingsFile::none())
     }
 
     pub fn at(path: impl Into<PathBuf>) -> Self {
-        Self(Some(path.into()))
+        Self(plug_core::SettingsFile::at(path))
     }
 
     /// The file of the user who runs the host.
     pub fn of_user() -> Self {
-        Self(file_of_user(|name| std::env::var_os(name)))
+        Self(plug_core::SettingsFile::of_user())
     }
 
     pub fn load(&self) -> Settings {
-        let content = self
-            .0
-            .as_deref()
-            .and_then(|path| read(path, LONGEST_FILE).ok());
-        let text = content.and_then(|content| String::from_utf8(content).ok());
-        text.map_or_else(Settings::default, |text| Settings::parse(&text))
+        self.0.load()
     }
 
     pub fn save_accent(&self, accent: Accent) {
-        self.change(|settings| settings.accent = accent);
+        self.0.change(|settings| settings.accent = accent);
     }
 
     pub fn save_keyboard(&self, shown: bool) {
-        self.change(|settings| settings.keyboard = shown);
+        self.0.change(|settings| settings.keyboard = shown);
     }
 
     pub fn save_width(&self, width: u32) {
-        self.change(|settings| settings.width = width);
+        self.0.change(|settings| settings.width = width);
     }
-
-    /// Starts from what the file says now, because another open asd.4op may have changed the rest.
-    fn change(&self, change: impl FnOnce(&mut Settings)) {
-        let Some(path) = &self.0 else { return };
-        let mut settings = self.load();
-        change(&mut settings);
-        // The sound and the open screen are as the user wants them; only the next start is not.
-        let _ = replace(path, settings.to_text().as_bytes());
-    }
-}
-
-/// Where the settings of the user are.
-fn file_of_user(variable: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    let folder = user_folder(variable, "XDG_CONFIG_HOME", ".config")?;
-    Some(folder.join("asd.4op").join("settings.conf"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use plug_core::{LONGEST_SETTINGS as LONGEST_FILE, Settings as _};
+    use std::ffi::OsString;
     use std::fs;
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn file_of_user(variable: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+        let file = plug_core::SettingsFile::<OwnFiles>::of_user_in(variable);
+        file.path().map(PathBuf::from)
+    }
 
     /// A folder of its own for one test, gone afterwards.
     struct Folder(PathBuf);

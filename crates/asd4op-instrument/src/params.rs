@@ -7,12 +7,11 @@
 
 use crate::drawn_levels::{self, AllLevels};
 use crate::drawn_phases::{self, AllPhases};
-use crate::preset_name::SharedPresetName;
 use crate::screen_keyboard::SharedKeyboard;
 use crate::selection::SharedSelection;
 pub use asd4op_engine::params::*;
 use asd4op_engine::{DrawnWaves, Patch, Rules};
-use plug_core::{Letters, Meaning, Param, ParamValues, Table};
+use plug_core::{Letters, Meaning, Param, ParamValues, SharedPresetName, Table};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock};
 
@@ -93,7 +92,7 @@ fn number(id: usize) -> u32 {
 
 /// A saved sound: the values in the order of the table, the drawn waves, and the rules it sounds
 /// by.
-pub(crate) struct Sound {
+pub struct Sound {
     pub(crate) values: Vec<f64>,
     pub(crate) drawn: AllLevels,
     pub(crate) phases: AllPhases,
@@ -120,7 +119,7 @@ pub struct Params {
     /// share it in the same way as the values.
     pub selection: SharedSelection,
     /// Shared like the selection, and no parameter either.
-    pub preset: SharedPresetName,
+    pub preset: SharedPresetName<Sound>,
     /// What is played on the screen. No part of the project.
     pub keyboard: SharedKeyboard,
     /// The levels and phases of the drawn waves, which are part of the sound but no parameters: a

@@ -45,11 +45,12 @@ pub use faces::FONT;
 pub use input::{Button, Edit, Input, Key, Modifiers, Redraw, Response};
 pub use layout::{HEIGHT, KEYBOARD_HEIGHT, Part, WIDTH, area};
 pub use page::{Page, step_bars};
+pub use plug_core::PresetProblem;
 pub use plug_draw::{Instant, PixelArea, Point, Rect, Vec2};
 pub use preset_category::{PRESET_KINDS, PresetCategory, preset_kind};
 pub use presets::{
-    Deletion, PresetField, PresetProblem, PresetRequest, PresetSheet, PresetView, SavePanel,
-    SavedSound, SheetContent, same_letters,
+    Deletion, PresetField, PresetRequest, PresetSheet, PresetView, SavePanel, SavedSound,
+    SheetContent, same_letters,
 };
 pub use range::PointedKnob;
 pub use screen::Screen;

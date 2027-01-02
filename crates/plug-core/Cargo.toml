@@ -1,6 +1,6 @@
 [package]
 name = "plug-core"
-description = "What every plugin has, whatever it does: its parameters, the edits of them, and how both are saved"
+description = "What every plugin has, whatever it does: its parameters, the edits of them, how both are saved, and its presets and settings"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

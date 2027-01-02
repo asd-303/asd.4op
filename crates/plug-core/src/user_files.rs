@@ -1,4 +1,4 @@
-//! The files asd.4op keeps for its user: where they are, and how to read and write one. Not for
+//! The files that plugins keep for their user: where they are, and how to read and write one. Not for
 //! the audio thread.
 
 use std::ffi::OsString;
@@ -7,7 +7,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-/// The folder where programs keep the files of their user, on the system asd.4op is built for. On
+/// The folder where programs keep the files of their user, on the system this is built for. On
 /// Linux it is the one `linux` names, or else `linux_default` in the user's home.
 pub(crate) fn user_folder(
     variable: impl Fn(&str) -> Option<OsString>,
@@ -46,7 +46,7 @@ pub(crate) fn read(path: &Path, longest: u64) -> io::Result<Vec<u8>> {
 
 /// Writes a new file and moves it into place, so that whoever reads at any moment, or after a
 /// crash, finds either the old content or the new one. The new file's name is used by no other
-/// asd.4op, in this process or another.
+/// plugin, in this process or another.
 pub(crate) fn replace(path: &Path, content: &[u8]) -> io::Result<()> {
     static WRITTEN: AtomicU32 = AtomicU32::new(0);
 

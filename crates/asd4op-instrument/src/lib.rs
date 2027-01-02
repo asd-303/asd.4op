@@ -7,18 +7,18 @@ mod drawn_levels;
 mod drawn_phases;
 pub mod factory_sounds;
 pub mod live_screen;
+mod own_files;
 pub mod params;
 mod preset_browser;
 pub mod preset_folder;
 pub mod preset_library;
-pub mod preset_name;
 pub mod screen_keyboard;
 pub mod selection;
 pub mod settings;
-#[cfg(not(target_family = "wasm"))]
-pub mod system_opener;
 /// A page starts no programs, so there the same is done by the browser.
 #[cfg(target_family = "wasm")]
 #[path = "browser_opener.rs"]
 pub mod system_opener;
-mod user_files;
+
+#[cfg(not(target_family = "wasm"))]
+pub use plug_core::system_opener;
