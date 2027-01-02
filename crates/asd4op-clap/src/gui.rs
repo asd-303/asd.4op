@@ -1,14 +1,14 @@
 //! The CLAP `gui` extension: which windows asd.4op supports, how large they are, and when the
 //! embedded window opens and closes.
 
-use crate::SynthMain;
-use crate::flush_timer::FlushTimer;
+use crate::SynthShared;
 use crate::live_screen::LiveScreen;
 use crate::settings::Settings;
 use crate::window::{ScreenWindow, system_scale};
 use baseview::dpi::NativeSize;
 use clack_extensions::gui::*;
 use clack_plugin::prelude::*;
+use plug_clap::Window as PluginWindow;
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
@@ -59,6 +59,7 @@ fn size_within(size: GuiSize, shape: GuiSize) -> GuiSize {
 /// The plugin window as the host drives it. All calls come from the host's main thread.
 pub(crate) struct Gui<'a> {
     host: HostMainThreadHandle<'a>,
+    synth: &'a SynthShared,
     size: Cell<GuiSize>,
     /// The shape of the window. It is that of a screen without the keyboard also while the keyboard
     /// is shown, if the host has refused the window more room.
@@ -76,15 +77,14 @@ pub(crate) struct Gui<'a> {
     /// Open from the moment the host provides a parent until it destroys the window. Dropping
     /// it closes the window, so a host that destroys the plugin first leaves nothing behind.
     window: RefCell<Option<ScreenWindow>>,
-    /// Runs from `create` to `destroy`, so for as long as there can be a window.
-    flush_timer: RefCell<Option<FlushTimer<'a>>>,
 }
 
 impl<'a> Gui<'a> {
-    pub(crate) fn new(host: HostMainThreadHandle<'a>) -> Self {
+    pub(crate) fn new(synth: &'a SynthShared, host: HostMainThreadHandle<'a>) -> Self {
         let Settings { width, .. } = Settings::default();
         Self {
             host,
+            synth,
             size: Cell::new(size_at_scale(width, 1.0, SHAPE)),
             shape: Cell::new(SHAPE),
             before: Cell::new(None),
@@ -92,12 +92,7 @@ impl<'a> Gui<'a> {
             width: Cell::new(width),
             saved_width: Cell::new(width),
             window: RefCell::new(None),
-            flush_timer: RefCell::new(None),
         }
-    }
-
-    pub(crate) fn host(&self) -> &HostMainThreadHandle<'a> {
-        &self.host
     }
 
     fn resize(&self, size: GuiSize) -> Result<(), PluginError> {
@@ -175,31 +170,33 @@ fn supported_api() -> Option<GuiApiType<'static>> {
     GuiApiType::default_for_current_platform()
 }
 
-impl SynthMain<'_> {
+impl PluginWindow for Gui<'_> {
     /// Does what the user has done to the keyboard since the last time: gives the window another
     /// size, and wakes a host that has stopped playing.
-    pub(crate) fn follow_keyboard(&self) {
-        let keyboard = &self.shared.params.keyboard;
+    fn tick(&self) {
+        let keyboard = &self.synth.params.keyboard;
         if let Some(shown) = keyboard.take_asked_room() {
             // Refused, the screen makes the room itself.
-            let _ = self.gui.make_room(shown);
+            let _ = self.make_room(shown);
         }
         if keyboard.needs_waking() {
-            self.gui.host.shared().request_process();
+            self.host.shared().request_process();
         }
-    }
-
-    fn close_window(&self) {
-        // Taken out first: closing can run system callbacks, and the cell must be free by then.
-        let window = self.gui.window.take();
-        drop(window);
-        // No one is left to let go of a held control.
-        self.shared.params.values.end_all_edits();
-        self.shared.params.keyboard.close();
     }
 }
 
-impl PluginGuiImpl for SynthMain<'_> {
+impl Gui<'_> {
+    fn close_window(&self) {
+        // Taken out first: closing can run system callbacks, and the cell must be free by then.
+        let window = self.window.take();
+        drop(window);
+        // No one is left to let go of a held control.
+        self.synth.params.values.end_all_edits();
+        self.synth.params.keyboard.close();
+    }
+}
+
+impl PluginGuiImpl for Gui<'_> {
     fn is_api_supported(&self, configuration: GuiConfiguration) -> bool {
         !configuration.is_floating && Some(configuration.api_type) == supported_api()
     }
@@ -211,43 +208,31 @@ impl PluginGuiImpl for SynthMain<'_> {
         })
     }
 
-    /// Settles the size and starts the timer. The window itself opens in `set_parent`, inside its parent.
-    fn create(&self, configuration: GuiConfiguration) -> Result<(), PluginError> {
-        if !self.is_api_supported(configuration) {
-            return Err(PluginError::Message("Unsupported window type"));
-        }
-        self.destroy();
+    /// Settles the size. The window itself opens in `set_parent`, inside its parent.
+    fn create(&self, _configuration: GuiConfiguration) -> Result<(), PluginError> {
         let Settings {
             width, keyboard, ..
-        } = self.shared.settings.load();
+        } = self.synth.settings.load();
         // What was asked of the last window, which is closed.
-        self.shared.params.keyboard.take_asked_room();
-        self.gui.shape.set(shape(keyboard));
-        self.gui.before.set(None);
-        self.gui.width.set(width);
-        self.gui.saved_width.set(width);
+        self.synth.params.keyboard.take_asked_room();
+        self.shape.set(shape(keyboard));
+        self.before.set(None);
+        self.width.set(width);
+        self.saved_width.set(width);
         // The host may ask for the size before it gives a scale, and some never give one.
         let scale = system_scale();
-        self.gui.scale.set(scale);
-        let size = size_at_scale(width, scale, self.gui.shape.get());
-        self.gui.size.set(size);
-        self.gui
-            .flush_timer
-            .replace(FlushTimer::start(self.gui.host));
+        self.scale.set(scale);
+        let size = size_at_scale(width, scale, self.shape.get());
+        self.size.set(size);
         Ok(())
     }
 
     fn destroy(&self) {
         self.close_window();
-        drop(self.gui.flush_timer.take());
-        // The timer can no longer ask for what is left, or tell of it.
-        self.request_flush_of_edits();
-        self.report_drawing();
-        self.report_texts();
         // Only now, and not at every step while the user drags the window larger.
-        let width = self.gui.width.get();
-        if self.gui.saved_width.replace(width) != width {
-            self.shared.settings.save_width(width);
+        let width = self.width.get();
+        if self.saved_width.replace(width) != width {
+            self.synth.settings.save_width(width);
         }
     }
 
@@ -258,27 +243,27 @@ impl PluginGuiImpl for SynthMain<'_> {
         if !scale.is_finite() || scale <= 0.0 {
             return Err(PluginError::Message("The scale is not a positive number"));
         }
-        let size = size_at_scale(self.gui.width.get(), scale, self.gui.shape.get());
-        self.gui.before.set(None);
-        let is_open = self.gui.window.borrow().is_some();
+        let size = size_at_scale(self.width.get(), scale, self.shape.get());
+        self.before.set(None);
+        let is_open = self.window.borrow().is_some();
         // Set first, because a host may call `set_size` while it is asked to resize.
-        let old = (self.gui.scale.replace(scale), self.gui.size.replace(size));
+        let old = (self.scale.replace(scale), self.size.replace(size));
         // The host sized the parent for the old scale, so that has to follow.
         let resized = if is_open && size != old.1 {
-            self.gui.request_resize(size)
+            self.request_resize(size)
         } else {
             Ok(())
         };
-        let resized = resized.and_then(|()| self.gui.resize(size));
+        let resized = resized.and_then(|()| self.resize(size));
         if resized.is_err() {
-            self.gui.scale.set(old.0);
-            self.gui.size.set(old.1);
+            self.scale.set(old.0);
+            self.size.set(old.1);
         }
         resized
     }
 
     fn get_size(&self) -> Option<GuiSize> {
-        Some(self.gui.size.get())
+        Some(self.size.get())
     }
 
     fn can_resize(&self) -> bool {
@@ -286,7 +271,7 @@ impl PluginGuiImpl for SynthMain<'_> {
     }
 
     fn get_resize_hints(&self) -> Option<GuiResizeHints> {
-        let shape = self.gui.shape.get();
+        let shape = self.shape.get();
         Some(GuiResizeHints {
             can_resize_horizontally: true,
             can_resize_vertically: true,
@@ -298,24 +283,24 @@ impl PluginGuiImpl for SynthMain<'_> {
     }
 
     fn adjust_size(&self, size: GuiSize) -> Option<GuiSize> {
-        Some(size_within(size, self.gui.shape_at(size)))
+        Some(size_within(size, self.shape_at(size)))
     }
 
     fn set_size(&self, size: GuiSize) -> Result<(), PluginError> {
         // Not every host asks `adjust_size` first.
-        let shape = self.gui.shape_at(size);
-        if shape != self.gui.shape.get() {
-            self.gui.set_shape(shape);
+        let shape = self.shape_at(size);
+        if shape != self.shape.get() {
+            self.set_shape(shape);
         }
-        self.gui.before.set(None);
+        self.before.set(None);
         let size = size_within(size, shape);
-        let is_new = size != self.gui.size.get();
-        self.gui.resize(size)?;
+        let is_new = size != self.size.get();
+        self.resize(size)?;
         // Hosts also confirm the size asd.4op has asked for. That is no choice of the user, and at
         // a limit it would hide how large the window is meant to be.
         if is_new {
-            let width = f64::from(size.width) / self.gui.scale.get();
-            self.gui.width.set(width.round() as u32);
+            let width = f64::from(size.width) / self.scale.get();
+            self.width.set(width.round() as u32);
         }
         Ok(())
     }
@@ -326,15 +311,15 @@ impl PluginGuiImpl for SynthMain<'_> {
             return Err(PluginError::Message("Unusable parent window"));
         }
         self.close_window();
-        let params = Arc::clone(&self.shared.params);
-        let settings = self.shared.settings.clone();
-        let presets = self.shared.presets.clone();
-        let opener = self.shared.opener.clone();
-        let size = native(self.gui.size.get());
+        let params = Arc::clone(&self.synth.params);
+        let settings = self.synth.settings.clone();
+        let presets = self.synth.presets.clone();
+        let opener = self.synth.opener.clone();
+        let size = native(self.size.get());
         let window = ScreenWindow::open(&parent, size, move || {
             LiveScreen::new(params, settings, presets).opening_with(opener)
         })?;
-        self.gui.window.replace(Some(window));
+        self.window.replace(Some(window));
         Ok(())
     }
 
@@ -343,10 +328,10 @@ impl PluginGuiImpl for SynthMain<'_> {
     }
 
     fn show(&self) -> Result<(), PluginError> {
-        self.gui.with_window(baseview::Window::show)
+        self.with_window(baseview::Window::show)
     }
 
     fn hide(&self) -> Result<(), PluginError> {
-        self.gui.with_window(baseview::Window::hide)
+        self.with_window(baseview::Window::hide)
     }
 }

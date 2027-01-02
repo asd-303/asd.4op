@@ -1,0 +1,16 @@
+[package]
+name = "plug-clap"
+description = "Puts a plugin into a CLAP host: its parameters, events, song position and saved state"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+plug-core = { path = "../plug-core" }
+clack-plugin = "0.2.0"
+clack-extensions = { version = "0.2.0", features = ["audio-ports", "clack-plugin", "gui", "note-ports", "params", "state", "timer"] }
+
+[dev-dependencies]
+clack-host = { version = "0.2.0", features = ["clack-plugin"] }
+clack-extensions = { version = "0.2.0", features = ["clack-host"] }

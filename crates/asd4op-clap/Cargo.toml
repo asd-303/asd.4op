@@ -14,8 +14,9 @@ asd4op-engine = { path = "../asd4op-engine" }
 asd4op-instrument = { path = "../asd4op-instrument" }
 plug-core = { path = "../plug-core" }
 asd4op-ui = { path = "../asd4op-ui" }
+plug-clap = { path = "../plug-clap" }
 clack-plugin = "0.2.0"
-clack-extensions = { version = "0.2.0", features = ["audio-ports", "clack-plugin", "gui", "note-ports", "params", "raw-window-handle_06", "state", "timer"] }
+clack-extensions = { version = "0.2.0", features = ["clack-plugin", "gui", "raw-window-handle_06"] }
 baseview = "0.4.2"
 keyboard-types = "0.8.3"
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11"] }
