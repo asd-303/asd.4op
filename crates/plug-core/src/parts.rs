@@ -1,11 +1,12 @@
-//! What a project holds besides the sound: parts that follow after it.
+//! What a state holds besides the parameters: parts that follow after them.
 //!
 //! Each part is its name in four letters, a u32 with its length, then as many bytes; all LE.
-//! Parts with unknown names are skipped, so older versions load the projects of newer ones.
+//! Parts with unknown names are skipped, so older versions load the states of newer ones. One that is
+//! cut off counts as missing.
 
-pub(crate) type Name = [u8; 4];
+pub type Name = [u8; 4];
 
-pub(crate) fn part(name: &Name, content: &[u8]) -> Vec<u8> {
+pub fn part(name: &Name, content: &[u8]) -> Vec<u8> {
     let mut out = name.to_vec();
     out.extend_from_slice(&(content.len() as u32).to_le_bytes());
     out.extend_from_slice(content);
@@ -13,7 +14,7 @@ pub(crate) fn part(name: &Name, content: &[u8]) -> Vec<u8> {
 }
 
 /// The content of the first part with a name.
-pub(crate) fn find<'a>(name: &Name, mut parts: &'a [u8]) -> Option<&'a [u8]> {
+pub fn find<'a>(name: &Name, mut parts: &'a [u8]) -> Option<&'a [u8]> {
     loop {
         let (other, rest) = parts.split_first_chunk::<4>()?;
         let (length, rest) = rest.split_first_chunk::<4>()?;

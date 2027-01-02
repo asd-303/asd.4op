@@ -7,7 +7,7 @@ use crate::messages::Outbox;
 use asd4op_engine::{Levels, NUM_OPS, Phases};
 use asd4op_instrument::factory_sounds::FACTORY_SOUNDS;
 use asd4op_instrument::live_screen::{LiveScreen, Zoom};
-use asd4op_instrument::params::Params;
+use asd4op_instrument::params::{PARAMS, Params};
 use asd4op_instrument::preset_folder::PresetFolder;
 use asd4op_instrument::preset_library::PresetLibrary;
 use asd4op_instrument::screen_keyboard::Players;
@@ -308,7 +308,8 @@ impl Page {
     /// are then in [`Self::values`].
     pub fn collect_values(&mut self) -> Option<u32> {
         let rules = self.params.rules().number();
-        let values = || self.params.all().map(|value| value as f32);
+        // The player has them in the order of the engine.
+        let values = || PARAMS.iter().map(|def| self.params.get(def.id) as f32);
         // By their bits, so that nothing is ever different from itself.
         let bits = |value: f32| value.to_bits();
         let is_told = self.rules == Some(rules)

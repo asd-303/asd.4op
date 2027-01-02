@@ -43,7 +43,7 @@ impl SynthMain<'_> {
     /// processing: then the next block brings them anyway.
     pub(crate) fn request_flush_of_edits(&self) {
         let host = self.gui.host();
-        if self.shared.params.has_unreported_edits()
+        if self.shared.params.values.has_unreported_edits()
             && let Some(params) = host.get_extension::<HostParams>()
         {
             params.request_flush(&host.shared());
