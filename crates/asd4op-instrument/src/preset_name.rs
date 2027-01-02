@@ -5,11 +5,11 @@
 
 use crate::params::Sound;
 use crate::preset_folder::is_possible_name;
-use crate::project_parts;
+use plug_core::parts;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// The part has the name in UTF-8. Without a preset there is none.
-const PRESET: &project_parts::Name = b"PRES";
+const PRESET: &parts::Name = b"PRES";
 
 #[derive(Default)]
 pub struct SharedPresetName(Mutex<PresetName>);
@@ -88,13 +88,13 @@ impl SharedPresetName {
     pub fn save(&self) -> Vec<u8> {
         let shared = self.lock();
         let name = shared.name.as_deref().map(str::as_bytes);
-        name.map_or_else(Vec::new, |name| project_parts::part(PRESET, name))
+        name.map_or_else(Vec::new, |name| parts::part(PRESET, name))
     }
 
     /// Takes the name from what follows the sound in a state, if there is one that a preset can
     /// have.
     pub fn load(&self, parts: &[u8]) {
-        let name = project_parts::find(PRESET, parts)
+        let name = parts::find(PRESET, parts)
             .and_then(|name| std::str::from_utf8(name).ok())
             .filter(|name| is_possible_name(name));
         let mut shared = self.lock();

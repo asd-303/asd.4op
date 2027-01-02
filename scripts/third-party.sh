@@ -95,12 +95,14 @@ while IFS='|' read -r line licence; do
   version=${line#* v}
   case $name in
     asd4op-*) ;;
-    # Ours too, but with the code that follows vello and kurbo, so their texts are also for it.
-    plug-draw)
-      part "$name ${version%% *}" "$licence, with code that follows others, MIT" \
-        licences/vello.txt licences/kurbo.txt
+    *)
+      # What is ours but not only for asd.4op is listed with our own licence.
+      if [ -e "crates/$name/Cargo.toml" ]; then
+        part "$name ${version%% *}" "$licence" LICENSE
+      else
+        package "$name" "${version%% *}" "$licence"
+      fi
       ;;
-    *) package "$name" "${version%% *}" "$licence" ;;
   esac
 done <"$work/packages"
 
@@ -157,7 +159,8 @@ part "Rust standard library, $(rustc --version)" "Apache-2.0 OR MIT, and others"
 
 line=$(printf '%80s' '' | tr ' ' =)
 echo "asd.4op is free software under the GNU General Public License; see LICENSE. It contains the work"
-echo "of others, listed here with their licences. The texts follow, each with the parts it is for."
+echo "of others, and parts of ours that are not only for asd.4op, listed here with their licences. The"
+echo "texts follow, each with the parts it is for."
 echo
 LC_ALL=C sort "$work/list"
 while IFS= read -r id; do

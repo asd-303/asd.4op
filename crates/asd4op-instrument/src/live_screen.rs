@@ -2,7 +2,7 @@
 //! does into edits. It knows neither the window system nor the host, so tests can use it
 //! without a display.
 
-use crate::params::{Params, position};
+use crate::params::Params;
 use crate::preset_browser::PresetBrowser;
 use crate::preset_library::PresetLibrary;
 use crate::selection::Remembered;
@@ -279,7 +279,7 @@ impl LiveScreen {
         let is_value = |edit: &Edit| matches!(edit, Edit::Set(..));
         let is_edited = response.drawn.is_some() || response.edits.iter().any(is_value);
         if !response.edits.is_empty() {
-            params.at_once(|| {
+            params.values.at_once(|| {
                 for edit in response.edits {
                     match edit {
                         Edit::Begin(id) => params.begin_edit(id),
@@ -418,11 +418,11 @@ impl LiveScreen {
         self.controls.show_rules(rules);
 
         let values: Vec<f64> = self.params.all().collect();
-        let table = self.params.table();
+        let params = &self.params;
         // The view takes a value that is no number as the default.
         let view = self
             .controls
-            .view(&|id| position(table, id).map_or(f64::NAN, |place| values[place]));
+            .view(&|id| params.position(id).map_or(f64::NAN, |place| values[place]));
         let redraw = match (&picture.shown, self.upright) {
             (None, _) => Redraw::All,
             // The parts may have moved, although each of them looks as before.

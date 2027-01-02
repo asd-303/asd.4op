@@ -43,6 +43,7 @@ dependencies = [
  "clack-host",
  "clack-plugin",
  "keyboard-types",
+ "plug-core",
  "raw-window-handle",
  "softbuffer",
  "x11rb",
@@ -58,6 +59,7 @@ version = "0.2.0"
 dependencies = [
  "asd4op-engine",
  "asd4op-ui",
+ "plug-core",
 ]
 
 [[package]]
@@ -665,6 +667,10 @@ name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
+
+[[package]]
+name = "plug-core"
+version = "0.2.0"
 
 [[package]]
 name = "plug-draw"

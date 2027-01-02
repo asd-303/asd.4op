@@ -194,7 +194,7 @@ impl SynthMain<'_> {
         let window = self.gui.window.take();
         drop(window);
         // No one is left to let go of a held control.
-        self.shared.params.end_all_edits();
+        self.shared.params.values.end_all_edits();
         self.shared.params.keyboard.close();
     }
 }

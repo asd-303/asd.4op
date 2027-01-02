@@ -210,7 +210,7 @@ impl<'a> PluginAudioProcessor<'a, SynthShared, SynthMain<'a>> for SynthAudio<'a>
 
         // At the last frame, so that a host which sorts by time also ends up at the edit.
         let last_frame = audio.frames_count().saturating_sub(1);
-        report_edits(&self.shared.params, last_frame, events.output);
+        report_edits(&self.shared.params.values, last_frame, events.output);
 
         // A key on the screen may be pressed at any time, and has to sound at once.
         let may_play = self.shared.params.keyboard.is_open();
@@ -318,32 +318,32 @@ impl PluginNotePortsImpl for SynthMain<'_> {
 
 impl PluginMainThreadParams for SynthMain<'_> {
     fn count(&self) -> u32 {
-        self.shared.params.table().len() as u32
+        self.shared.params.values.table().params().len() as u32
     }
 
     fn get_info(&self, param_index: u32, info: &mut ParamInfoWriter) {
-        let Some(d) = self.shared.params.table().get(param_index as usize) else {
+        let params = self.shared.params.values.table().params();
+        let Some(param) = params.get(param_index as usize) else {
             return;
         };
         let mut flags = ParamInfoFlags::IS_AUTOMATABLE;
-        if d.kind.is_stepped() {
+        if param.steps {
             flags |= ParamInfoFlags::IS_STEPPED;
         }
         info.set(&ParamInfo {
-            id: ClapId::new(d.id as u32),
+            id: ClapId::new(param.id),
             flags,
             cookie: Default::default(),
-            name: d.name.as_bytes(),
-            module: d.module.as_bytes(),
-            min_value: d.min,
-            max_value: d.max,
-            default_value: d.in_new_sound(),
+            name: param.name.as_bytes(),
+            module: param.group.as_bytes(),
+            min_value: param.min,
+            max_value: param.max,
+            default_value: param.new,
         })
     }
 
     fn get_value(&self, param_id: ClapId) -> Option<f64> {
-        let (_, value) = self.shared.params.find(u32::from(param_id) as usize)?;
-        Some(value.get())
+        self.shared.params.values.get(param_id.into())
     }
 
     fn value_to_text(
@@ -352,16 +352,16 @@ impl PluginMainThreadParams for SynthMain<'_> {
         value: f64,
         writer: &mut ParamDisplayWriter,
     ) -> std::fmt::Result {
-        let id = u32::from(param_id) as usize;
-        let (d, _) = self.shared.params.find(id).ok_or(std::fmt::Error)?;
-        let rules = self.shared.params.rules();
-        write!(writer, "{}", rules.format_value(d.shown_as, value))
+        let values = &self.shared.params.values;
+        let param = values.param(param_id.into());
+        let meaning = param.ok_or(std::fmt::Error)?.meaning;
+        writer.write_str(&meaning.text(value, values.rules()))
     }
 
     fn text_to_value(&self, param_id: ClapId, text: &CStr) -> Option<f64> {
-        let (d, _) = self.shared.params.find(u32::from(param_id) as usize)?;
-        let rules = self.shared.params.rules();
-        rules.parse_value(d.shown_as, text.to_str().ok()?)
+        let values = &self.shared.params.values;
+        let param = values.param(param_id.into())?;
+        param.meaning.parse(text.to_str().ok()?, values.rules())
     }
 
     fn flush(&self, input: &InputEvents, output: &mut OutputEvents) {
@@ -372,7 +372,7 @@ impl PluginMainThreadParams for SynthMain<'_> {
                 self.shared.params.set(u32::from(id) as usize, e.value())
             }
         }
-        report_edits(&self.shared.params, 0, output);
+        report_edits(&self.shared.params.values, 0, output);
     }
 }
 
@@ -381,7 +381,7 @@ impl PluginAudioProcessorParams for SynthAudio<'_> {
         for event in input {
             self.handle_event(event)
         }
-        report_edits(&self.shared.params, 0, output);
+        report_edits(&self.shared.params.values, 0, output);
     }
 }
 
@@ -402,6 +402,7 @@ impl PluginStateImpl for SynthMain<'_> {
         let rest = params.load(&data).map_err(PluginError::Message)?;
         params.selection.load(rest);
         params.preset.load(rest);
+        // Last of all, as the host may call back from in there: all is loaded, and nothing is held.
         // Hosts that keep the values themselves, as Audio Unit hosts do, still have the old ones.
         let mut flags = ParamRescanFlags::VALUES;
         if params.rules() != rules {
