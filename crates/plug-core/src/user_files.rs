@@ -28,13 +28,18 @@ pub(crate) fn user_folder(
     }
 }
 
-/// The content of a file that is no longer than `longest`.
+/// The content of a file that is no longer than `longest`. Of a longer one nothing is kept in memory.
 pub(crate) fn read(path: &Path, longest: u64) -> io::Result<Vec<u8>> {
+    let file = fs::metadata(path)?;
     // Opening something that is not a file, such as a pipe, could wait forever.
-    if !fs::metadata(path)?.is_file() {
+    if !file.is_file() {
         return Err(io::ErrorKind::InvalidInput.into());
     }
+    if file.len() > longest {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
     let mut content = Vec::new();
+    // It may have grown since.
     let length = File::open(path)?
         .take(longest + 1)
         .read_to_end(&mut content)?;
@@ -45,27 +50,37 @@ pub(crate) fn read(path: &Path, longest: u64) -> io::Result<Vec<u8>> {
 }
 
 /// Writes a new file and moves it into place, so that whoever reads at any moment, or after a
-/// crash, finds either the old content or the new one. The new file's name is used by no other
-/// plugin, in this process or another.
+/// crash, finds either the old content or the new one. If something has the new file's name already,
+/// such as one that another plugin in this process is writing, that is left alone.
 pub(crate) fn replace(path: &Path, content: &[u8]) -> io::Result<()> {
-    static WRITTEN: AtomicU32 = AtomicU32::new(0);
-
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
-    let number = WRITTEN.fetch_add(1, Ordering::Relaxed);
-    let new = path.with_extension(format!("{}-{number}.new", std::process::id()));
-    let result = File::create_new(&new)
-        .and_then(|mut file| {
-            file.write_all(content)?;
-            // Otherwise the name could reach the disk before the content.
-            file.sync_all()
-        })
-        .and_then(|()| fs::rename(&new, path));
+    let (new, mut file) = new_file(path)?;
+    let result = file
+        .write_all(content)
+        // Otherwise the name could reach the disk before the content.
+        .and_then(|()| file.sync_all());
+    drop(file);
+    let result = result.and_then(|()| fs::rename(&new, path));
     if result.is_err() {
         let _ = fs::remove_file(&new);
     }
     result
+}
+
+/// Creates a file beside another one, with a name that nothing has.
+fn new_file(path: &Path) -> io::Result<(PathBuf, File)> {
+    static CREATED: AtomicU32 = AtomicU32::new(0);
+
+    loop {
+        let number = CREATED.fetch_add(1, Ordering::Relaxed);
+        let new = path.with_extension(format!("{}-{number}.new", std::process::id()));
+        match File::create_new(&new) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            created => return created.map(|file| (new, file)),
+        }
+    }
 }
 
 #[cfg(all(test, any(target_os = "macos", target_os = "windows")))]

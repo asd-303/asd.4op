@@ -97,6 +97,10 @@ impl<P: PluginFiles> PresetFolder<P> {
             return Err(PresetProblem::BadName);
         }
         let path = self.file(name).ok_or(PresetProblem::NotSaved)?;
+        // Nobody could load it again.
+        if sound.len() as u64 > LONGEST_FILE {
+            return Err(PresetProblem::NotSaved);
+        }
         if !may_replace && self.has(name) {
             return Err(PresetProblem::NameTaken);
         }
